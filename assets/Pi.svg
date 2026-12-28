@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="256" height="256" shape-rendering="crispEdges" role="img" aria-label="Pi">
+  <g fill="#5659D8">
+    <path fill-rule="evenodd" d="M0 1H9V2H10V3H11V9H10V10H9V11H3V15H0ZM3 4H7V5H8V7H7V8H3Z"/>
+    <path d="M13 6H16V15H13Z"/>
+  </g>
+  <path fill="#FF5936" d="M13 1H16V4H13Z"/>
+</svg>

@@ -1,0 +1,228 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+
+namespace PiLite;
+
+internal sealed class PiAgent : Agent
+{
+    readonly Dictionary<string, string> tools = [];
+    volatile bool approved, running;
+    string? currentModel, currentEffort, lastError;
+
+    static string ModelId(JsonElement model) => $"{Field(model, "provider")}/{Field(model, "id")}";
+
+    internal async Task<ModelInfo[]> CatalogAsync()
+    {
+        // CLI 即使用 --no-session 也会执行迁移，设置页改用 Pi 自带的只读认证检查。
+        const string script = """
+            import { createAuthCheckModelRuntime } from './cli/auth-check.js'
+            import { ReadOnlyAuthStorage } from './core/auth-storage.js'
+            const runtime = await createAuthCheckModelRuntime(new ReadOnlyAuthStorage())
+            const models = await runtime.getAvailable()
+            if (runtime.getError()) process.exit(1)
+            process.stdout.write(JSON.stringify(models.map(m => ({
+              Id: m.provider + '/' + m.id, Name: m.name || m.id, ContextWindow: m.contextWindow || null
+            }))))
+            """;
+        using var process = Process.Start(new ProcessStartInfo(Node)
+        {
+            WorkingDirectory = Path.Combine(Runtime, "node_modules", "@earendil-works", "pi-coding-agent", "dist"),
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
+            StandardOutputEncoding = Encoding.UTF8, Environment = { ["PI_OFFLINE"] = "1" },
+            ArgumentList = { "--input-type=module", "-e", script }
+        })!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15)); }
+        catch (TimeoutException) { process.Kill(true); throw new TimeoutException("读取 Pi 模型超时。"); }
+        if (process.ExitCode != 0) throw new InvalidOperationException("无法读取 Pi 模型，请检查本机 Pi 配置。");
+        return JsonSerializer.Deserialize<ModelInfo[]>(await output)!;
+    }
+
+    public override async Task OpenAsync(string cwd, string? sessionId)
+    {
+        var extension = Path.Combine(AppContext.BaseDirectory, "runtime", "approval.mjs");
+        if (sessionId != null && (!Path.IsPathFullyQualified(sessionId) || !sessionId.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException("Pi 会话必须是本地会话文件的完整路径。");
+        Start(cwd, ["--mode", "rpc", "-e", extension, .. sessionId == null ? Array.Empty<string>() : ["--session", sessionId]]);
+        var state = await RequestAsync("get_state");
+        // Pi 会跳过加载失败的扩展，必须在发送任务前确认审批已启用。
+        if (!approved) throw new InvalidOperationException("Pi 工具审批扩展未加载，已阻止运行。");
+        Emit("session", state.GetProperty("sessionFile").GetString()!);
+        var models = (await RequestAsync("get_available_models")).GetProperty("models");
+        Emit("models", string.Join('\n', models.EnumerateArray().Select(ModelId)));
+        if (models.GetArrayLength() != 0 && state.TryGetProperty("model", out var model))
+            Emit("model", currentModel = ModelId(model), currentEffort = Field(state, "thinkingLevel"));
+        if (sessionId == null) return;
+
+        // get_messages 会省略压缩前的历史，只沿当前分支回溯，避免混入已放弃的分支。
+        var history = await RequestAsync("get_entries");
+        var leaf = Field(history, "leafId");
+        var branch = new Stack<JsonElement>();
+        foreach (var entry in history.GetProperty("entries").EnumerateArray().Reverse())
+        {
+            if (leaf == null || Field(entry, "id") != leaf) continue;
+            if (entry.TryGetProperty("message", out var message)) branch.Push(message);
+            leaf = Field(entry, "parentId");
+        }
+        foreach (var message in branch) ShowMessage(message, true);
+        tools.Clear();
+    }
+
+    public override async Task SendAsync(string text, string? model, string? effort, string[] images, bool steer)
+    {
+        if (!approved) throw new InvalidOperationException("Pi 工具审批未启用。");
+        if (!running && !string.IsNullOrEmpty(model) && model != currentModel)
+        {
+            int slash = model.IndexOf('/');
+            if (slash <= 0 || slash == model.Length - 1) throw new ArgumentException("请选择有效的 Pi 模型。");
+            await RequestAsync("set_model", new { provider = model[..slash], modelId = model[(slash + 1)..] });
+            currentModel = model;
+            currentEffort = null;
+        }
+        if (!running && !string.IsNullOrEmpty(effort) && effort != currentEffort)
+            await RequestAsync("set_thinking_level", new { level = effort });
+
+        var attachments = new List<object>();
+        foreach (var path in images)
+        {
+            var mimeType = Path.GetExtension(path).ToLowerInvariant() switch
+            {
+                ".jpg" or ".jpeg" => "image/jpeg", ".png" => "image/png",
+                ".gif" => "image/gif", ".webp" => "image/webp",
+                _ => throw new ArgumentException("Pi 支持 PNG、JPEG、GIF 和 WebP 图片。")
+            };
+            attachments.Add(new { type = "image", mimeType, data = await File.ReadAllBytesAsync(path) });
+        }
+        var result = await RequestAsync("prompt", new
+        {
+            message = text, images = attachments, streamingBehavior = steer ? "steer" : "followUp"
+        }, 300);
+        if (Field(result, "disposition") == "handled" && !running) Emit("done");
+    }
+
+    public override async Task StopAsync()
+    {
+        // 单独 abort 会继续执行已排队的消息。
+        await RequestAsync("clear_queue");
+        await RequestAsync("abort");
+    }
+
+    public override async Task CompactAsync()
+    {
+        await RequestAsync("compact", timeoutSeconds: 600);
+        Emit("done");
+    }
+
+    protected override async Task OnEventAsync(JsonElement message)
+    {
+        switch (Field(message, "type"))
+        {
+            case "extension_ui_request":
+                await AnswerAsync(message);
+                break;
+            case "agent_start":
+                running = true;
+                Emit("status", "正在处理…");
+                break;
+            case "turn_start":
+                lastError = null;
+                break;
+            case "message_update":
+                var update = message.GetProperty("assistantMessageEvent");
+                if (Field(update, "type") == "text_delta") Emit("delta", Field(update, "delta")!);
+                else if (Field(update, "type") == "thinking_start") Emit("status", "正在思考…");
+                break;
+            case "message_end":
+                ShowMessage(message.GetProperty("message"), false);
+                break;
+            case "tool_execution_start":
+                tools[Field(message, "toolCallId")!] = ToolInput(message.GetProperty("args"));
+                Emit("status", $"正在执行 {Field(message, "toolName")}…");
+                break;
+            case "queue_update":
+                var count = message.GetProperty("steering").GetArrayLength() + message.GetProperty("followUp").GetArrayLength();
+                if (count > 0) Emit("status", $"已排队 {count} 条消息");
+                break;
+            case "compaction_start":
+                Emit("status", "正在压缩上下文…");
+                break;
+            case "compaction_end":
+                Emit("status", Field(message, "errorMessage") ?? (message.TryGetProperty("result", out _) ? "已压缩上下文" : "压缩已取消"));
+                break;
+            case "thinking_level_changed":
+                currentEffort = Field(message, "level");
+                // 切换模型时该事件可能早于 set_model 的响应，不能把旧模型写回界面。
+                Emit("effort", currentEffort ?? "");
+                break;
+            case "auto_retry_start":
+                Emit("status", $"正在重试 {Field(message, "attempt")}/{Field(message, "maxAttempts")}…");
+                break;
+            // agent_end 后仍可自动重试、压缩或继续处理队列。
+            case "agent_settled":
+                running = false;
+                tools.Clear();
+                if (lastError != null) Emit("error", "Pi 执行失败。 " + lastError);
+                else Emit("done");
+                break;
+        }
+    }
+
+    static string ToolInput(JsonElement args) =>
+        Field(args, "command") ?? Field(args, "path") ?? Field(args, "pattern") ?? Field(args, "query") ?? "";
+
+    void ShowMessage(JsonElement message, bool history)
+    {
+        var role = Field(message, "role");
+        if (role == "toolResult")
+        {
+            tools.Remove(Field(message, "toolCallId")!, out var detail);
+            var title = Field(message, "toolName") ?? "工具";
+            if (message.GetProperty("isError").GetBoolean()) title += "（未完成）";
+            Emit("tool", title, detail is { Length: > 320 } ? detail[..320] + "…" : detail);
+            return;
+        }
+        if (role != "assistant" && !(history && role == "user")) return;
+        var content = message.GetProperty("content");
+        var text = content.ValueKind == JsonValueKind.String ? content.GetString()! :
+            string.Join('\n', content.EnumerateArray().Select(part => Field(part, "type") switch
+            {
+                "text" => Field(part, "text"), "image" => "［图片］", _ => null
+            }).OfType<string>());
+        if (text.Length > 0) Emit(role!, text);
+        if (role != "assistant") return;
+        if (history)
+            foreach (var block in content.EnumerateArray())
+                if (Field(block, "type") == "toolCall")
+                    tools[Field(block, "id")!] = ToolInput(block.GetProperty("arguments"));
+        if (Field(message, "stopReason") != "error") return;
+        var error = Field(message, "errorMessage") ?? "模型未返回结果";
+        if (!history) lastError = error;
+    }
+
+    async Task AnswerAsync(JsonElement request)
+    {
+        const string type = "extension_ui_response";
+        string id = Field(request, "id")!, title = Field(request, "title") ?? "Pi";
+        switch (Field(request, "method"))
+        {
+            case "setStatus" when Field(request, "statusKey") == "pilite-approval":
+                approved = Field(request, "statusText") == "ready";
+                break;
+            case "confirm":
+                var confirmed = await ApproveAsync($"{title}\n{Field(request, "message")}".Trim());
+                await WriteAsync(new { type, id, confirmed });
+                break;
+            case "select" or "input" or "editor":
+                var choices = request.TryGetProperty("options", out var options) ?
+                    options.EnumerateArray().Select(x => x.GetString()!).ToArray() : null;
+                var value = await AskAsync(title, choices);
+                await WriteAsync(new { type, id, value, cancelled = value == null });
+                break;
+            case "notify":
+                Emit("status", Field(request, "message") ?? "");
+                break;
+        }
+    }
+}

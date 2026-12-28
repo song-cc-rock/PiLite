@@ -1,2 +1,7 @@
 /.cache/
 /dist/
+node_modules/
+bin/
+obj/
+.vs/
+*.user
