@@ -1,22 +1,30 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Windows.Media;
 
 namespace PiLite;
 
 internal partial class Appearance : UserControl
 {
-    public Appearance() => InitializeComponent();
-
-    void Preview(object sender, RoutedEventArgs e)
+    public Appearance()
     {
-        var theme = (RadioButton)sender;
-        Sample.Background = theme == SystemTheme ? Brushes.White : theme.Background;
-        TextElement.SetForeground(Sample, theme.Foreground);
-        Resources["Accent"] = theme == SystemTheme ? new SolidColorBrush(Color.FromRgb(36, 91, 213)) : theme.Foreground;
-        Resources["Caption"] = theme == SystemTheme ? FindResource("Muted") : theme.Foreground;
+        InitializeComponent();
+        SystemTheme.IsChecked = Theme.Current == Theme.System;
+        foreach (var palette in Theme.Palettes)
+        {
+            var button = new RadioButton
+            {
+                Tag = palette.Name, IsChecked = Theme.Current == palette.Name,
+                Background = new SolidColorBrush(Theme.Parse(palette.Surface)),
+                Foreground = new SolidColorBrush(Theme.Parse(palette.Accent))
+            };
+            button.SetResourceReference(ContentControl.ContentProperty, palette.Name);
+            (Colors.Children.Count < 10 ? Colors : OtherColors).Children.Add(button);
+        }
     }
+
+    void Preview(object sender, RoutedEventArgs e) =>
+        Theme.Apply(sender == SystemTheme ? Theme.System : (string)((RadioButton)sender).Tag);
 
     void ChangeFace(object sender, TextChangedEventArgs e)
     {
@@ -31,10 +39,10 @@ internal partial class Appearance : UserControl
         if (!IsInitialized) return;
         var level = (int)e.NewValue;
         (sender == FaceWeight ? Face : Mono).FontWeight = FontWeight.FromOpenTypeWeight(level);
-        (sender == FaceWeight ? FaceLabel : MonoLabel).Text = level switch
+        (sender == FaceWeight ? FaceLabel : MonoLabel).SetResourceReference(TextBlock.TextProperty, level switch
         {
-            100 => "极细", 200 => "特细", 300 => "细体", 500 => "中等", 600 => "半粗", _ => "常规"
-        };
+            100 => "极细", 200 => "特细", 300 => "细体", 500 => "中等", 600 => "半粗", _ => "字重常规"
+        });
     }
 
     void Reset(object sender, RoutedEventArgs e)

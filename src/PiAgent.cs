@@ -42,13 +42,22 @@ internal sealed class PiAgent : Agent
 
     public override async Task OpenAsync(string cwd, string? sessionId)
     {
-        var extension = Path.Combine(AppContext.BaseDirectory, "runtime", "approval.mjs");
         if (sessionId != null && (!Path.IsPathFullyQualified(sessionId) || !sessionId.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException("Pi 会话必须是本地会话文件的完整路径。");
-        Start(cwd, ["--mode", "rpc", "-e", extension, .. sessionId == null ? Array.Empty<string>() : ["--session", sessionId]]);
+        var enabled = Options.Tools.Where(name => name is "read" or "bash" or "edit" or "write" or "grep" or "find" or "ls")
+            .Select(name => name == "bash" && Options.UsePowerShell ? "powershell" : name).Distinct().ToArray();
+        var args = new List<string>();
+        if (enabled.Length == 0) args.Add("--no-tools");
+        else args.AddRange(["--tools", string.Join(',', enabled)]);
+        if (Options.CacheMiss) args.Add("--cache-miss");
+        if (sessionId != null) args.AddRange(["--session", sessionId]);
+        Start(cwd, [.. args]);
         var state = await RequestAsync("get_state");
         // Pi 会跳过加载失败的扩展，必须在发送任务前确认审批已启用。
         if (!approved) throw new InvalidOperationException("Pi 工具审批扩展未加载，已阻止运行。");
+        string steering = Options.SteerAll ? "all" : "one-at-a-time", follow = Options.FollowAll ? "all" : "one-at-a-time";
+        if (Field(state, "steeringMode") != steering) await RequestAsync("set_steering_mode", new { mode = steering });
+        if (Field(state, "followUpMode") != follow) await RequestAsync("set_follow_up_mode", new { mode = follow });
         Emit("session", state.GetProperty("sessionFile").GetString()!);
         var models = (await RequestAsync("get_available_models")).GetProperty("models");
         Emit("models", string.Join('\n', models.EnumerateArray().Select(ModelId)));
@@ -70,7 +79,7 @@ internal sealed class PiAgent : Agent
         tools.Clear();
     }
 
-    public override async Task SendAsync(string text, string? model, string? effort, string[] images, bool steer)
+    public override async Task SendAsync(string text, string? model, string? effort, string[] images, bool steer, bool followUp = false)
     {
         if (!approved) throw new InvalidOperationException("Pi 工具审批未启用。");
         if (!running && !string.IsNullOrEmpty(model) && model != currentModel)
@@ -95,9 +104,10 @@ internal sealed class PiAgent : Agent
             };
             attachments.Add(new { type = "image", mimeType, data = await File.ReadAllBytesAsync(path) });
         }
+        // 由 Pi 在收到消息时决定立即运行还是排队，避免任务恰好结束时消息留在空闲队列。
         var result = await RequestAsync("prompt", new
         {
-            message = text, images = attachments, streamingBehavior = steer ? "steer" : "followUp"
+            message = text, images = attachments, streamingBehavior = steer && !followUp ? "steer" : "followUp"
         }, 300);
         if (Field(result, "disposition") == "handled" && !running) Emit("done");
     }
@@ -150,6 +160,15 @@ internal sealed class PiAgent : Agent
                 break;
             case "compaction_end":
                 Emit("status", Field(message, "errorMessage") ?? (message.TryGetProperty("result", out _) ? "已压缩上下文" : "压缩已取消"));
+                if (Options.CompactionCost && message.TryGetProperty("result", out var result) &&
+                    result.ValueKind == JsonValueKind.Object && result.TryGetProperty("usage", out var usage) &&
+                    usage.TryGetProperty("cost", out var cost) && cost.TryGetProperty("total", out var total) && total.GetDouble() > 0)
+                    Emit("hint", "compactionCost", $"本次压缩估算费用 ${total.GetDouble():F4}");
+                break;
+            case "entry_appended" when Options.CacheWarm:
+                var entry = message.GetProperty("entry");
+                if (Field(entry, "type") == "usage" && Field(entry, "kind") == "cache_warm")
+                    Emit("hint", "cacheWarm", "已预热上下文缓存。");
                 break;
             case "thinking_level_changed":
                 currentEffort = Field(message, "level");
@@ -163,7 +182,8 @@ internal sealed class PiAgent : Agent
             case "agent_settled":
                 running = false;
                 tools.Clear();
-                if (lastError != null) Emit("error", "Pi 执行失败。 " + lastError);
+                if (message.TryGetProperty("aborted", out var aborted) && aborted.GetBoolean()) Emit("stopped");
+                else if (lastError != null) Emit("error", "Pi 执行失败。 " + lastError);
                 else Emit("done");
                 break;
         }
@@ -171,6 +191,39 @@ internal sealed class PiAgent : Agent
 
     static string ToolInput(JsonElement args) =>
         Field(args, "command") ?? Field(args, "path") ?? Field(args, "pattern") ?? Field(args, "query") ?? "";
+
+    void ShowReasoning(JsonElement message, JsonElement content, bool history)
+    {
+        // Pi 的 thinking 可能混有原始推理。只取供应商明确标记为公开摘要的部分。
+        foreach (var block in content.EnumerateArray())
+        {
+            if (Field(block, "type") != "thinking" || block.TryGetProperty("redacted", out var hidden) && hidden.ValueKind == JsonValueKind.True ||
+                Field(block, "thinkingSignature") is not { } signature || !signature.StartsWith('{')) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(signature);
+                if (Field(doc.RootElement, "type") != "reasoning" || !doc.RootElement.TryGetProperty("summary", out var parts) ||
+                    parts.ValueKind != JsonValueKind.Array) continue;
+                foreach (var part in parts.EnumerateArray())
+                    if (Field(part, "type") == "summary_text" && Field(part, "text") is { Length: > 0 } summary)
+                        Emit("thinking", summary);
+            }
+            catch (JsonException) { } // 其他供应商的签名可能不是 JSON。
+        }
+        if (history || !Options.DroppedReasoning || !message.TryGetProperty("diagnostics", out var diagnostics) ||
+            diagnostics.ValueKind != JsonValueKind.Array) return;
+        foreach (var diagnostic in diagnostics.EnumerateArray())
+        {
+            var dropped = Field(diagnostic, "type") switch
+            {
+                "anthropic_input_transformations" => "thinking_dropped", "openai_input_transformations" => "reasoning", _ => null
+            };
+            if (dropped == null || !diagnostic.TryGetProperty("details", out var details) || details.ValueKind != JsonValueKind.Object ||
+                !details.TryGetProperty("transformations", out var items) || items.ValueKind != JsonValueKind.Array) continue;
+            int count = items.EnumerateArray().Count(item => Field(item, "type") == dropped);
+            if (count > 0) Emit("hint", "droppedReasoning", $"供应商未将 {count} 段历史推理传入模型。");
+        }
+    }
 
     void ShowMessage(JsonElement message, bool history)
     {
@@ -185,6 +238,7 @@ internal sealed class PiAgent : Agent
         }
         if (role != "assistant" && !(history && role == "user")) return;
         var content = message.GetProperty("content");
+        if (role == "assistant" && content.ValueKind == JsonValueKind.Array) ShowReasoning(message, content, history);
         var text = content.ValueKind == JsonValueKind.String ? content.GetString()! :
             string.Join('\n', content.EnumerateArray().Select(part => Field(part, "type") switch
             {
@@ -209,6 +263,9 @@ internal sealed class PiAgent : Agent
         {
             case "setStatus" when Field(request, "statusKey") == "pilite-approval":
                 approved = Field(request, "statusText") == "ready";
+                break;
+            case "setStatus" when Options.CacheMiss && Field(request, "statusKey") == "pilite-cache-miss":
+                Emit("hint", "cacheMiss", Field(request, "statusText"));
                 break;
             case "confirm":
                 var confirmed = await ApproveAsync($"{title}\n{Field(request, "message")}".Trim());

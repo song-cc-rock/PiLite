@@ -1,0 +1,41 @@
+import {
+  createAgentSessionFromServices, createAgentSessionRuntime, createAgentSessionServices,
+  getAgentDir, hasTrustRequiringProjectResources, initTheme, parseArgs, ProjectTrustStore,
+  runRpcMode, SessionManager, SettingsManager
+} from "@earendil-works/pi-coding-agent"
+import { InMemorySettingsStorage } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/settings-manager.js"
+import { applyHttpProxySettings, configureHttpDispatcher } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/http-dispatcher.js"
+import approval from "./approval.mjs"
+
+const args = parseArgs(process.argv.slice(2))
+if (args.diagnostics.some(d => d.type === "error")) throw Error("Pi 启动参数无效")
+const cwd = process.cwd(), agentDir = getAgentDir()
+const config = SettingsManager.create(cwd, agentDir, { projectTrusted: false })
+const sessionDir = process.env.PI_CODING_AGENT_SESSION_DIR || config.getSessionDir()
+const sessionManager = args.session ? SessionManager.open(args.session, sessionDir, cwd) : SessionManager.create(cwd, sessionDir)
+if (!process.env.PILITE_PROXY) applyHttpProxySettings(config.getGlobalSettings().httpProxy)
+configureHttpDispatcher(config.getHttpIdleTimeoutMs())
+
+const runtime = await createAgentSessionRuntime(async ({ cwd, sessionManager, sessionStartEvent }) => {
+  // 队列模式的官方 RPC 会保存设置。隔离全局与项目配置的副本，避免改动本机 Pi。
+  const projectTrusted = new ProjectTrustStore(agentDir).get(cwd) ??
+    (!hasTrustRequiringProjectResources(cwd) || config.getDefaultProjectTrust() === "always")
+  const source = SettingsManager.create(cwd, agentDir, { projectTrusted })
+  const memory = new InMemorySettingsStorage()
+  memory.withLock("global", () => JSON.stringify(source.getGlobalSettings()))
+  memory.withLock("project", () => JSON.stringify(source.getProjectSettings()))
+  const services = await createAgentSessionServices({
+    cwd, agentDir, settingsManager: SettingsManager.fromStorage(memory, { projectTrusted }),
+    modelRuntimeSignal: AbortSignal.timeout(15000),
+    resourceLoaderOptions: {
+      noExtensions: true, noSkills: args.noSkills, additionalSkillPaths: args.skills,
+      extensionFactories: [pi => approval(pi, args.unknownFlags.has("cache-miss"))]
+    }
+  })
+  const created = await createAgentSessionFromServices({
+    services, sessionManager, sessionStartEvent, tools: args.tools, noTools: args.noTools ? "all" : undefined
+  })
+  return { ...created, services, diagnostics: services.diagnostics }
+}, { cwd, agentDir, sessionManager })
+initTheme(runtime.services.settingsManager.getTheme(), false)
+await runRpcMode(runtime)

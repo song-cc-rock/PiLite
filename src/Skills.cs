@@ -15,15 +15,6 @@ internal static class Skills
     sealed record Skill(string Name, string Description, string File, string Scope);
     sealed record Settings(string[] Disabled, string[] Added);
     static readonly string Config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PiLite", "skills.json");
-    static readonly Brush Blue = new SolidColorBrush(Color.FromRgb(36, 89, 214));
-    static readonly Brush Gray = new SolidColorBrush(Color.FromRgb(87, 99, 119));
-
-    static Skills()
-    {
-        Blue.Freeze();
-        Gray.Freeze();
-    }
-
     static Settings Read()
     {
         if (!File.Exists(Config)) return new([], []);
@@ -87,11 +78,11 @@ internal static class Skills
 
     static Button Switch(bool enabled, string label, Action click)
     {
-        var dot = new Border { Width = 12, Height = 12, CornerRadius = new(6), Background = Brushes.White,
+        var dot = new Border { Width = 12, Height = 12, CornerRadius = new(6), Background = enabled ? Theme.OnAccent : Theme.Muted,
             HorizontalAlignment = enabled ? HorizontalAlignment.Right : HorizontalAlignment.Left };
-        var button = new Button { Padding = new(0), ToolTip = $"{(enabled ? "禁用" : "启用")}{label}，重新打开会话后生效",
+        var button = new Button { Padding = new(0), ToolTip = $"{UiLanguage.T(enabled ? "禁用" : "启用")} {label} · {UiLanguage.T("重新打开会话后生效")}",
             Content = new Border { Width = 32, Height = 18, Padding = new(3), CornerRadius = new(9),
-                Background = enabled ? Blue : Brushes.Silver, Child = dot } };
+                Background = enabled ? Theme.Accent : Theme.Selected, Child = dot } };
         AutomationProperties.SetName(button, button.ToolTip.ToString());
         button.Click += (_, _) => click();
         DockPanel.SetDock(button, Dock.Right);
@@ -107,13 +98,13 @@ internal static class Skills
             return new TextBlock { Text = "无法读取技能设置。 " + e.Message, Margin = new(20), TextWrapping = TextWrapping.Wrap };
         }
         var list = new StackPanel { Margin = new(6, 10, 6, 10) };
-        var add = new Button { Content = "＋  添加技能", Height = 46, Padding = new(15, 0, 0, 0), HorizontalContentAlignment = HorizontalAlignment.Left };
-        var footer = new Border { BorderThickness = new(0, 1, 0, 0), BorderBrush = Brushes.Gainsboro, Child = add };
+        var add = new Button { Content = UiLanguage.T("＋  添加技能"), Height = 46, Padding = new(15, 0, 0, 0), HorizontalContentAlignment = HorizontalAlignment.Left };
+        var footer = new Border { BorderThickness = new(0, 1, 0, 0), BorderBrush = Theme.Line, Child = add };
         DockPanel.SetDock(footer, Dock.Bottom);
         var left = new DockPanel { Children = { footer, new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } } };
-        var detail = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Brushes.White, Padding = new(20, 24, 20, 20) };
+        var detail = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Theme.Surface, Padding = new(20, 24, 20, 20) };
         var root = new DockPanel { Children = {
-            new Border { Width = 240, Background = Brushes.WhiteSmoke, BorderBrush = Brushes.Gainsboro, BorderThickness = new(0, 0, 1, 0), Child = left },
+            new Border { Width = 240, Background = Theme.Paper, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 1, 0), Child = left },
             detail } };
         var mono = (FontFamily)Application.Current.FindResource("MonoFont");
         var disabled = new HashSet<string>(settings.Disabled, StringComparer.OrdinalIgnoreCase);
@@ -149,36 +140,36 @@ internal static class Skills
             {
                 int count = group.Count(Enabled);
                 var head = new DockPanel { Margin = new(8, 2, 8, 3) };
-                head.Children.Add(Switch(count > 0, group.Key + "技能", () => Toggle(group, count == 0)));
-                var counter = new TextBlock { Text = $"{count}/{group.Count()}", Foreground = Gray, FontSize = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 6, 0) };
+                head.Children.Add(Switch(count > 0, UiLanguage.T(group.Key + "技能"), () => Toggle(group, count == 0)));
+                var counter = new TextBlock { Text = $"{count}/{group.Count()}", Foreground = Theme.Muted, FontSize = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 6, 0) };
                 DockPanel.SetDock(counter, Dock.Right);
                 head.Children.Add(counter);
-                head.Children.Add(new TextBlock { Text = group.Key, FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = Gray, VerticalAlignment = VerticalAlignment.Center });
+                head.Children.Add(new TextBlock { Text = UiLanguage.T(group.Key), FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = Theme.Muted, VerticalAlignment = VerticalAlignment.Center });
                 list.Children.Add(head);
                 foreach (var skill in group)
                 {
                     var row = new Button { Height = 30, Padding = new(8, 0, 8, 0), HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                        Background = current == skill ? new SolidColorBrush(Color.FromRgb(232, 232, 232)) : Brushes.Transparent,
+                        Background = current == skill ? Theme.Selected : Brushes.Transparent,
                         Content = new DockPanel { Children = {
-                            new Border { Width = 7, Height = 7, CornerRadius = new(4), Background = Enabled(skill) ? Blue : Brushes.Silver, Margin = new(0, 0, 8, 0) },
-                            new TextBlock { Text = skill.Name, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Brushes.Black, VerticalAlignment = VerticalAlignment.Center,
+                            new Border { Width = 7, Height = 7, CornerRadius = new(4), Background = Enabled(skill) ? Theme.Accent : Theme.Line, Margin = new(0, 0, 8, 0) },
+                            new TextBlock { Text = skill.Name, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Theme.Ink, VerticalAlignment = VerticalAlignment.Center,
                                 FontWeight = current == skill ? FontWeights.SemiBold : FontWeights.Normal } } } };
                     AutomationProperties.SetName(row, skill.Name);
                     row.Click += (_, _) => { current = skill; Draw(); detail.ScrollToTop(); };
                     list.Children.Add(row);
                 }
             }
-            if (current is not { } selected) { detail.Content = "暂无技能，可通过左下角添加本地技能。"; return; }
+            if (current is not { } selected) { detail.Content = UiLanguage.T("暂无技能，可通过左下角添加本地技能。"); return; }
             var header = new DockPanel { Margin = new(0, 0, 0, 22) };
             header.Children.Add(Switch(Enabled(selected), selected.Name, () => Toggle([selected], !Enabled(selected))));
-            header.Children.Add(new Border { Background = new SolidColorBrush(Color.FromRgb(238, 238, 238)), CornerRadius = new(3), Padding = new(5, 1, 5, 1),
-                VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = selected.Scope, Foreground = Gray, FontSize = 10 } });
-            header.Children.Add(new TextBlock { Text = selected.File, FontFamily = mono, Foreground = Gray, FontSize = 12, Margin = new(7, 0, 6, 0),
+            header.Children.Add(new Border { Background = Theme.Hover, CornerRadius = new(3), Padding = new(5, 1, 5, 1),
+                VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = UiLanguage.T(selected.Scope), Foreground = Theme.Muted, FontSize = 10 } });
+            header.Children.Add(new TextBlock { Text = selected.File, FontFamily = mono, Foreground = Theme.Muted, FontSize = 12, Margin = new(7, 0, 6, 0),
                 VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
-            TextBlock Label(string text) => new() { Text = text, FontWeight = FontWeights.SemiBold, FontSize = 11, Foreground = Gray, Margin = new(0, 18, 0, 6) };
+            TextBlock Label(string text) => new() { Text = UiLanguage.T(text), FontWeight = FontWeights.SemiBold, FontSize = 11, Foreground = Theme.Muted, Margin = new(0, 18, 0, 6) };
             var body = new StackPanel { Children = { header, Label("名称"),
                 new TextBlock { Text = selected.Name, FontFamily = mono, FontSize = 13 },
-                Label("描述"), new TextBlock { Text = selected.Description, Foreground = Gray, LineHeight = 18, FontSize = 12, TextWrapping = TextWrapping.Wrap }, Label("说明") } };
+                Label("描述"), new TextBlock { Text = selected.Description, Foreground = Theme.Muted, LineHeight = 18, FontSize = 12, TextWrapping = TextWrapping.Wrap }, Label("说明") } };
             try
             {
                 var text = File.ReadAllText(selected.File).ReplaceLineEndings("\n");
@@ -210,7 +201,7 @@ internal static class Skills
 
         add.Click += async (_, _) =>
         {
-            var picker = new OpenFileDialog { Title = "选择要作为全局技能加载的文件", Filter = "技能文件|SKILL.md|Markdown 文件|*.md" };
+            var picker = new OpenFileDialog { Title = UiLanguage.T("选择要作为全局技能加载的文件"), Filter = $"{UiLanguage.T("技能文件")}|SKILL.md|{UiLanguage.T("Markdown 文件")}|*.md" };
             if (picker.ShowDialog(Window.GetWindow(root)) == true) await Load(picker.FileName);
         };
         _ = Load(null);

@@ -11,7 +11,7 @@ internal sealed class CodexAgent : Agent
     async Task InitializeAsync(string cwd)
     {
         Start(cwd, "app-server", "--listen", "stdio://");
-        await RequestAsync("initialize", new { clientInfo = new { name = "pilite", title = "PiLite", version = "0.1.0" } });
+        await RequestAsync("initialize", new { clientInfo = new { name = "pilite", title = "PiLite", version = typeof(CodexAgent).Assembly.GetName().Version!.ToString(3) } });
         await WriteAsync(new { method = "initialized" });
     }
 
@@ -70,7 +70,7 @@ internal sealed class CodexAgent : Agent
         Emit("model", opened.GetProperty("model").GetString()!, Field(opened, "reasoningEffort"));
     }
 
-    public override async Task SendAsync(string text, string? model, string? effort, string[] images, bool steer)
+    public override async Task SendAsync(string text, string? model, string? effort, string[] images, bool steer, bool followUp = false)
     {
         var input = new List<object>();
         if (text.Length > 0) input.Add(new { type = "text", text, text_elements = Array.Empty<object>() });
@@ -160,7 +160,7 @@ internal sealed class CodexAgent : Agent
                 var finished = p.GetProperty("turn");
                 if (Field(finished, "status") == "failed")
                     Emit("error", "Codex 执行失败。 " + Field(finished.GetProperty("error"), "message"));
-                else Emit("done");
+                else Emit(Field(finished, "status") == "interrupted" ? "stopped" : "done");
                 break;
         }
     }
@@ -185,6 +185,11 @@ internal sealed class CodexAgent : Agent
         if (type == "userMessage" && history)
             Emit("user", string.Join("\n", item.GetProperty("content").EnumerateArray()
                 .Select(part => Field(part, "text") ?? Field(part, "path") ?? "［附件］")));
+        else if (type == "reasoning" && item.TryGetProperty("summary", out var summary) && summary.ValueKind == JsonValueKind.Array)
+        {
+            var text = string.Join("\n", summary.EnumerateArray().Select(s => s.GetString()));
+            if (!string.IsNullOrWhiteSpace(text)) Emit("thinking", text);
+        }
         else if (type is "agentMessage" or "plan")
             Emit("assistant", Field(item, "text") ?? "");
         else if (Tool(item) is { } title)

@@ -52,22 +52,22 @@ internal sealed partial class Workspace : UserControl
             foreach (var child in children)
             {
                 var node = new TreeViewItem { Header = child.Name, Tag = child, ToolTip = child.FullName };
-                if (child is DirectoryInfo) node.Items.Add("正在读取…");
+                if (child is DirectoryInfo) node.Items.Add(UiLanguage.T("正在读取…"));
                 parent.Items.Add(node);
             }
-            if (children.Length == 0) parent.Items.Add("空文件夹");
+            if (children.Length == 0) parent.Items.Add(new TreeViewItem { Header = UiLanguage.T("空文件夹") });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             if (version != generation) return;
             parent.Items.Clear();
-            parent.Items.Add(new TreeViewItem { Header = "无法读取目录", ToolTip = ex.Message, IsEnabled = false });
+            parent.Items.Add(new TreeViewItem { Header = UiLanguage.T("无法读取目录"), ToolTip = ex.Message, IsEnabled = false });
         }
     }
 
     async void ExpandFolder(object sender, RoutedEventArgs e)
     {
-        if (e.OriginalSource is TreeViewItem { Tag: DirectoryInfo folder } node && node.Items[0] is "正在读取…")
+        if (e.OriginalSource is TreeViewItem { Tag: DirectoryInfo folder } node && node.Items[0] is string)
             await LoadFiles(node, folder.FullName, generation);
     }
 
@@ -105,7 +105,8 @@ internal sealed partial class Workspace : UserControl
 
     void BindTrees(string root, string result)
     {
-        var menu = new ContextMenu { PlacementTarget = Branch, Placement = PlacementMode.Bottom };
+        var menu = new ContextMenu { PlacementTarget = Branch, Placement = PlacementMode.Bottom,
+            VerticalOffset = 4, MinWidth = 184, MaxWidth = 320, MaxHeight = 360 };
         string? main = null, current = null;
         foreach (var record in result.Split("\0\0", StringSplitOptions.RemoveEmptyEntries))
         {
@@ -115,19 +116,24 @@ internal sealed partial class Workspace : UserControl
             main ??= path;
             const string prefix = "branch refs/heads/";
             var branch = fields.FirstOrDefault(f => f.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..]
-                ?? "分离的 HEAD";
+                ?? UiLanguage.T("分离的 HEAD");
             bool selected = Path.GetRelativePath(path, root) == ".";
-            var item = new MenuItem { Header = new TextBlock { Text = branch }, ToolTip = path,
-                IsChecked = selected, IsEnabled = !selected };
+            var item = new MenuItem
+            {
+                Header = new TextBlock { Text = branch, FontFamily = Location.FontFamily, TextTrimming = TextTrimming.CharacterEllipsis },
+                Icon = selected ? null : new Icon { Kind = "branch" },
+                ToolTip = path, IsChecked = selected, IsEnabled = !selected
+            };
             item.Click += (_, _) => SwitchRoot?.Invoke(path);
             menu.Items.Add(item);
             if (selected || current == null && root.StartsWith(path + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 current = branch;
         }
         if (main == null || current == null) return;
-        var create = new MenuItem { Header = "新建分支和工作树…", Icon = new Icon { Kind = "plus", Width = 13, Height = 13 } };
+        var create = new MenuItem { Icon = new Icon { Kind = "plus", Width = 13, Height = 13 } };
+        create.SetResourceReference(HeaderedItemsControl.HeaderProperty, "新建分支和工作树…");
         create.Click += async (_, _) => await CreateTree(root, main);
-        menu.Items.Add(new Separator());
+        menu.Items.Add(new Separator { Background = Theme.Line });
         menu.Items.Add(create);
         Branch.ContextMenu = menu;
         BranchName.Text = current;
@@ -136,7 +142,7 @@ internal sealed partial class Workspace : UserControl
 
     async Task CreateTree(string root, string main)
     {
-        var name = Dialog.Ask("新分支名（基于当前提交创建工作树）")?.Trim();
+        var name = Dialog.Ask(UiLanguage.T("新分支名（基于当前提交创建工作树）"))?.Trim();
         if (string.IsNullOrEmpty(name)) return;
         try
         {
@@ -150,7 +156,7 @@ internal sealed partial class Workspace : UserControl
         }
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or IOException)
         {
-            MessageBox.Show(Window.GetWindow(this), ex.Message, "创建工作树失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(Window.GetWindow(this), ex.Message, UiLanguage.T("创建工作树失败"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 

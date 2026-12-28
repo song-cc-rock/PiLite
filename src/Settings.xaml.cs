@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 
 namespace PiLite;
 
@@ -14,8 +15,11 @@ internal sealed partial class Settings : UserControl
         this.options = options;
         this.root = root;
         InitializeComponent();
-        Proxy.IsChecked = options.SystemProxy;
-        Shortcut.SelectedIndex = options.CtrlEnter ? 1 : 0;
+        Basics.DataContext = options;
+        foreach (ToggleButton tool in Tools.Children)
+            tool.IsChecked = options.Tools.Contains((string)tool.Content);
+        foreach (RadioButton choice in Languages.Children)
+            if (Equals(choice.Tag, options.Language)) choice.IsChecked = true;
         if (models) Models.IsChecked = true;
         SelectTab(models ? Models : General, new());
     }
@@ -31,20 +35,20 @@ internal sealed partial class Settings : UserControl
         Apply.Visibility = tab == SkillsTab || preview ? Visibility.Collapsed : Visibility.Visible;
         if (preview)
         {
-            Hint.Text = "界面预览 · 此版本不会执行操作或更改配置。";
+            Hint.Text = UiLanguage.T("界面预览 · 此版本不会执行操作或更改配置。");
             PreviewPanel.Content = PreviewPages.Panel(page);
         }
         else if (tab == Models)
         {
-            Hint.Text = "已打开的会话，重选该模型后生效。";
+            Hint.Text = UiLanguage.T("已打开的会话，重选该模型后生效。");
             ModelPanel.Content ??= new ModelPanel(options);
         }
         else if (tab == SkillsTab)
         {
-            Hint.Text = "技能开关自动保存，重新打开 Pi 会话后生效。";
+            Hint.Text = UiLanguage.T("技能开关自动保存，重新打开 Pi 会话后生效。");
             SkillPanel.Content ??= Skills.Panel(root);
         }
-        else Hint.Text = "外观与字体仅供预览。发送快捷键和网络设置可保存。";
+        else Hint.Text = UiLanguage.T("主题即时预览，保存后保留。字体与排版仅供预览。");
     }
 
     void Cancel(object sender, RoutedEventArgs e) => Close?.Invoke(false);
@@ -53,10 +57,39 @@ internal sealed partial class Settings : UserControl
     {
         try
         {
+            var proxy = ProxyUrl.Text.Trim();
+            if (proxy != "" && (!Uri.TryCreate(proxy, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")
+                || !uri.IsWellFormedOriginalString() || uri.Port == 0 || proxy.TrimEnd('/').Count(c => c == '/') != 2
+                || proxy.IndexOfAny(['@', '?', '#', '\\']) >= 0))
+            {
+                General.IsChecked = true;
+                SelectTab(General, e);
+                Proxy.IsChecked = true;
+                ProxyUrl.BringIntoView();
+                ProxyUrl.Focus();
+                Hint.Text = UiLanguage.T("请填写 HTTP 或 HTTPS 代理地址，不含账号、密码、路径或参数。");
+                return;
+            }
             if (ModelPanel.Content is ModelPanel panel) panel.ApplyTo(options);
-            options.CtrlEnter = Shortcut.SelectedIndex == 1;
+            options.ExpandThinking = ExpandThinking.IsChecked == true;
+            options.SelectionMenu = SelectionMenu.IsChecked == true;
+            options.CacheMiss = CacheMiss.IsChecked == true;
+            options.CacheWarm = CacheWarm.IsChecked == true;
+            options.CompactionCost = CompactionCost.IsChecked == true;
+            options.DroppedReasoning = DroppedReasoning.IsChecked == true;
+            options.UsePowerShell = UsePowerShell.IsChecked == true;
             options.SystemProxy = Proxy.IsChecked == true;
-            options.Save();
+            options.Notifications = Notifications.IsChecked == true;
+            options.NotifyComplete = NotifyComplete.IsChecked == true;
+            options.NotifyInput = NotifyInput.IsChecked == true;
+            options.CtrlEnter = CtrlEnterKey.IsChecked == true;
+            options.SteerAll = SteerAll.IsChecked == true;
+            options.FollowAll = FollowAll.IsChecked == true;
+            options.FilesTab = FilesTab.IsChecked == true;
+            options.ProxyUrl = proxy;
+            options.Tools = Tools.Children.Cast<ToggleButton>().Where(b => b.IsChecked == true).Select(b => (string)b.Content).ToArray();
+            options.Language = (string)Languages.Children.Cast<RadioButton>().Single(b => b.IsChecked == true).Tag;
+            options.Save(Theme.Current);
             Close?.Invoke(true);
         }
         catch (Exception ex) { Hint.Text = ex.Message; }

@@ -8,7 +8,7 @@ SetCompressor /SOLID lzma
 !include "x64.nsh"
 !include "WinVer.nsh"
 
-!define VERSION "0.1.0"
+!define VERSION "0.1.1"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PiLite"
 !define MUI_ICON "assets\Pi.ico"
 !define MUI_UNICON "assets\Pi.ico"
@@ -17,7 +17,7 @@ Name "PiLite"
 OutFile "dist\PiLite-${VERSION}-win-x64-setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\PiLite"
 !ifndef PORTABLE_TEST
-InstallDirRegKey HKCU "${UNINSTALL_KEY}" "InstallLocation"
+Var PreviousDir
 !endif
 AllowSkipFiles off
 VIProductVersion "${VERSION}.0"
@@ -26,6 +26,9 @@ VIAddVersionKey "FileDescription" "PiLite 安装程序"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "PiLite contributors"
 
+!ifndef PORTABLE_TEST
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipUpgradeDirectory
+!endif
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !ifndef PORTABLE_TEST
@@ -36,12 +39,30 @@ VIAddVersionKey "LegalCopyright" "PiLite contributors"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
+!ifndef PORTABLE_TEST
+Function SkipUpgradeDirectory
+    ${If} $PreviousDir != ""
+        Abort
+    ${EndIf}
+FunctionEnd
+!endif
+
 Function .onInit
     ${IfNot} ${RunningX64}
     ${OrIfNot} ${AtLeastWin10}
         MessageBox MB_ICONSTOP "PiLite 需要 64 位 Windows 10 或更高版本。" /SD IDOK
         Abort
     ${EndIf}
+!ifndef PORTABLE_TEST
+    ; 仅在已有完整安装时锁定原位置。升级不重建用户移除的快捷方式。
+    ReadRegStr $0 HKCU "${UNINSTALL_KEY}" "InstallLocation"
+    ${If} $0 != ""
+    ${AndIf} ${FileExists} "$0\app\PiLite.exe"
+    ${AndIf} ${FileExists} "$0\Uninstall-PiLite.exe"
+        StrCpy $PreviousDir "$0"
+        StrCpy $INSTDIR "$0"
+    ${EndIf}
+!endif
 FunctionEnd
 
 Section
@@ -51,6 +72,15 @@ Section
         MessageBox MB_ICONSTOP "此位置已有其他应用目录，请选择一个空目录。" /SD IDOK
         Abort
     ${EndIf}
+    ${If} ${FileExists} "$INSTDIR\app\PiLite.exe"
+        ClearErrors
+        FileOpen $0 "$INSTDIR\app\PiLite.exe" a
+        ${If} ${Errors}
+            MessageBox MB_ICONSTOP "请先关闭 PiLite，再覆盖安装。" /SD IDOK
+            Abort
+        ${EndIf}
+        FileClose $0
+    ${EndIf}
     SetOutPath "$INSTDIR\app"
     !if ! /FileExists "dist\PiLite\PiLite.exe"
         !error "请先构建 dist\PiLite\PiLite.exe"
@@ -58,8 +88,10 @@ Section
     File /r "dist\PiLite\*.*"
     WriteUninstaller "$INSTDIR\Uninstall-PiLite.exe"
 !ifndef PORTABLE_TEST
-    CreateShortcut "$SMPROGRAMS\PiLite.lnk" "$INSTDIR\app\PiLite.exe"
-    CreateShortcut "$DESKTOP\PiLite.lnk" "$INSTDIR\app\PiLite.exe"
+    ${If} $PreviousDir == ""
+        CreateShortcut "$SMPROGRAMS\PiLite.lnk" "$INSTDIR\app\PiLite.exe"
+        CreateShortcut "$DESKTOP\PiLite.lnk" "$INSTDIR\app\PiLite.exe"
+    ${EndIf}
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "PiLite"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\app\PiLite.exe"

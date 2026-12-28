@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -26,6 +27,17 @@ public partial class MainWindow : Window
             state = new();
             return;
         }
+        Theme.Apply(state.ThemeName);
+        UiLanguage.Apply(this, state.Language);
+        SystemEvents.UserPreferenceChanged += SystemThemeChanged;
+        StateChanged += (_, _) => FitMaximizedWindow();
+        DpiChanged += (_, _) => FitMaximizedWindow();
+        Activated += (_, _) => ClearReminder();
+        Closed += (_, _) =>
+        {
+            ClearReminder();
+            SystemEvents.UserPreferenceChanged -= SystemThemeChanged;
+        };
         Tree.OpenFile = path =>
         {
             if (active == null) return;
@@ -48,9 +60,34 @@ public partial class MainWindow : Window
         UpdateControls();
     }
 
+    void SystemThemeChanged(object sender, UserPreferenceChangedEventArgs e) =>
+        Dispatcher.InvokeAsync(() => { if (Theme.Current == Theme.System) Theme.Apply(Theme.System); });
+
+    [DllImport("user32.dll")]
+    static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
+    void FitMaximizedWindow()
+    {
+        // 最大化时 Windows 将可调整大小的边框放到屏幕外，内容需退回工作区。
+        const int sizeFrame = 32, paddedBorder = 92;
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        uint dpi = (uint)Math.Round(96 * scale);
+        Frame.Margin = WindowState == WindowState.Maximized
+            ? new Thickness((GetSystemMetricsForDpi(sizeFrame, dpi) + GetSystemMetricsForDpi(paddedBorder, dpi)) / scale)
+            : new Thickness(0);
+    }
+
+    void Minimize(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+    void Maximize(object sender, RoutedEventArgs e)
+    {
+        if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
+        else SystemCommands.MaximizeWindow(this);
+    }
+    void ExitWindow(object sender, RoutedEventArgs e) => Close();
+
     void OnResize(object sender, SizeChangedEventArgs e)
     {
-        Tree.MaxHeight = Layout.ActualHeight * .44;
+        Tree.MaxHeight = state.FilesTab ? double.PositiveInfinity : Layout.ActualHeight * .44;
         if (RightPanel.IsVisible && !expanded)
             FileCol.MaxWidth = Math.Max(295, Layout.ActualWidth - SideCol.Width.Value - 316);
     }
@@ -117,25 +154,41 @@ public partial class MainWindow : Window
                 entry.Padding = new(20, 2, 10, 2);
                 if (saved == active)
                 {
-                    entry.Background = new SolidColorBrush(Color.FromRgb(228, 228, 228));
+                    entry.Background = Theme.Selected;
                     entry.FontWeight = FontWeights.Medium;
                 }
                 entry.Click += (_, _) => Select(root, saved);
                 Projects.Children.Add(entry);
             }
         }
-        OpenLabel.Text = state.Roots.Count == 0 ? "打开项目…" : "打开其他项目…";
+        OpenLabel.Text = UiLanguage.T(state.Roots.Count == 0 ? "打开项目…" : "打开其他项目…");
     }
 
     static Button RowButton(string text, string tip) => new()
     {
         Content = new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis },
         ToolTip = tip, Height = 28, Padding = new(1, 2, 4, 2), HorizontalContentAlignment = HorizontalAlignment.Stretch,
-        Foreground = new SolidColorBrush(Color.FromRgb(32, 32, 32))
+        Foreground = Theme.Ink
     };
+
+    void SidePage(object sender, RoutedEventArgs e) => ShowSide(sender == FilesButton);
+
+    void ShowSide(bool files)
+    {
+        bool tabs = state.FilesTab && active != null;
+        files &= tabs;
+        SideTabs.Visibility = tabs ? Visibility.Visible : Visibility.Collapsed;
+        ProjectList.Visibility = files ? Visibility.Collapsed : Visibility.Visible;
+        FilesButton.Background = files ? Theme.Selected : Brushes.Transparent;
+        SessionsButton.Background = files ? Brushes.Transparent : Theme.Selected;
+        Grid.SetRow(Tree, tabs ? 0 : 1);
+        Tree.MaxHeight = tabs ? double.PositiveInfinity : Layout.ActualHeight * .44;
+        Tree.Visibility = active != null && (!tabs || files) ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     void Find(object sender, RoutedEventArgs e)
     {
+        ShowSide(false);
         sidebar = true;
         expanded = false;
         ArrangePanes();
@@ -155,8 +208,13 @@ public partial class MainWindow : Window
 
     void Pick(object sender, RoutedEventArgs e)
     {
-        var picker = new OpenFolderDialog { Title = "选择可信项目文件夹" };
-        if (picker.ShowDialog(this) == true) Select(picker.FolderName);
+        var start = active?.Root ?? state.Roots.FirstOrDefault() ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        SetOverlay(new FolderPicker(start, path =>
+        {
+            SetOverlay(null);
+            if (path != null) Select(path);
+            else (active == null ? (Control)StartButton : Input).Focus();
+        }));
     }
 
     void NewTask(object sender, RoutedEventArgs e)
@@ -170,7 +228,7 @@ public partial class MainWindow : Window
         if (busy || connecting || sending) { Notify("请等待当前任务结束，或先停止任务。"); return; }
         if (!Directory.Exists(root)) { Notify("找不到该项目目录。", true); return; }
         root = state.Roots.Find(p => p.Equals(root, StringComparison.OrdinalIgnoreCase)) ?? root;
-        if (!state.Roots.Contains(root) && !Dialog.Confirm($"信任并打开此项目？\n\n{root}\n\nAgent 可读取项目文件，并按所选引擎的权限运行工具。")) return;
+        if (!state.Roots.Contains(root) && !Dialog.Confirm(UiLanguage.T("信任并打开此项目？") + $"\n\n{root}\n\n" + UiLanguage.T("Agent 可读取项目文件，并按所选引擎的权限运行工具。"))) return;
         bool changed = root != active?.Root;
         if (changed && !CloseFile()) return;
         Disconnect();
@@ -183,7 +241,7 @@ public partial class MainWindow : Window
         Filter.Visibility = Visibility.Collapsed;
         RebuildList();
         SaveState();
-        Tree.Visibility = Visibility.Visible;
+        ShowSide(ProjectList.Visibility != Visibility.Visible);
         if (changed) _ = Tree.LoadAsync(root);
         Messages.Children.Clear();
         historyBuffer.Clear();
@@ -197,7 +255,7 @@ public partial class MainWindow : Window
             foreach (var path in draft.Images) AddImage(path);
         }
         Heading.Text = new DirectoryInfo(root).Name + "  /  " + active.Title;
-        Prompt.Text = "今天想完成什么？";
+        Prompt.Text = UiLanguage.T("今天想完成什么？");
         StartButton.Visibility = Visibility.Collapsed;
         Welcome.Visibility = Visibility.Visible;
         Notify("");
@@ -212,32 +270,50 @@ public partial class MainWindow : Window
         catch (Exception ex) { Notify("未能保存会话索引。 " + ex.Message, true); }
     }
 
+    void SetOverlay(UserControl? panel)
+    {
+        Overlay.Child = panel;
+        Overlay.Visibility = panel == null ? Visibility.Collapsed : Visibility.Visible;
+        Layout.IsEnabled = panel == null;
+        panel?.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+    }
+
     void ShowSettings(object sender, RoutedEventArgs e)
     {
         var settings = new Settings(state, active?.Root, sender == Model);
+        var previous = EngineSettings();
         settings.Close = saved =>
         {
-            Overlay.Child = null;
-            Overlay.Visibility = Visibility.Collapsed;
-            Layout.IsEnabled = true;
-            if (saved && !busy && !connecting)
+            if (!saved) Theme.Apply(state.ThemeName);
+            SetOverlay(null);
+            if (saved)
             {
-                Disconnect();
-                if (active != null && !state.Sessions.Contains(active))
-                    active = new Session { Root = active.Root, Engine = state.Engine };
-                Notify("");
+                if (!state.Notifications) ClearReminder();
+                UiLanguage.Apply(this, state.Language);
+                RebuildList();
+                ShowSide(ProjectList.Visibility != Visibility.Visible);
+                if (active != null) Prompt.Text = UiLanguage.T("今天想完成什么？");
+                reconnect |= previous != EngineSettings() || settings.ModelPanel.Content != null;
+                if (reconnect && !busy && !connecting)
+                {
+                    Disconnect();
+                    if (active != null && !state.Sessions.Contains(active))
+                        active = new Session { Root = active.Root, Engine = state.Engine };
+                    Notify("");
+                }
                 UpdateControls();
             }
             Input.Focus();
         };
-        Overlay.Child = settings;
-        Overlay.Visibility = Visibility.Visible;
-        Layout.IsEnabled = false;
-        settings.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+        SetOverlay(settings);
     }
+
+    (bool, string, string, bool, bool, bool, bool) EngineSettings() =>
+        (state.SystemProxy, state.ProxyUrl, string.Join(',', state.Tools.Order()), state.UsePowerShell, state.FollowAll, state.SteerAll, state.CacheMiss);
 
     void Keys(object sender, KeyEventArgs e)
     {
+        if (Overlay.Child is FolderPicker) return;
         if (Overlay.Child is Settings settings)
         {
             if (e.Key == Key.Escape) { settings.Close?.Invoke(false); e.Handled = true; }

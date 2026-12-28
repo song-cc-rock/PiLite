@@ -2,101 +2,116 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:p="clr-namespace:PiLite"
     Title="PiLite" Icon="Pi.ico" Width="1350" Height="804" MinHeight="520" MinWidth="850"
     WindowStartupLocation="CenterScreen" FontFamily="{StaticResource UIFont}" FontSize="12"
-    Foreground="#1A1A1A" Background="White" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
+    Foreground="{DynamicResource Ink}" Background="{DynamicResource Surface}" UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal"
+    TextOptions.TextRenderingMode="Grayscale" TextOptions.TextHintingMode="Fixed"
     Closing="OnClosing" PreviewKeyDown="Keys" SizeChanged="OnResize">
-    <Grid Background="White">
-        <Grid x:Name="Layout">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="24" ResizeBorderThickness="4" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+    <Grid x:Name="Frame" Background="{DynamicResource Paper}">
+        <Grid.RowDefinitions><RowDefinition Height="28"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <Image Source="Pi.ico" Width="16" Height="16" HorizontalAlignment="Left" Margin="12,0,0,0"
+               RenderOptions.BitmapScalingMode="NearestNeighbor" AutomationProperties.Name="Pi"/>
+        <Grid x:Name="Layout" Grid.Row="1" Background="{DynamicResource Surface}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="SideCol" Width="286"/>
                 <ColumnDefinition x:Name="ChatCol" Width="*"/>
                 <ColumnDefinition x:Name="FileCol" Width="0"/>
             </Grid.ColumnDefinitions>
-            <Border x:Name="Side" Background="{StaticResource Paper}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+            <Border x:Name="Side" Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
                 <DockPanel>
-                    <Border DockPanel.Dock="Top" Height="36" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+                    <Border DockPanel.Dock="Top" Height="36" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" Width="36" Click="Find" ToolTip="搜索会话 (Ctrl+K)" AutomationProperties.Name="搜索会话">
+                            <Button DockPanel.Dock="Right" Width="36" Click="Find" ToolTip="{DynamicResource '搜索会话 (Ctrl+K)'}" AutomationProperties.Name="{DynamicResource '搜索会话'}">
                                 <p:Icon Kind="search"/>
                             </Button>
-                            <Border DockPanel.Dock="Right" BorderBrush="{StaticResource Line}" BorderThickness="1,0">
-                                <Button Width="68" Click="NewTask" ToolTip="新建任务 (Ctrl+N)">
-                                    <StackPanel Orientation="Horizontal"><p:Icon Kind="plus" Width="13" Height="13" Margin="0,0,5,0"/><TextBlock Text="新建" FontWeight="Medium"/></StackPanel>
+                            <Border DockPanel.Dock="Right" BorderBrush="{DynamicResource Line}" BorderThickness="1,0">
+                                <Button Width="68" Click="NewTask" ToolTip="{DynamicResource '新建任务 (Ctrl+N)'}">
+                                    <StackPanel Orientation="Horizontal"><p:Icon Kind="plus" Width="13" Height="13" Margin="0,0,5,0"/><TextBlock Text="{DynamicResource '新建'}" FontWeight="Medium"/></StackPanel>
                                 </Button>
                             </Border>
-                            <StackPanel Orientation="Horizontal" Margin="12,0" VerticalAlignment="Center">
-                                <Image Source="Pi.ico" Width="17" Height="17" RenderOptions.BitmapScalingMode="NearestNeighbor" Margin="0,0,7,0"/>
-                                <TextBlock Text="PiLite" FontSize="15" FontFamily="{StaticResource MonoFont}" FontWeight="Bold"/>
-                            </StackPanel>
+                            <TextBlock Text="PiLite" Margin="12,0" VerticalAlignment="Center" FontSize="15" FontFamily="{StaticResource MonoFont}" FontWeight="Bold"/>
                         </DockPanel>
                     </Border>
-                    <Button DockPanel.Dock="Bottom" Height="39" Click="ShowSettings" HorizontalContentAlignment="Left" Padding="18,0" ToolTip="设置 (Ctrl+,)">
-                        <StackPanel Orientation="Horizontal"><p:Icon Kind="settings" Margin="0,0,7,0"/><TextBlock Text="设置"/></StackPanel>
+                    <Button DockPanel.Dock="Bottom" Height="39" Click="ShowSettings" HorizontalContentAlignment="Left" Padding="18,0" ToolTip="{DynamicResource '设置 (Ctrl+,)'}">
+                        <StackPanel Orientation="Horizontal"><p:Icon Kind="settings" Margin="0,0,7,0"/><TextBlock Text="{DynamicResource '设置'}"/></StackPanel>
                     </Button>
-                    <p:Workspace x:Name="Tree" DockPanel.Dock="Bottom" Visibility="Collapsed"/>
-                    <TextBox x:Name="Filter" Visibility="Collapsed" DockPanel.Dock="Top" Margin="9,9,9,0" Padding="8,4" BorderBrush="{StaticResource Line}"
-                             TextChanged="FilterChanged" AutomationProperties.Name="搜索项目和会话"/>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <StackPanel Margin="6,8">
-                            <StackPanel x:Name="Projects"/>
-                            <Button Click="Pick" Height="31" Padding="8,0" Margin="0,6" HorizontalContentAlignment="Left">
-                                <StackPanel Orientation="Horizontal"><p:Icon Kind="folderPlus" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock x:Name="OpenLabel" Text="打开项目…"/></StackPanel>
-                            </Button>
-                        </StackPanel>
-                    </ScrollViewer>
+                    <UniformGrid x:Name="SideTabs" DockPanel.Dock="Top" Margin="8,7" Rows="1" Height="29" Visibility="Collapsed">
+                        <Button x:Name="SessionsButton" Click="SidePage" Content="{DynamicResource '会话'}"/>
+                        <Button x:Name="FilesButton" Click="SidePage" Content="{DynamicResource '文件'}"/>
+                    </UniformGrid>
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <DockPanel x:Name="ProjectList">
+                            <TextBox x:Name="Filter" Visibility="Collapsed" DockPanel.Dock="Top" Margin="9,9,9,0" Padding="8,4"
+                                     TextChanged="FilterChanged" AutomationProperties.Name="{DynamicResource '搜索项目和会话'}"/>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel Margin="6,8">
+                                    <StackPanel x:Name="Projects"/>
+                                    <Button Click="Pick" Height="31" Padding="8,0" Margin="0,6" HorizontalContentAlignment="Left">
+                                        <StackPanel Orientation="Horizontal"><p:Icon Kind="folderPlus" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock x:Name="OpenLabel" Text="{DynamicResource '打开项目…'}"/></StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
+                        <p:Workspace Grid.Row="1" x:Name="Tree" Visibility="Collapsed"/>
+                    </Grid>
                 </DockPanel>
             </Border>
             <Grid x:Name="Chat" Grid.Column="1">
                 <Grid.RowDefinitions><RowDefinition Height="36"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <Border Background="{StaticResource Paper}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+                <Border Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
                     <DockPanel>
-                        <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
-                            <Button Width="36" Click="ToggleSide" ToolTip="显示或隐藏侧栏 (Ctrl+B)" AutomationProperties.Name="切换侧栏"><p:Icon Kind="panel"/></Button>
+                        <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
+                            <Button Width="36" Click="ToggleSide" ToolTip="{DynamicResource '显示或隐藏侧栏 (Ctrl+B)'}" AutomationProperties.Name="{DynamicResource '切换侧栏'}"><p:Icon Kind="panel"/></Button>
                         </Border>
-                        <TextBlock x:Name="Heading" Margin="13,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="Heading" Margin="13,0" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
                     </DockPanel>
                 </Border>
                 <ScrollViewer Grid.Row="1" x:Name="History" VerticalScrollBarVisibility="Auto" ScrollChanged="Scrolled">
-                    <StackPanel x:Name="Messages" Margin="16,22,16,4" MaxWidth="820"/>
+                    <StackPanel x:Name="Messages" PreviewMouseLeftButtonUp="SelectionActions" Margin="16,22,16,4" MaxWidth="820"/>
                 </ScrollViewer>
                 <StackPanel x:Name="Welcome" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center">
                     <Image Width="48" Height="48" Source="Pi.ico" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
-                    <TextBlock x:Name="Prompt" Text="打开项目，开始第一个任务" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,17,0,10"/>
-                    <Button x:Name="StartButton" Click="Pick" Height="31" Padding="13,0" Background="{StaticResource Paper}"
-                            HorizontalAlignment="Center" Content="选择文件夹"/>
+                    <TextBlock x:Name="Prompt" Text="{DynamicResource '打开项目，开始第一个任务'}" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,17,0,10"/>
+                    <Button x:Name="StartButton" Click="Pick" Height="31" Padding="13,0" Background="{DynamicResource Paper}"
+                            HorizontalAlignment="Center" Content="{DynamicResource '选择文件夹'}"/>
                 </StackPanel>
                 <Grid Grid.Row="2" Margin="16,6,16,6">
                     <StackPanel MaxWidth="820">
                     <TextBlock x:Name="Status" Margin="6,0,6,8" FontSize="12" Visibility="Collapsed" TextTrimming="CharacterEllipsis" ToolTipService.ShowDuration="30000"/>
-                        <Border CornerRadius="14" BorderBrush="#E3E3E3" BorderThickness="1" Background="White">
+                        <Border CornerRadius="14" BorderBrush="{DynamicResource Line}" BorderThickness="1" Background="{DynamicResource Surface}">
                             <Border.Effect>
                                 <DropShadowEffect Opacity="0.065" Direction="270" ShadowDepth="3" BlurRadius="13"/>
                             </Border.Effect>
                             <DockPanel Margin="12,9,10,9">
                                 <WrapPanel x:Name="Pictures" DockPanel.Dock="Top"/>
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
-                                    <Button x:Name="Send" Click="Submit" Background="{StaticResource Paper}" FontSize="13" FontWeight="SemiBold" MinWidth="74" Height="34" IsEnabled="False">
-                                        <StackPanel Orientation="Horizontal"><p:Icon Kind="arrowRight" Margin="0,0,6,0"/><TextBlock x:Name="SendText" Text="发送"/></StackPanel>
+                                    <Button x:Name="Send" Click="Submit" Background="{DynamicResource Paper}" FontSize="13" FontWeight="SemiBold" MinWidth="74" Height="34" IsEnabled="False">
+                                        <StackPanel Orientation="Horizontal"><p:Icon Kind="arrowRight" Margin="0,0,6,0"/><TextBlock x:Name="SendText" Text="{DynamicResource '发送'}"/></StackPanel>
                                     </Button>
-                                    <Button x:Name="Stop" Click="Interrupt" Foreground="#C32B2B" Background="#FFF1F1" Content="停止" Height="34" Padding="12,0" Margin="6,0,0,0" Visibility="Collapsed"/>
+                                    <Button x:Name="FollowUp" Click="Submit" Content="{DynamicResource '后续消息'}" Padding="9,0" Height="34" Margin="4,0,0,0"
+                                            IsEnabled="{Binding IsEnabled,ElementName=Send}" Visibility="Collapsed" ToolTip="{DynamicResource '在当前任务结束后送达'}"/>
+                                    <Button x:Name="Stop" Click="Interrupt" Foreground="{DynamicResource Danger}" Background="{DynamicResource DangerBg}" Content="{DynamicResource '停止'}" Height="34" Padding="12,0" Margin="6,0,0,0" Visibility="Collapsed"/>
                                 </StackPanel>
                                 <Grid Margin="0,0,8,0">
-                                    <TextBlock x:Name="Placeholder" Text="输入任务…" FontSize="14" Foreground="#929292" Margin="3,6,0,0" IsHitTestVisible="False"/>
+                                    <TextBlock x:Name="Placeholder" Text="{DynamicResource '输入任务…'}" FontSize="14" Foreground="{DynamicResource Muted}" Margin="3,6,0,0" IsHitTestVisible="False"/>
                                     <TextBox x:Name="Input" MinHeight="34" MaxHeight="130" AcceptsReturn="True" TextWrapping="Wrap"
                                              FontSize="14" Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center"
-                                             AutomationProperties.Name="任务内容" VerticalScrollBarVisibility="Auto"
+                                             AutomationProperties.Name="{DynamicResource '任务内容'}" VerticalScrollBarVisibility="Auto"
                                              PreviewKeyDown="InputKey" TextChanged="Changed"/>
                                 </Grid>
                             </DockPanel>
                         </Border>
                         <DockPanel Height="31" Margin="2,6,2,0">
-                            <Button x:Name="Attach" Click="AttachImage" ToolTip="添加图片" AutomationProperties.Name="添加图片" Width="30"><p:Icon Kind="paperclip"/></Button>
-                            <Button DockPanel.Dock="Right" x:Name="Compact" Click="Compress" ToolTip="压缩上下文" Visibility="Collapsed">
-                                <StackPanel Orientation="Horizontal"><p:Icon Kind="compress" Width="11" Height="11" Margin="5,0"/><TextBlock Text="压缩"/></StackPanel>
+                            <Button x:Name="Attach" Click="AttachImage" ToolTip="{DynamicResource '添加图片'}" AutomationProperties.Name="{DynamicResource '添加图片'}" Width="30"><p:Icon Kind="paperclip"/></Button>
+                            <Button DockPanel.Dock="Right" x:Name="Compact" Click="Compress" ToolTip="{DynamicResource '压缩上下文'}" Visibility="Collapsed">
+                                <StackPanel Orientation="Horizontal"><p:Icon Kind="compress" Width="11" Height="11" Margin="5,0"/><TextBlock Text="{DynamicResource '压缩'}"/></StackPanel>
                             </Button>
                             <Button DockPanel.Dock="Right" x:Name="Effort" Click="SelectEffort" Padding="9,0" Visibility="Collapsed">
                                 <StackPanel Orientation="Horizontal"><p:Icon Kind="lightbulb" Width="12" Height="12" Margin="0,0,4,0"/><TextBlock x:Name="Level"/></StackPanel>
                             </Button>
-                            <Button x:Name="Model" Click="SelectModel" HorizontalAlignment="Left" Padding="8,0" ToolTip="切换模型">
+                            <Button x:Name="Model" Click="SelectModel" HorizontalAlignment="Left" Padding="8,0" ToolTip="{DynamicResource '切换模型'}">
                                 <DockPanel><p:Icon Kind="chip" Width="13" Height="13" Margin="0,0,6,0"/>
                                     <TextBlock x:Name="ModelName" TextTrimming="CharacterEllipsis"/></DockPanel>
                             </Button>
@@ -104,12 +119,51 @@
                     </StackPanel>
                 </Grid>
             </Grid>
-            <Border Grid.Column="2" x:Name="RightPanel" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Visibility="Collapsed">
+            <Border Grid.Column="2" x:Name="RightPanel" BorderBrush="{DynamicResource Line}" BorderThickness="1,0,0,0" Visibility="Collapsed">
                 <p:FilePane x:Name="Viewer"/>
             </Border>
             <GridSplitter Grid.Column="2" x:Name="Divider" Visibility="Collapsed" HorizontalAlignment="Left"
                           Width="4" Background="Transparent" ResizeBehavior="PreviousAndCurrent" ShowsPreview="True"/>
         </Grid>
-        <Border x:Name="Overlay" Background="#61000000" Padding="34" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle"/>
+        <Border x:Name="Overlay" Grid.Row="1" Background="#61000000" Padding="24" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top"
+                    Height="28" WindowChrome.IsHitTestVisibleInChrome="True">
+            <StackPanel.Resources>
+                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                    <Setter Property="Width" Value="46"/>
+                    <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+                    <Setter Property="FontSize" Value="10"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                    <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+                </Style>
+            </StackPanel.Resources>
+            <Button ToolTip="{DynamicResource '最小化'}" Content="&#xE921;" Click="Minimize"/>
+            <Button Click="Maximize">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                        <Setter Property="ToolTip" Value="{DynamicResource '最大化'}"/>
+                        <Setter Property="Content" Value="&#xE922;"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                                <Setter Property="ToolTip" Value="{DynamicResource '还原'}"/>
+                                <Setter Property="Content" Value="&#xE923;"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
+            <Button ToolTip="{DynamicResource '关闭'}" Content="&#xE8BB;" Click="ExitWindow">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#C42B1C"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
+        </StackPanel>
     </Grid>
 </Window>

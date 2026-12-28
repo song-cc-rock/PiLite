@@ -19,7 +19,6 @@ internal static class Markdown
     static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
         .DisableHtml().UsePipeTables().Build();
     static FontFamily Mono => (FontFamily)Application.Current.FindResource("MonoFont");
-    static readonly Brush Line = new SolidColorBrush(Color.FromRgb(224, 224, 224));
 
     public static FrameworkElement Render(string text)
     {
@@ -45,7 +44,7 @@ internal static class Markdown
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Document = new FlowDocument
             {
-                PagePadding = new Thickness(0), TextAlignment = TextAlignment.Left,
+                Foreground = Theme.Ink, PagePadding = new Thickness(0), TextAlignment = TextAlignment.Left,
                 FontSize = size, LineHeight = size * 1.7, LineStackingStrategy = LineStackingStrategy.BlockLineHeight
             }
         };
@@ -83,13 +82,13 @@ internal static class Markdown
                     block = entries;
                     break;
                 case QuoteBlock quote:
-                    var section = new Section { BorderBrush = Line, BorderThickness = new Thickness(3, 0, 0, 0),
+                    var section = new Section { BorderBrush = Theme.Line, BorderThickness = new Thickness(3, 0, 0, 0),
                         Padding = new Thickness(12, 0, 0, 0) };
                     AddBlocks(quote, section.Blocks, size);
                     block = section;
                     break;
                 case ThematicBreakBlock:
-                    block = new BlockUIContainer(new Border { Height = 1, Background = Line });
+                    block = new BlockUIContainer(new Border { Height = 1, Background = Theme.Line });
                     break;
                 case LeafBlock { Inline: { } inline }:
                     var paragraph = new Paragraph();
@@ -121,7 +120,7 @@ internal static class Markdown
                 case LineBreakInline line: target.Add(line.IsHard ? new LineBreak() : new Run(" ")); break;
                 case AutolinkInline link: target.Add(link.Url); break;
                 case CodeInline code:
-                    target.Add(new Run(code.Content) { FontFamily = Mono, FontSize = size * .92, Background = Brushes.WhiteSmoke });
+                    target.Add(new Run(code.Content) { FontFamily = Mono, FontSize = size * .92, Background = Theme.Paper });
                     break;
                 case ContainerInline children:
                     // 链接和图片只显示文字，既不导航也不下载远程资源。
@@ -129,7 +128,7 @@ internal static class Markdown
                     {
                         EmphasisInline { DelimiterCount: 2 } => new Bold(),
                         EmphasisInline => new Italic(),
-                        LinkInline anchor => new Span { ToolTip = anchor.Url, Foreground = Brushes.RoyalBlue },
+                        LinkInline anchor => new Span { ToolTip = anchor.Url, Foreground = Theme.Accent },
                         _ => new Span()
                     };
                     AddInlines(children, span.Inlines, size);
@@ -152,14 +151,14 @@ internal static class Markdown
             var tr = new TableRow();
             if (row.IsHeader)
             {
-                tr.Background = Brushes.WhiteSmoke;
+                tr.Background = Theme.Paper;
                 tr.FontWeight = FontWeight.FromOpenTypeWeight(650);
             }
             foreach (Md.TableCell cell in row)
             {
                 var td = new TableCell
                 {
-                    Padding = new Thickness(10, 6, 10, 6), BorderBrush = Line,
+                    Padding = new Thickness(10, 6, 10, 6), BorderBrush = Theme.Line,
                     BorderThickness = new Thickness(0, rows.Rows.Count == 0 ? 0 : 1, 0, 0)
                 };
                 AddBlocks(cell, td.Blocks, 13);
@@ -197,7 +196,7 @@ internal static class Markdown
             try { Clipboard.SetText(text); }
             catch (System.Runtime.InteropServices.COMException) { editor.Focus(); editor.SelectAll(); }
         };
-        var panel = new DockPanel { Background = Brushes.WhiteSmoke };
+        var panel = new DockPanel { Background = Theme.Paper };
         DockPanel.SetDock(copy, Dock.Right);
         panel.Children.Add(copy);
         panel.Children.Add(editor);
@@ -206,6 +205,6 @@ internal static class Markdown
 
     static Border Frame(UIElement child) => new()
     {
-        Child = child, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7)
+        Child = child, BorderBrush = Theme.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7)
     };
 }

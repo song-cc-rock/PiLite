@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Shell;
 
 namespace PiLite;
 
@@ -35,7 +36,24 @@ internal sealed class Preferences
     public string DefaultProvider { get; set; } = "codex";
     internal string Engine => DefaultProvider == "codex" ? "Codex" : "Pi";
     public bool SystemProxy { get; set; } = true;
+    public string ThemeName { get; set; } = Theme.System;
+    public string ProxyUrl { get; set; } = "";
     public bool CtrlEnter { get; set; }
+    public bool ExpandThinking { get; set; }
+    public bool SelectionMenu { get; set; }
+    public bool SteerAll { get; set; }
+    public bool FollowAll { get; set; }
+    public bool CacheMiss { get; set; }
+    public bool CacheWarm { get; set; }
+    public bool CompactionCost { get; set; }
+    public bool DroppedReasoning { get; set; }
+    public bool FilesTab { get; set; }
+    public string[] Tools { get; set; } = ["read", "edit", "write", "bash"];
+    public bool UsePowerShell { get; set; }
+    public bool Notifications { get; set; }
+    public bool NotifyComplete { get; set; } = true;
+    public bool NotifyInput { get; set; } = true;
+    public string Language { get; set; } = "zh-CN";
     public List<Provider> Providers { get; set; } = [];
     public HashSet<string> Disabled { get; set; } = [];
     public Dictionary<string, int> Windows { get; set; } = [];
@@ -47,12 +65,22 @@ internal sealed class Preferences
         ? JsonSerializer.Deserialize<Preferences>(File.ReadAllText(Location)) ?? throw new InvalidDataException("配置为空。")
         : new();
 
-    public void Save()
+    public void Save(string? themeName = null)
     {
         Directory.CreateDirectory(DirectoryPath);
         var temp = Location + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(this));
-        File.Move(temp, Location, true);
+        string previous = ThemeName;
+        ThemeName = themeName ?? previous;
+        try
+        {
+            File.WriteAllText(temp, JsonSerializer.Serialize(this));
+            File.Move(temp, Location, true);
+        }
+        catch
+        {
+            ThemeName = previous;
+            throw;
+        }
     }
 
     public int? WindowFor(string? model) => model != null && Windows.TryGetValue("codex/" + model, out int size) ? size : null;
@@ -71,26 +99,43 @@ internal static class Dialog
 
     static bool Show(string title, Control? field)
     {
-        var body = new StackPanel { Margin = new(20) };
+        var body = new StackPanel();
+        var heading = UiLanguage.T(field switch { null => "确认操作", ComboBox => "请选择", _ => "输入内容" });
         var window = new Window
         {
-            Title = "PiLite", Owner = Application.Current.MainWindow, Width = 490, SizeToContent = SizeToContent.Height,
+            Foreground = Theme.Ink, Background = Theme.Surface, Title = "PiLite · " + heading, Owner = Application.Current.MainWindow,
+            Width = 490, SizeToContent = SizeToContent.Height, UseLayoutRounding = true,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize,
-            FontFamily = (FontFamily)Application.Current.FindResource("UIFont"), FontSize = 13, Content = body
+            FontFamily = (FontFamily)Application.Current.FindResource("UIFont"), FontSize = 13,
+            Content = new Border { BorderBrush = Theme.Line, BorderThickness = new(1), Child = body }
         };
-        body.Children.Add(new ScrollViewer { MaxHeight = 310, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap } });
+        WindowChrome.SetWindowChrome(window, new WindowChrome { CaptionHeight = 48, ResizeBorderThickness = new(0),
+            GlassFrameThickness = new(0), UseAeroCaptionButtons = false });
+        TextOptions.SetTextRenderingMode(window, TextRenderingMode.Grayscale);
+        TextOptions.SetTextHintingMode(window, TextHintingMode.Fixed);
+        var close = new Button { Content = new Icon { Kind = "close" }, Width = 32, Height = 32,
+            ToolTip = UiLanguage.T("关闭"), HorizontalAlignment = HorizontalAlignment.Right };
+        System.Windows.Automation.AutomationProperties.SetName(close, UiLanguage.T("关闭"));
+        WindowChrome.SetIsHitTestVisibleInChrome(close, true);
+        close.Click += (_, _) => window.Close();
+        body.Children.Add(new Border { BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1), Padding = new(18, 0, 10, 0),
+            Child = new Grid { Height = 47, Children = {
+                new TextBlock { Text = heading, FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center }, close } } });
+        body.Children.Add(new ScrollViewer { Margin = new(18, 18, 18, 0), MaxHeight = 310, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap, LineHeight = 21 } });
         if (field != null)
         {
-            field.Padding = new(6);
-            field.Margin = new(0, 14, 0, 0);
+            field.Padding = new(9, 6, 9, 6);
+            field.Margin = new(18, 12, 18, 0);
             body.Children.Add(field);
         }
-        var cancel = new Button { Content = "取消", IsCancel = true, Width = 70 };
-        var ok = new Button { Content = field == null ? "允许" : "确定", Background = Brushes.WhiteSmoke, Width = 76, IsDefault = field != null };
+        var cancel = new Button { Content = UiLanguage.T("取消"), IsCancel = true, MinWidth = 64, Style = (Style)window.FindResource("QuietAction") };
+        var ok = new Button { Content = UiLanguage.T(field == null ? "允许" : "确定"), MinWidth = 76, Margin = new(10, 0, 0, 0),
+            Style = (Style)window.FindResource("PrimaryAction"), IsDefault = field != null };
         ok.Click += (_, _) => window.DialogResult = true;
-        body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
-            Height = 30, Margin = new(0, 18, 0, 0), Children = { cancel, ok } });
+        body.Children.Add(new Border { BorderBrush = Theme.Line, BorderThickness = new(0, 1, 0, 0), Margin = new(0, 18, 0, 0),
+            Padding = new(18, 11, 18, 11), Child = new StackPanel { Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right, Height = 32, Children = { cancel, ok } } });
         window.Loaded += (_, _) => (field ?? cancel).Focus();
         return window.ShowDialog() == true;
     }

@@ -15,7 +15,7 @@ internal abstract class Agent : IDisposable
     public Preferences Options = new();
     public int? ContextWindow { get; set; }
     public abstract Task OpenAsync(string cwd, string? sessionId);
-    public abstract Task SendAsync(string text, string? model, string? effort, string[] images, bool steer);
+    public abstract Task SendAsync(string text, string? model, string? effort, string[] images, bool steer, bool followUp = false);
     public abstract Task StopAsync();
     public abstract Task CompactAsync();
     protected abstract Task OnEventAsync(JsonElement message);
@@ -58,7 +58,7 @@ internal abstract class Agent : IDisposable
         };
         if (this is PiAgent)
         {
-            start.ArgumentList.Add(Path.Combine(Runtime, @"node_modules\@earendil-works\pi-coding-agent\dist\bundle\cli.js"));
+            start.ArgumentList.Add(Path.Combine(Runtime, "session.mjs"));
             start.ArgumentList.Add("--no-extensions");
             foreach (var flag in Skills.Arguments(cwd)) start.ArgumentList.Add(flag);
             start.Environment["PILITE_WINDOWS"] = JsonSerializer.Serialize(Options.Windows);
@@ -70,17 +70,7 @@ internal abstract class Agent : IDisposable
             }));
         }
         foreach (var arg in args) start.ArgumentList.Add(arg);
-        if (Options.SystemProxy)
-        {
-            var target = new Uri("https://chatgpt.com");
-            var proxy = HttpClient.DefaultProxy.GetProxy(target);
-            if (proxy != null && proxy != target)
-            {
-                start.Environment["HTTPS_PROXY"] = start.Environment["HTTP_PROXY"] = proxy.AbsoluteUri;
-                start.Environment["NO_PROXY"] = "localhost,127.0.0.1,::1," + (start.Environment.TryGetValue("NO_PROXY", out var except) ? except : "");
-                if (this is PiAgent) start.Environment["NODE_USE_ENV_PROXY"] = "1";
-            }
-        }
+        ConfigureProxy(start, Options, this is PiAgent);
         lock (process)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
@@ -88,6 +78,21 @@ internal abstract class Agent : IDisposable
             process.Start();
             process.BeginErrorReadLine();
             _ = ReadAsync();
+        }
+    }
+
+    internal static void ConfigureProxy(ProcessStartInfo start, Preferences options, bool pi = false)
+    {
+        if (!options.SystemProxy) return;
+        var target = new Uri("https://chatgpt.com");
+        var proxy = options.ProxyUrl.Length == 0 ? HttpClient.DefaultProxy.GetProxy(target) : new Uri(options.ProxyUrl);
+        if (proxy == null || proxy == target) return;
+        start.Environment["HTTPS_PROXY"] = start.Environment["HTTP_PROXY"] = proxy.AbsoluteUri;
+        start.Environment["NO_PROXY"] = "localhost,127.0.0.1,::1," + (start.Environment.TryGetValue("NO_PROXY", out var except) ? except : "");
+        if (pi)
+        {
+            start.Environment["NODE_USE_ENV_PROXY"] = "1";
+            if (options.ProxyUrl.Length > 0) start.Environment["PILITE_PROXY"] = proxy.AbsoluteUri;
         }
     }
 
@@ -159,11 +164,17 @@ internal abstract class Agent : IDisposable
     protected void Emit(string kind, string text = "", string? detail = null) =>
         Application.Current?.Dispatcher.InvokeAsync(() => Received?.Invoke(kind, text, detail));
 
-    protected Task<bool> ApproveAsync(string question) =>
-        Application.Current.Dispatcher.InvokeAsync(() => !disposed && Dialog.Confirm(question)).Task;
+    protected Task<bool> ApproveAsync(string question)
+    {
+        Emit("input");
+        return Application.Current.Dispatcher.InvokeAsync(() => !disposed && Dialog.Confirm(question)).Task;
+    }
 
-    protected Task<string?> AskAsync(string title, string[]? choices = null) =>
-        Application.Current.Dispatcher.InvokeAsync(() => disposed ? null : Dialog.Ask(title, choices)).Task;
+    protected Task<string?> AskAsync(string title, string[]? choices = null)
+    {
+        Emit("input");
+        return Application.Current.Dispatcher.InvokeAsync(() => disposed ? null : Dialog.Ask(title, choices)).Task;
+    }
 
     public void Dispose()
     {

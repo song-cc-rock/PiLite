@@ -36,7 +36,7 @@ internal sealed partial class ModelPanel : UserControl
     async void Refresh(object sender, RoutedEventArgs e)
     {
         Reload.IsEnabled = false;
-        Connection.Text = "正在读取…";
+        Connection.Text = UiLanguage.T("正在读取…");
         string? piError = null;
         ModelInfo[] local = [], openai = [];
         if (codex)
@@ -70,28 +70,28 @@ internal sealed partial class ModelPanel : UserControl
     void Sidebar()
     {
         var all = catalog.Values.SelectMany(x => x).ToArray();
-        Summary.Text = $@"~\AppData\Local\PiLite\state.json · 已启用 {all.Count(Enabled)}/{all.Length}";
+        Summary.Text = $@"~\AppData\Local\PiLite\state.json · {UiLanguage.T("已启用")} {all.Count(Enabled)}/{all.Length}";
         Vendors.Children.Clear();
         foreach (var (id, models) in catalog)
         {
             string name = id == "codex" ? "OpenAI (ChatGPT subscription)" : custom.Find(p => p.Id == id)?.Name ?? id;
             var badge = new TextBlock { Text = $"{models.Count(Enabled)}/{models.Length}", FontSize = 10,
-                Foreground = Brushes.SlateGray, VerticalAlignment = VerticalAlignment.Center, Margin = new(6,0,0,0) };
+                Foreground = Theme.Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new(6,0,0,0) };
             DockPanel.SetDock(badge, Dock.Right);
             var button = new Button
             {
                 Height = 30, Padding = new(8,0,8,0), ToolTip = name, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Background = id == selected ? new SolidColorBrush(Color.FromRgb(232,232,232)) : Brushes.Transparent,
+                Background = id == selected ? Theme.Selected : Brushes.Transparent,
                 Content = new DockPanel { Children = {
                     badge, new Icon { Kind = id == "codex" ? "bot" : "chip", Width = 16, Height = 16, Margin = new(0,0,7,0) },
                     new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
-                        Foreground = Brushes.Black, FontWeight = id == selected ? FontWeights.SemiBold : FontWeights.Normal }
+                        Foreground = Theme.Ink, FontWeight = id == selected ? FontWeights.SemiBold : FontWeights.Normal }
                 } }
             };
             button.Click += (_, _) => SelectProvider(id);
             Vendors.Children.Add(button);
         }
-        Count.Text = $"已启用  {Current.Count(Enabled)}/{Current.Length}";
+        Count.Text = $"{UiLanguage.T("已启用")}  {Current.Count(Enabled)}/{Current.Length}";
         Disable.IsEnabled = Current.Any(Enabled) && all.Count(Enabled) > Current.Count(Enabled);
     }
 
@@ -103,13 +103,13 @@ internal sealed partial class ModelPanel : UserControl
         Editor.Visibility = Visibility.Collapsed;
         Details.Visibility = TypeLabel.Visibility = Visibility.Visible;
         bool cli = selected == "codex";
-        TypeLabel.Text = cli ? "订阅" : Custom == null ? "Pi" : "API";
-        Connection.Text = cli ? codexError != null ? "未能连接" : signedIn ? "●  已连接" : "未登录" : "●  已配置";
-        Connection.Foreground = !cli || signedIn ? Brushes.DarkGreen : Brushes.SlateGray;
+        TypeLabel.Text = cli ? UiLanguage.T("订阅") : Custom == null ? "Pi" : "API";
+        Connection.Text = UiLanguage.T(cli ? codexError != null ? "未能连接" : signedIn ? "●  已连接" : "未登录" : "●  已配置");
+        Connection.Foreground = !cli || signedIn ? Theme.Success : Theme.Muted;
         Connection.ToolTip = codexError;
         Default.Visibility = selected != preferred ? Visibility.Visible : Visibility.Collapsed;
         Login.Visibility = cli ? Visibility.Visible : Visibility.Collapsed;
-        Login.Content = signedIn ? "重新登录" : "登录";
+        Login.Content = UiLanguage.T(signedIn ? "重新登录" : "登录");
         Login.IsEnabled = codexError == null;
         Edit.Visibility = Custom != null ? Visibility.Visible : Visibility.Collapsed;
         Delete.Visibility = cli || Custom != null ? Visibility.Visible : Visibility.Collapsed;
@@ -123,7 +123,7 @@ internal sealed partial class ModelPanel : UserControl
 
     void RenderRows()
     {
-        SearchHint.Text = Search.Text.Length == 0 ? $"筛选 {Current.Length} 个模型…" : "";
+        SearchHint.Text = Search.Text.Length == 0 ? string.Format(UiLanguage.T("筛选 {0} 个模型…"), Current.Length) : "";
         Rows.Children.Clear();
         var mono = (FontFamily)FindResource("MonoFont");
         foreach (var model in Current)
@@ -131,7 +131,7 @@ internal sealed partial class ModelPanel : UserControl
             string id = model.Id[(model.Id.IndexOf('/') + 1)..];
             if (!(model.Name + " " + id).Contains(Search.Text.Trim(), StringComparison.OrdinalIgnoreCase)) continue;
             var check = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = Enabled(model),
-                ToolTip = "启用 " + id, VerticalAlignment = VerticalAlignment.Center };
+                ToolTip = UiLanguage.T("启用") + " " + id, VerticalAlignment = VerticalAlignment.Center };
             check.Click += (_, _) =>
             {
                 if (check.IsChecked == true) disabled.Remove(model.Id);
@@ -140,31 +140,31 @@ internal sealed partial class ModelPanel : UserControl
                 Sidebar();
             };
             var size = new TextBox { Width = 78, Height = 24, FontFamily = mono, FontSize = 11, TextAlignment = TextAlignment.Right,
-                ToolTip = "上下文窗口 · " + id, Margin = new(6,0,8,0), Text = windows.GetValueOrDefault(model.Id, "") };
-            var hint = new TextBlock { Text = model.ContextWindow?.ToString() ?? "默认", IsHitTestVisible = false,
+                ToolTip = UiLanguage.T("上下文窗口") + " · " + id, Margin = new(6,0,8,0), Text = windows.GetValueOrDefault(model.Id, "") };
+            var hint = new TextBlock { Text = model.ContextWindow?.ToString() ?? UiLanguage.T("默认"), IsHitTestVisible = false,
                 Margin = new(0,0,17,0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
-                FontFamily = mono, Foreground = Brushes.SlateGray, FontSize = 11,
+                FontFamily = mono, Foreground = Theme.Muted, FontSize = 11,
                 Visibility = size.Text == "" ? Visibility.Visible : Visibility.Collapsed };
             size.TextChanged += (_, _) =>
             {
                 hint.Visibility = size.Text == "" ? Visibility.Visible : Visibility.Collapsed;
                 if (size.Text == "") windows.Remove(model.Id);
                 else windows[model.Id] = size.Text;
-                size.BorderBrush = size.Text == "" || int.TryParse(size.Text, out var n) && n > 0 ? Brushes.Gainsboro : Brushes.Firebrick;
+                size.BorderBrush = size.Text == "" || int.TryParse(size.Text, out var n) && n > 0 ? Theme.Line : Theme.Danger;
             };
             var input = new Grid { Children = { size, hint } };
             DockPanel.SetDock(input, Dock.Right);
             DockPanel.SetDock(check, Dock.Right);
             var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = {
                 new TextBlock { Text = model.Name, TextTrimming = TextTrimming.CharacterEllipsis },
-                new TextBlock { Text = id, FontFamily = mono, FontSize = 10.5, Foreground = Brushes.SlateGray, TextTrimming = TextTrimming.CharacterEllipsis }
+                new TextBlock { Text = id, FontFamily = mono, FontSize = 10.5, Foreground = Theme.Muted, TextTrimming = TextTrimming.CharacterEllipsis }
             } };
-            Rows.Children.Add(new Border { Height = 45, BorderBrush = Brushes.Gainsboro, BorderThickness = new(0,0,0,1),
+            Rows.Children.Add(new Border { Height = 45, BorderBrush = Theme.Line, BorderThickness = new(0,0,0,1),
                 Child = new DockPanel { Children = { check, input, title } } });
         }
-        if (Rows.Children.Count == 0) Rows.Children.Add(new TextBlock { Margin = new(4,14,4,14), Foreground = Brushes.SlateGray,
-            TextWrapping = TextWrapping.Wrap, Text = Current.Length > 0 ? "未找到匹配的模型。" :
-                codexError == null ? "尚无可用模型。" : codexError + " 也可点击左下角添加 Provider。" });
+        if (Rows.Children.Count == 0) Rows.Children.Add(new TextBlock { Margin = new(4,14,4,14), Foreground = Theme.Muted,
+            TextWrapping = TextWrapping.Wrap, Text = Current.Length > 0 ? UiLanguage.T("未找到匹配的模型。") :
+                codexError == null ? UiLanguage.T("尚无可用模型。") : codexError + " " + UiLanguage.T("也可点击左下角添加 Provider。") });
     }
 
     void EnableAll(object sender, RoutedEventArgs e) { disabled.Clear(); Sidebar(); RenderRows(); }
@@ -177,19 +177,21 @@ internal sealed partial class ModelPanel : UserControl
         Login.IsEnabled = false;
         try
         {
-            Connection.Text = "等待浏览器登录…";
-            using var login = Process.Start(new ProcessStartInfo(Agent.CodexPath(), "login") { UseShellExecute = false, CreateNoWindow = true })!;
+            Connection.Text = UiLanguage.T("等待浏览器登录…");
+            var start = new ProcessStartInfo(Agent.CodexPath(), "login") { UseShellExecute = false, CreateNoWindow = true };
+            Agent.ConfigureProxy(start, options);
+            using var login = Process.Start(start)!;
             await login.WaitForExitAsync();
             if (login.ExitCode == 0) Refresh(this, new());
-            else Connection.Text = "未能登录";
+            else Connection.Text = UiLanguage.T("未能登录");
         }
-        catch (Exception ex) { Connection.Text = "登录失败"; Connection.ToolTip = ex.Message; }
+        catch (Exception ex) { Connection.Text = UiLanguage.T("登录失败"); Connection.ToolTip = ex.Message; }
         finally { Login.IsEnabled = true; }
     }
 
     void Remove(object sender, RoutedEventArgs e)
     {
-        if (!Dialog.Confirm("从 PiLite 移除此供应商？不会注销本机账号或删除历史会话。")) return;
+        if (!Dialog.Confirm(UiLanguage.T("从 PiLite 移除此供应商？不会注销本机账号或删除历史会话。"))) return;
         if (selected == "codex") codex = false;
         else custom.RemoveAll(p => p.Id == selected);
         catalog.Remove(selected);
@@ -216,13 +218,13 @@ internal sealed partial class ModelPanel : UserControl
         editing = provider;
         Details.Visibility = TypeLabel.Visibility = Visibility.Collapsed;
         Editor.Visibility = Visibility.Visible;
-        EditTitle.Text = provider == null ? "添加 Provider" : "编辑 Provider";
+        EditTitle.Text = UiLanguage.T(provider == null ? "添加 Provider" : "编辑 Provider");
         VendorName.Text = provider?.Name ?? "";
         Protocol.SelectedItem = provider?.Api ?? "openai-completions";
         Endpoint.Text = provider?.Endpoint ?? "";
         ModelIds.Text = provider == null ? "" : string.Join(", ", provider.Models);
         Secret.Clear();
-        SecretLabel.Text = provider?.ProtectedKey == null ? "API 密钥（本地服务可留空）" : "API 密钥（同一地址留空保留原密钥）";
+        SecretLabel.Text = UiLanguage.T(provider?.ProtectedKey == null ? "API 密钥（本地服务可留空）" : "API 密钥（同一地址留空保留原密钥）");
         Restore.Visibility = codex ? Visibility.Collapsed : Visibility.Visible;
         Error.Text = "";
         Sidebar();

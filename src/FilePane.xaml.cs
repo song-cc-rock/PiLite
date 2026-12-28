@@ -66,7 +66,7 @@ internal sealed partial class FilePane : UserControl
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or FormatException)
         {
             Show(new TextBlock { Text = ex is DecoderFallbackException ? "仅支持 UTF-8 文本。" : ex.Message,
-                TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray });
+                TextWrapping = TextWrapping.Wrap, Foreground = Theme.Muted });
         }
     }
 
@@ -150,8 +150,8 @@ internal sealed partial class FilePane : UserControl
         Display.ScrollToTop();
         Display.Visibility = content == null ? Visibility.Collapsed : Visibility.Visible;
         Editor.Visibility = content == null ? Visibility.Visible : Visibility.Collapsed;
-        Source.Background = content == null ? Brushes.WhiteSmoke : Brushes.Transparent;
-        Preview.Background = content != null ? Brushes.WhiteSmoke : Brushes.Transparent;
+        Source.Background = content == null ? Theme.Selected : Brushes.Transparent;
+        Preview.Background = content != null ? Theme.Selected : Brushes.Transparent;
     }
 
     void Edit(object sender, RoutedEventArgs e)

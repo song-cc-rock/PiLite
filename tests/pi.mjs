@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
-import { existsSync, mkdtempSync, rmSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
@@ -11,9 +11,11 @@ const runtime = resolve(import.meta.dirname, "../runtime")
 const temp = resolve(tmpdir())
 const cwd = mkdtempSync(join(temp, "pilite-pi-"))
 const target = join(cwd, "禁止写入.txt")
+const settings = join(cwd, "agent", "settings.json")
+const skill = join(cwd, "pilite-test", "SKILL.md")
 let calls = 0, failure
 
-// 第一次要求写文件，第二次核对工具被拒绝后返回两段文本。
+// 仅用临时目录和本机模拟接口验证工具范围、拒绝和允许执行、两类消息的交付时机。
 const server = createServer(async (req, res) => {
   try {
     assert.equal(req.url, "/v1/chat/completions")
@@ -24,19 +26,30 @@ const server = createServer(async (req, res) => {
     assert.equal(data.stream, true)
     const chunk = (delta, finish_reason = null) => res.write("data: " + JSON.stringify({
       id: "local-" + calls, object: "chat.completion.chunk", model: "mock",
-      choices: [{ index: 0, delta, finish_reason }]
+      choices: [{ index: 0, delta, finish_reason }],
+      usage: { prompt_tokens: 24000, completion_tokens: 10, prompt_tokens_details: { cached_tokens: calls === 1 ? 23000 : 0 } }
     }) + "\n\n")
     res.setHeader("Content-Type", "text/event-stream")
     if (++calls === 1) {
-      assert(data.tools.some(tool => tool.function?.name === "write"))
-      chunk({ role: "assistant", tool_calls: [{ index: 0, id: "call_1", type: "function",
-        function: { name: "write", arguments: JSON.stringify({ path: target, content: "测试" }) } }] })
+      assert.deepEqual(data.tools.map(t => t.function.name).sort(), ["powershell", "read", "write"])
+      const actions = [["write", { path: target, content: "测试" }], ["powershell", { command: "Write-Output '禁止执行'" }],
+        ["powershell", { command: "Write-Output 'pilite-ok'" }]]
+      chunk({ role: "assistant", tool_calls: actions.map(([name, args], index) => ({
+        index, id: "call_" + index, type: "function", function: { name, arguments: JSON.stringify(args) }
+      })) })
       chunk({}, "tool_calls")
-    } else {
-      assert.equal(calls, 2)
-      assert(data.messages.some(m => m.role === "tool" && JSON.stringify(m.content).includes("未获用户授权")))
+    } else if (calls === 2) {
+      const results = data.messages.filter(m => m.role === "tool").map(m => JSON.stringify(m.content))
+      assert.equal(results.filter(t => t.includes("未获用户授权")).length, 2)
+      assert(results.some(t => t.includes("pilite-ok")))
+      assert(raw.includes("立即引导") && !raw.includes("后续消息"))
       chunk({ role: "assistant", content: "已拒绝" })
       chunk({ content: "写入。" })
+      chunk({}, "stop")
+    } else {
+      assert.equal(calls, 3)
+      assert(raw.includes("后续消息一") && raw.includes("后续消息二"))
+      chunk({ role: "assistant", content: "已处理后续消息。" })
       chunk({}, "stop")
     }
     res.end("data: [DONE]\n\n")
@@ -48,12 +61,16 @@ const server = createServer(async (req, res) => {
 })
 
 try {
+  mkdirSync(dirname(settings))
+  writeFileSync(settings, "{}")
+  mkdirSync(dirname(skill))
+  writeFileSync(skill, "---\nname: pilite-test\ndescription: 离线测试\n---\n示例")
   server.listen(0, "127.0.0.1")
   await once(server, "listening")
   // 只传入运行所需的环境变量，避免加载真实账号或模型配置。
   const pi = spawn(process.execPath, [
-    join(runtime, "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"),
-    "--no-extensions", "--mode", "rpc", "-e", join(runtime, "approval.mjs")
+    join(runtime, "session.mjs"), "--no-extensions", "--tools", "read,write,powershell", "--cache-miss",
+    "--no-skills", "--skill", skill
   ], { cwd, windowsHide: true, stdio: ["pipe", "pipe", "inherit"], env: {
     PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, COMSPEC: process.env.COMSPEC,
     HOME: cwd, USERPROFILE: cwd, APPDATA: cwd, LOCALAPPDATA: cwd, TEMP: cwd, TMP: cwd,
@@ -65,7 +82,7 @@ try {
   const timer = setTimeout(() => { failure ??= Error("Pi RPC 测试超时"); pi.kill() }, 20000)
   const send = packet => pi.stdin.write(JSON.stringify(packet) + "\n")
   const text = []
-  let ready = false, confirmed = false, blocked = false, settled = false
+  let ready = false, approved, missed = false, settled = false
   try {
     send({ type: "get_available_models", id: "1" })
     for await (const line of createInterface({ input: pi.stdout })) {
@@ -75,24 +92,42 @@ try {
         if (event.command === "get_available_models") {
           assert(ready && event.data.models.some(m => m.provider === "pilite" && m.id === "mock"))
           send({ type: "set_model", id: "2", provider: "pilite", modelId: "mock" })
-        } else if (event.command === "set_model") send({ type: "prompt", id: "3", message: "测试工具审批" })
+        } else if (event.command === "set_model") send({ type: "get_commands" })
+        else if (event.command === "get_commands") {
+          assert(event.data.commands.some(c => c.name === "skill:pilite-test"))
+          send({ type: "set_steering_mode", mode: "all" })
+        } else if (event.command === "set_steering_mode") send({ type: "set_follow_up_mode", mode: "all" })
+        else if (event.command === "set_follow_up_mode") send({ type: "get_state" })
+        else if (event.command === "get_state") {
+          assert.equal(event.data.steeringMode, "all")
+          assert.equal(event.data.followUpMode, "all")
+          send({ type: "prompt", id: "3", message: "测试工具审批" })
+        }
       } else if (event.type === "extension_ui_request") {
         if (event.statusKey === "pilite-approval") ready = event.statusText === "ready"
+        if (event.statusKey === "pilite-cache-miss") missed = true
         if (event.method === "confirm") {
-          assert(event.title.includes("write") && event.message.includes(target))
-          confirmed = true
-          send({ type: "extension_ui_response", id: event.id, confirmed: false })
+          if (event.title.includes("powershell") && event.message.endsWith("Write-Output 'pilite-ok'")) {
+            approved = event.id
+            send({ type: "prompt", message: "立即引导", streamingBehavior: "steer" })
+            send({ type: "prompt", message: "后续消息一", streamingBehavior: "followUp" })
+            send({ type: "prompt", message: "后续消息二", streamingBehavior: "followUp" })
+          } else {
+            assert(event.message.includes(target) || event.message.includes("禁止执行"))
+            send({ type: "extension_ui_response", id: event.id, confirmed: false })
+          }
         }
-      } else if (event.type === "message_end" && event.message.role === "toolResult") {
-        blocked = event.message.toolName === "write" && event.message.isError
+      } else if (event.type === "queue_update" && event.steering.length === 1 && event.followUp.length === 2) {
+        send({ type: "extension_ui_response", id: approved, confirmed: true })
       } else if (event.assistantMessageEvent?.type === "text_delta") text.push(event.assistantMessageEvent.delta)
       else if (event.type === "agent_settled") { settled = true; pi.stdin.end() }
     }
     if (failure) throw failure
     assert.equal((await closed)[0], 0)
-    assert(confirmed && blocked && settled && !existsSync(target))
-    assert.deepEqual(text, ["已拒绝", "写入。"])
-    console.log("Pi 离线验证通过：自定义模型、写入审批、流式响应、任务结束。")
+    assert(approved && missed && settled && !existsSync(target))
+    assert.equal(readFileSync(settings, "utf8"), "{}")
+    assert.deepEqual(text, ["已拒绝", "写入。", "已处理后续消息。"])
+    console.log("Pi 离线验证通过。覆盖自定义模型、技能、PowerShell 审批、消息队列、流式响应、缓存提示和配置隔离。")
   } finally {
     clearTimeout(timer)
     if (pi.exitCode == null) pi.kill()

@@ -1,4 +1,6 @@
-export default function (pi) {
+import { detectCacheMiss } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/cache-stats.js"
+
+export default function (pi, cacheMiss = false) {
   const windows = JSON.parse(process.env.PILITE_WINDOWS || "{}")
   const custom = JSON.parse(process.env.PILITE_PROVIDER || "[]")
   const windowFor = (provider, id) => {
@@ -29,6 +31,14 @@ export default function (pi) {
     ctx.ui.setStatus("pilite-approval", "ready")
   })
   pi.on("model_select", event => applyWindow(event.model))
+  if (cacheMiss) pi.on("message_end", ({ message }, ctx) => {
+    if (message.role !== "assistant" || ["aborted", "error"].includes(message.stopReason)) return
+    const miss = detectCacheMiss(ctx.sessionManager.getEntries(), message, {
+      getModel: (provider, id) => ctx.modelRegistry.find(provider, id)
+    })
+    if (miss && (miss.missedTokens >= 20000 || miss.missedCost >= 0.1))
+      ctx.ui.setStatus("pilite-cache-miss", `缓存未命中，约 ${miss.missedTokens} 个输入令牌未复用。`)
+  })
   pi.on("tool_call", async (event, ctx) => {
     if (["read", "ls", "grep", "find"].includes(event.toolName)) return
     const target = event.input.command ?? event.input.path ?? ""

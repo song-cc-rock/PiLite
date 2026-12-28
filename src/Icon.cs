@@ -38,7 +38,7 @@ public sealed class Icon : Viewbox
 
     readonly ShapePath shape = new()
     {
-        Width = 24, Height = 24, Stroke = new SolidColorBrush(Color.FromRgb(81, 92, 107)),
+        Width = 24, Height = 24, Stroke = Theme.Muted,
         StrokeThickness = 2, StrokeLineJoin = PenLineJoin.Round,
         StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
     };
