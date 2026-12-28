@@ -14,7 +14,7 @@ public partial class MainWindow
     IEnumerable<string> EnabledModels => catalog.Where(m => !state.Disabled.Contains(m.Id) ||
         (active is { OutsideScope: true } && active.Model == m.Id)).Select(m => m.Id);
     bool busy, connecting, sending, reconnect, follow = true;
-    TextBox? streaming;
+    Markdown.Streaming? streaming;
     readonly Dictionary<(string Root, string? Id), (string Text, string[] Images)> drafts = [];
     readonly List<(string Kind, string Text, string? Detail)> historyBuffer = [];
 
@@ -26,8 +26,21 @@ public partial class MainWindow
         Status.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    void EndStream(bool replace = false)
+    {
+        if (streaming == null) return;
+        if (replace)
+        {
+            streaming.Stop();
+            Messages.Children.Remove(streaming.View);
+        }
+        else streaming.Flush();
+        streaming = null;
+    }
+
     void Disconnect()
     {
+        EndStream();
         ClearUsage();
         DismissSuggestions();
         commands = null;
@@ -130,14 +143,13 @@ public partial class MainWindow
                 if (streaming == null)
                 {
                     if (Status.Text == UiLanguage.T("等待模型响应…")) Notify("");
-                    streaming = new TextBox { Background = Brushes.Transparent, BorderThickness = new(0),
-                        IsReadOnly = true, FontSize = 14, TextWrapping = TextWrapping.Wrap, IsUndoEnabled = false };
-                    Messages.Children.Add(streaming);
+                    streaming = new();
+                    Messages.Children.Add(streaming.View);
                 }
-                streaming.AppendText(text);
+                streaming.Append(text);
                 break;
             case "assistant":
-                if (streaming != null) { Messages.Children.Remove(streaming); streaming = null; }
+                EndStream(replace: true);
                 AddAnswer(text);
                 break;
             case "tool":
@@ -166,7 +178,7 @@ public partial class MainWindow
                 if (kind == "closed") Disconnect();
                 else _ = RefreshUsage();
                 busy = false;
-                streaming = null;
+                EndStream();
                 turn = new();
                 Notify(text, kind is "error" or "closed");
                 UpdateControls();

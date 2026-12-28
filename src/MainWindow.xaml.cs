@@ -330,7 +330,6 @@ public partial class MainWindow : Window
         Messages.Children.Clear();
         historyBuffer.Clear();
         Pictures.Children.Clear();
-        streaming = null;
         follow = true;
         Input.Clear();
         if (drafts.Remove((root, active.Id), out var draft))

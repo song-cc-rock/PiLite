@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Markdig;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
@@ -20,7 +22,47 @@ internal static class Markdown
         .DisableHtml().UsePipeTables().Build();
     static FontFamily Mono => (FontFamily)Application.Current.FindResource("MonoFont");
 
-    public static FrameworkElement Render(string text)
+    public sealed class Streaming
+    {
+        public FlowDocumentScrollViewer View { get; } = Render("");
+        readonly StringBuilder text = new();
+        DispatcherTimer? pending;
+        MarkdownDocument? previous;
+
+        public void Append(string delta)
+        {
+            text.Append(delta);
+            // 首段立即显示，后续片段合并刷新，避免每个字都触发文档排版。
+            if (previous == null) Flush();
+            else pending ??= new DispatcherTimer(TimeSpan.FromMilliseconds(60), DispatcherPriority.Background,
+                (_, _) => Flush(), View.Dispatcher);
+        }
+
+        public void Stop()
+        {
+            pending?.Stop();
+            pending = null;
+        }
+
+        public void Flush()
+        {
+            if (pending == null && previous != null) return;
+            Stop();
+            var current = Markdig.Markdown.Parse(text.ToString(), Pipeline);
+            var blocks = View.Document.Blocks;
+            // 末块可能从段落变为表格，保留前面位置和类型未变的完整块。
+            int keep = 0;
+            if (previous != null && previous.Count == blocks.Count)
+                while (keep < previous.Count - 1 && keep < current.Count - 1 &&
+                    previous[keep].Span.Equals(current[keep].Span) && previous[keep].GetType() == current[keep].GetType())
+                    keep++;
+            while (blocks.Count > keep) blocks.Remove(blocks.LastBlock);
+            AddBlocks(current.Skip(keep), blocks);
+            previous = current;
+        }
+    }
+
+    public static FlowDocumentScrollViewer Render(string text)
     {
         var view = Viewer(14);
         AddBlocks(Markdig.Markdown.Parse(text, Pipeline), view.Document.Blocks);
@@ -53,7 +95,7 @@ internal static class Markdown
         return view;
     }
 
-    static void AddBlocks(ContainerBlock source, BlockCollection blocks, double size = 14)
+    static void AddBlocks(IEnumerable<Markdig.Syntax.Block> source, BlockCollection blocks, double size = 14)
     {
         foreach (var item in source)
         {

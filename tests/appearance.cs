@@ -7,7 +7,9 @@ using System.Windows;
 using System.Reflection;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Threading;
 using PiLite;
 
 class AppearanceTest
@@ -25,9 +27,11 @@ class AppearanceTest
     static void Main()
     {
         var app = new App();
+        // 先处理启动事件，避免测试刷新消息时再由 StartupUri 打开第二个窗口。
+        app.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
         app.InitializeComponent();
         var window = new MainWindow();
-        var brand = Children(window).OfType<TextBlock>().Single(t => t.Text == "PiLite");
+        var brand = (TextBlock)window.FindName("SideTitle");
         var logo = Children(window).OfType<Image>().Single(i => i.Width < 20);
         window.Measure(new Size(1100, 720));
         window.Arrange(new Rect(0, 0, 1100, 720));
@@ -106,11 +110,32 @@ class AppearanceTest
         Emit("meta", """{"role":"assistant","toolCalls":1}""");
         Emit("meta", """{"role":"toolResult","command":"git status","output":"clean","durationMs":1700}""");
         Emit("tool", "bash");
-        Emit("meta", """{"role":"assistant","timestamp":1700000000000,"usage":{"input":321,"output":42}}""");
-        Emit("assistant", "工作区干净");
         var messages = (StackPanel)window.FindName("Messages");
+        void CheckMarkdown(string stage)
+        {
+            var frame = new DispatcherFrame();
+            var timer = new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Background,
+                (_, _) => frame.Continue = false, window.Dispatcher);
+            Dispatcher.PushFrame(frame);
+            timer.Stop();
+            var doc = messages.Children.OfType<FlowDocumentScrollViewer>().SingleOrDefault()?.Document;
+            if (doc == null || messages.Children.OfType<TextBox>().Any() ||
+                doc.Blocks.OfType<Paragraph>().ToArray() is not [var title, var body] ||
+                title.FontSize <= body.FontSize || new TextRange(title.ContentStart, title.ContentEnd).Text != "检查结果" ||
+                body.Inlines.FirstInline is not Bold bold || new TextRange(bold.ContentStart, bold.ContentEnd).Text != "工作区干净" ||
+                Children(doc).OfType<Table>().SingleOrDefault()?.RowGroups.FirstOrDefault()?.Rows.Count != 2)
+                throw new Exception(stage + "应仅显示一份带标题、粗体和表格的 Markdown 回答");
+        }
+        const string first = "## 检查结果\n\n**工作区";
+        const string last = "干净**\n\n| 命令 | 状态 |\n|---|---|\n| git status | 正常 |\n";
+        Emit("delta", first);
+        Emit("delta", last);
+        CheckMarkdown("生成中");
+        Emit("meta", """{"role":"assistant","timestamp":1700000000000,"usage":{"input":321,"output":42}}""");
+        Emit("assistant", first + last);
+        CheckMarkdown("生成结束后");
         var steps = messages.Children.OfType<StackPanel>().Single();
-        if (steps.Visibility != Visibility.Collapsed || !messages.Children.OfType<FlowDocumentScrollViewer>().Any() ||
+        if (steps.Visibility != Visibility.Collapsed ||
             !Children(messages).OfType<TextBlock>().Any(t => t.Text == "↑321"))
             throw new Exception("中间步骤应收起，最终回答及用量应单独显示");
         messages.Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -130,6 +155,6 @@ class AppearanceTest
         window.Close();
         menu.Last().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         if (app.Windows.OfType<MainWindow>().Any()) throw new Exception("托盘退出应关闭主窗口");
-        Console.WriteLine("外观、侧栏拖动、模型快捷选择、并行命令、消息折叠和托盘验证通过");
+        Console.WriteLine("外观、侧栏拖动、模型快捷选择、并行命令、流式 Markdown、消息折叠和托盘验证通过");
     }
 }
