@@ -337,9 +337,9 @@ public partial class MainWindow
             {
                 var title = display.ReplaceLineEndings(" ");
                 active.Title = title.Length > 48 ? title[..48] + "…" : title;
-                Heading.Text = new DirectoryInfo(active.Root).Name + "  /  " + active.Title;
             }
             state.Sessions.Insert(0, active);
+            UpdateHeading();
             RebuildList();
             SaveState();
         }

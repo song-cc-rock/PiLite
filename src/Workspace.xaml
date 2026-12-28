@@ -9,10 +9,10 @@
                         ToolTip="{DynamicResource '刷新文件和工作树'}" AutomationProperties.Name="{DynamicResource '刷新文件和工作树'}">
                     <local:Icon Kind="refresh" Width="13" Height="13"/>
                 </Button>
-                <Button Click="Toggle" Padding="3,0" HorizontalAlignment="Left" Height="24">
+                <Button Click="Toggle" Padding="5,0" HorizontalAlignment="Left" Height="24">
                     <StackPanel Orientation="Horizontal">
                         <local:Icon x:Name="Chevron" Kind="chevDown" Width="12" Height="12"/>
-                        <TextBlock Text="{DynamicResource '文件'}" Margin="4,0,0,0" FontWeight="SemiBold"/>
+                        <TextBlock Text="{DynamicResource '文件'}" Margin="3,0,0,0" FontSize="11" FontWeight="SemiBold"/>
                     </StackPanel>
                 </Button>
             </DockPanel>
@@ -21,7 +21,7 @@
             <DockPanel DockPanel.Dock="Top" Height="26" Margin="9,1,10,5"
                        TextElement.FontFamily="{DynamicResource MonoFont}" TextElement.FontSize="11.5">
                 <Button x:Name="Branch" DockPanel.Dock="Right" Visibility="Collapsed" Padding="8,0"
-                        Margin="6,0,0,0" MaxWidth="116" Click="SelectTree"
+                        Margin="6,0,0,0" MaxWidth="148" Click="SelectTree"
                         BorderBrush="{DynamicResource Line}" BorderThickness="1" ToolTip="{DynamicResource '切换或新建工作树'}">
                     <DockPanel>
                         <local:Icon Kind="branch" Width="12" Height="12"/>
@@ -30,7 +30,7 @@
                                    TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Ink}"/>
                     </DockPanel>
                 </Button>
-                <Border CornerRadius="6" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="9,0">
+                <Border CornerRadius="7" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="9,0">
                     <TextBlock x:Name="Location" VerticalAlignment="Center" Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis"/>
                 </Border>
             </DockPanel>
@@ -53,7 +53,7 @@
                             <Setter.Value>
                                 <ControlTemplate TargetType="TreeViewItem">
                                     <StackPanel>
-                                        <Border x:Name="PART_Header" Height="26" Background="Transparent" CornerRadius="5"
+                                        <Border x:Name="PART_Header" Height="26" Background="Transparent" CornerRadius="7"
                                                 PreviewMouseLeftButtonDown="OpenRow" Padding="2,0,5,0" BorderThickness="1" Cursor="Hand">
                                             <DockPanel>
                                                 <Grid Width="12">

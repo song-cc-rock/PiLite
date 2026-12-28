@@ -106,7 +106,7 @@ internal sealed partial class Workspace : UserControl
     void BindTrees(string root, string result)
     {
         var menu = new ContextMenu { PlacementTarget = Branch, Placement = PlacementMode.Bottom,
-            VerticalOffset = 4, MinWidth = 184, MaxWidth = 320, MaxHeight = 360 };
+            VerticalOffset = 4, MinWidth = 258, MaxWidth = 360, MaxHeight = 400 };
         string? main = null, current = null;
         foreach (var record in result.Split("\0\0", StringSplitOptions.RemoveEmptyEntries))
         {
@@ -115,19 +115,35 @@ internal sealed partial class Workspace : UserControl
             if (fields.Contains("bare") || !Directory.Exists(path)) continue;
             main ??= path;
             const string prefix = "branch refs/heads/";
-            var branch = fields.FirstOrDefault(f => f.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..]
-                ?? UiLanguage.T("分离的 HEAD");
+            var branch = fields.FirstOrDefault(f => f.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..];
+            var head = fields.FirstOrDefault(f => f.StartsWith("HEAD ", StringComparison.Ordinal))?[5..];
+            var label = branch ?? (head is { Length: >= 8 } ? $"detached HEAD  {head[..8]}" : "detached HEAD");
+            // 长路径优先显示末尾的工作树目录，同一提交也能区分不同副本。
+            var folder = path;
+            if (path.Length > 34)
+            {
+                int start = path.Length - 33;
+                int separator = path.IndexOf(Path.DirectorySeparatorChar, start);
+                if (separator >= 0 && separator < path.LastIndexOf(Path.DirectorySeparatorChar)) start = separator;
+                folder = "…" + path[start..];
+            }
             bool selected = Path.GetRelativePath(path, root) == ".";
             var item = new MenuItem
             {
-                Header = new TextBlock { Text = branch, FontFamily = Location.FontFamily, TextTrimming = TextTrimming.CharacterEllipsis },
+                Header = new StackPanel { Children = {
+                    new TextBlock { Text = label, FontFamily = Location.FontFamily, TextTrimming = TextTrimming.CharacterEllipsis },
+                    new TextBlock { Text = folder, FontSize = 11, Foreground = Theme.Muted,
+                        Margin = new(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis }
+                } },
                 Icon = selected ? null : new Icon { Kind = "branch" },
-                ToolTip = path, IsChecked = selected, IsEnabled = !selected
+                ToolTip = label + "\n" + path, IsChecked = selected, IsEnabled = !selected
             };
+            ToolTipService.SetShowOnDisabled(item, true);
+            System.Windows.Automation.AutomationProperties.SetName(item, $"{label}  {path}");
             item.Click += (_, _) => SwitchRoot?.Invoke(path);
             menu.Items.Add(item);
             if (selected || current == null && root.StartsWith(path + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                current = branch;
+                current = branch ?? "detached HEAD";
         }
         if (main == null || current == null) return;
         var create = new MenuItem { Icon = new Icon { Kind = "plus", Width = 13, Height = 13 } };
@@ -156,7 +172,7 @@ internal sealed partial class Workspace : UserControl
         }
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or IOException)
         {
-            MessageBox.Show(Window.GetWindow(this), ex.Message, UiLanguage.T("创建工作树失败"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            Dialog.Error("创建工作树失败", ex.Message);
         }
     }
 

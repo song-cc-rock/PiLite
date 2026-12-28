@@ -45,7 +45,7 @@ internal sealed partial class FolderPicker : UserControl
             if (request != id) return;
             Notice.Text = "";
             ParentButton.IsEnabled = true;
-            ShowError("无法打开该目录，请检查路径和访问权限。");
+            ShowError(UiLanguage.T("无法打开该目录，请检查路径和访问权限。"));
         }
     }
 
@@ -54,7 +54,7 @@ internal sealed partial class FolderPicker : UserControl
 
     void ShowError(string message)
     {
-        Error.Text = UiLanguage.T(message);
+        Error.Text = message;
         Error.Visibility = Visibility.Visible;
     }
 
@@ -63,13 +63,13 @@ internal sealed partial class FolderPicker : UserControl
         if (current == null || Dialog.Ask(UiLanguage.T("新建目录名"))?.Trim() is not string name) return;
         if (name.Length == 0 || name.EndsWith('.') || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
         {
-            ShowError("请输入有效的单个目录名。");
+            ShowError(UiLanguage.T("请输入有效的单个目录名。"));
             return;
         }
         try
         {
             string path = Path.Combine(current.FullName, name);
-            if (Directory.Exists(path) || File.Exists(path)) { ShowError("该名称已存在。"); return; }
+            if (Directory.Exists(path) || File.Exists(path)) { ShowError(UiLanguage.T("该名称已存在。")); return; }
             Navigate(Directory.CreateDirectory(path).FullName);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { ShowError(ex.Message); }
@@ -78,7 +78,7 @@ internal sealed partial class FolderPicker : UserControl
     void Cancel(object sender, RoutedEventArgs e) => close(null);
     void Confirm(object sender, RoutedEventArgs e) => close(current?.FullName);
     void Up(object sender, RoutedEventArgs e) => Navigate(current?.Parent?.FullName ?? "");
-    void Go(object sender, RoutedEventArgs e) => Navigate(Address.Text == UiLanguage.T("此电脑") ? "" : Address.Text.Trim().Trim('"'));
+    void Go(object sender, RoutedEventArgs e) => Navigate(current == null && Address.Text == UiLanguage.T("此电脑") ? "" : Address.Text.Trim().Trim('"'));
 
     void PathKey(object sender, KeyEventArgs e)
     {

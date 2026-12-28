@@ -31,6 +31,14 @@ class AppearanceTest
         window.Arrange(new Rect(0, 0, 1100, 720));
         if (logo.TranslatePoint(new Point(0, logo.ActualHeight), window).Y > brand.TranslatePoint(new Point(), window).Y)
             throw new Exception("Pi 图标应在名称上方");
+        if (System.Windows.Shell.WindowChrome.GetWindowChrome(window).CornerRadius.TopLeft == 0)
+            throw new Exception("窗口缺少圆角回退");
+        var project = new Border { Style = (Style)window.FindResource("ProjectRow") };
+        if (project.CornerRadius.TopLeft != 7) throw new Exception("项目组需要整行圆角");
+        var tip = new ToolTip { Content = @"D:\Projects\设置" };
+        tip.Measure(new Size(480, 160));
+        if (VisualTreeHelper.GetChild(tip, 0) is not Border { Child: TextBlock text } || text.Text != (string)tip.Content)
+            throw new Exception("路径提示应保留原文");
         var settings = Children(window).OfType<Button>().Single(b => Equals(b.ToolTip, window.FindResource("设置 (Ctrl+,)")));
         settings.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var heading = Children(window).OfType<TextBlock>().Single(t => Equals(t.Text, window.FindResource("字体与排版")));
@@ -45,10 +53,10 @@ class AppearanceTest
             if (window.Background.ToString() != option.Background.ToString() || heading.Foreground.ToString() != window.Foreground.ToString())
                 throw new Exception(name + "没有同步更新窗口和文字");
         }
-        if (heading.Foreground.ToString() != "#FF202E2B" || TextOptions.GetTextRenderingMode(heading) != TextRenderingMode.Grayscale)
+        if (heading.Foreground.ToString() != "#FF202E2B" || TextOptions.GetTextRenderingMode(heading) != TextRenderingMode.Auto)
             throw new Exception("雾青标题或字体抗锯齿异常");
         Children(window).OfType<Button>().Single(b => Equals(b.ToolTip, window.FindResource("关闭设置"))).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (window.Background.ToString() != before) throw new Exception("取消后没有还原主题");
-        Console.WriteLine("主题切换、文字渲染和取消恢复通过");
+        Console.WriteLine("项目圆角、路径提示、主题切换、文字渲染和取消恢复通过");
     }
 }

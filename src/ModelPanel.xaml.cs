@@ -191,7 +191,7 @@ internal sealed partial class ModelPanel : UserControl
 
     void Remove(object sender, RoutedEventArgs e)
     {
-        if (!Dialog.Confirm(UiLanguage.T("从 PiLite 移除此供应商？不会注销本机账号或删除历史会话。"))) return;
+        if (!Dialog.Confirm(UiLanguage.T("从 PiLite 移除此供应商？不会注销本机账号或删除历史会话。"), "移除")) return;
         if (selected == "codex") codex = false;
         else custom.RemoveAll(p => p.Id == selected);
         catalog.Remove(selected);

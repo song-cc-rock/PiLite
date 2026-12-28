@@ -3,7 +3,9 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Shell;
 using Microsoft.Win32;
 
 namespace PiLite;
@@ -26,6 +28,17 @@ public partial class MainWindow : Window
             Loaded += (_, _) => Close();
             state = new();
             return;
+        }
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+        {
+            // 让 DWM 管理圆角和贴边状态。玻璃边框为零时，WPF 会自行设置窗口裁剪区域。
+            WindowChrome.GetWindowChrome(this).GlassFrameThickness = new(1);
+            SourceInitialized += (_, _) =>
+            {
+                const int cornerPreference = 33;
+                int round = 2;
+                DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, cornerPreference, ref round, sizeof(int));
+            };
         }
         Theme.Apply(state.ThemeName);
         UiLanguage.Apply(this, state.Language);
@@ -62,6 +75,9 @@ public partial class MainWindow : Window
 
     void SystemThemeChanged(object sender, UserPreferenceChangedEventArgs e) =>
         Dispatcher.InvokeAsync(() => { if (Theme.Current == Theme.System) Theme.Apply(Theme.System); });
+
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
     [DllImport("user32.dll")]
     static extern int GetSystemMetricsForDpi(int index, uint dpi);
@@ -133,8 +149,8 @@ public partial class MainWindow : Window
             if (rows.Count == 0 && filter.Length > 0 && !root.Contains(filter, StringComparison.OrdinalIgnoreCase)) continue;
             bool hidden = filter == "" && collapsed.Contains(root);
             var row = new DockPanel();
-            var toggle = new Button { Width = 19, Content = new Icon { Kind = hidden ? "chevRight" : "chevDown", Width = 12, Height = 12 },
-                Padding = new(0), ToolTip = "展开或收起会话" };
+            var toggle = new Button { Width = 20, Background = Brushes.Transparent, Content = new Icon { Kind = hidden ? "chevRight" : "chevDown", Width = 12, Height = 12 },
+                Padding = new(2, 0, 0, 0), ToolTip = UiLanguage.T("展开或收起会话") };
             toggle.Click += (_, _) =>
             {
                 if (!collapsed.Add(root)) collapsed.Remove(root);
@@ -143,10 +159,14 @@ public partial class MainWindow : Window
             row.Children.Add(toggle);
             var name = new DirectoryInfo(root).Name;
             var project = RowButton(name, root);
+            project.Background = Brushes.Transparent;
             project.FontWeight = FontWeights.SemiBold;
+            ToolTipService.SetPlacement(project, System.Windows.Controls.Primitives.PlacementMode.Right);
+            ToolTipService.SetHorizontalOffset(project, 8);
             project.Click += (_, _) => Select(root);
             row.Children.Add(project);
-            Projects.Children.Add(row);
+            Projects.Children.Add(new Border { Child = row, Style = (Style)FindResource("ProjectRow"),
+                Margin = new(0, Projects.Children.Count == 0 ? 0 : 8, 0, 0) });
             if (hidden) continue;
             foreach (var saved in rows)
             {
@@ -167,7 +187,7 @@ public partial class MainWindow : Window
     static Button RowButton(string text, string tip) => new()
     {
         Content = new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis },
-        ToolTip = tip, Height = 28, Padding = new(1, 2, 4, 2), HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        ToolTip = tip, Height = 28, Padding = new(0, 0, 4, 0), HorizontalContentAlignment = HorizontalAlignment.Stretch,
         Foreground = Theme.Ink
     };
 
@@ -228,7 +248,7 @@ public partial class MainWindow : Window
         if (busy || connecting || sending) { Notify("请等待当前任务结束，或先停止任务。"); return; }
         if (!Directory.Exists(root)) { Notify("找不到该项目目录。", true); return; }
         root = state.Roots.Find(p => p.Equals(root, StringComparison.OrdinalIgnoreCase)) ?? root;
-        if (!state.Roots.Contains(root) && !Dialog.Confirm(UiLanguage.T("信任并打开此项目？") + $"\n\n{root}\n\n" + UiLanguage.T("Agent 可读取项目文件，并按所选引擎的权限运行工具。"))) return;
+        if (!state.Roots.Contains(root) && !Dialog.Trust(root)) return;
         bool changed = root != active?.Root;
         if (changed && !CloseFile()) return;
         Disconnect();
@@ -254,7 +274,7 @@ public partial class MainWindow : Window
             Input.Text = draft.Text;
             foreach (var path in draft.Images) AddImage(path);
         }
-        Heading.Text = new DirectoryInfo(root).Name + "  /  " + active.Title;
+        UpdateHeading();
         Prompt.Text = UiLanguage.T("今天想完成什么？");
         StartButton.Visibility = Visibility.Collapsed;
         Welcome.Visibility = Visibility.Visible;
@@ -262,6 +282,12 @@ public partial class MainWindow : Window
         UpdateControls();
         Input.Focus();
         if (saved != null) await Connect();
+    }
+
+    void UpdateHeading()
+    {
+        if (active != null)
+            Heading.Text = new DirectoryInfo(active.Root).Name + "  /  " + (state.Sessions.Contains(active) ? active.Title : UiLanguage.T("新任务"));
     }
 
     void SaveState()
@@ -291,6 +317,7 @@ public partial class MainWindow : Window
                 if (!state.Notifications) ClearReminder();
                 UiLanguage.Apply(this, state.Language);
                 RebuildList();
+                UpdateHeading();
                 ShowSide(ProjectList.Visibility != Visibility.Visible);
                 if (active != null) Prompt.Text = UiLanguage.T("今天想完成什么？");
                 reconnect |= previous != EngineSettings() || settings.ModelPanel.Content != null;
@@ -335,8 +362,8 @@ public partial class MainWindow : Window
 
     void OnClosing(object? sender, CancelEventArgs e)
     {
-        if ((busy && !Dialog.Confirm("仍有任务在运行，停止任务并退出？")) ||
-            ((Input.Text.Length != 0 || Pictures.Children.Count > 0 || drafts.Count != 0) && !Dialog.Confirm("仍有未发送的消息，放弃草稿并退出？")) ||
+        if ((busy && !Dialog.Confirm(UiLanguage.T("仍有任务在运行，停止任务并退出？"), "停止并退出")) ||
+            ((Input.Text.Length != 0 || Pictures.Children.Count > 0 || drafts.Count != 0) && !Dialog.Confirm(UiLanguage.T("仍有未发送的消息，放弃草稿并退出？"), "放弃并退出")) ||
             !Viewer.TryClose()) { e.Cancel = true; return; }
         Disconnect();
     }

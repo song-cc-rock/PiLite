@@ -128,7 +128,7 @@ internal static class Skills
             catch (Exception e)
             {
                 disabled = new(settings.Disabled, StringComparer.OrdinalIgnoreCase);
-                MessageBox.Show(e.Message, "无法保存技能设置");
+                Dialog.Error("无法保存技能设置", e.Message);
             }
             Draw();
         }

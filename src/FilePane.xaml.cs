@@ -102,7 +102,7 @@ internal sealed partial class FilePane : UserControl
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            MessageBox.Show(ex.Message, "未能保存文件", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Dialog.Error("未能保存文件", ex.Message);
             return false;
         }
     }
@@ -129,8 +129,7 @@ internal sealed partial class FilePane : UserControl
     {
         if (Dirty)
         {
-            var choice = MessageBox.Show($"保存对 {Path.GetFileName(file)} 的修改吗？", "PiLite",
-                MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            var choice = Dialog.SaveChanges(file);
             if (choice == MessageBoxResult.Cancel || choice == MessageBoxResult.Yes && !Save()) return false;
         }
         Editor.IsReadOnly = true;
