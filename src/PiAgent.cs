@@ -14,6 +14,7 @@ internal sealed class PiAgent : Agent
     static string ModelId(JsonElement model) => $"{Field(model, "provider")}/{Field(model, "id")}";
 
     internal string? OpenAIAuth { get; private set; }
+    internal ModelInfo[] Models { get; private set; } = [];
 
     internal async Task<ModelInfo[]> CatalogAsync()
     {
@@ -68,7 +69,7 @@ internal sealed class PiAgent : Agent
         if (Field(state, "followUpMode") != follow) await RequestAsync("set_follow_up_mode", new { mode = follow });
         Emit("session", state.GetProperty("sessionFile").GetString()!);
         var models = (await RequestAsync("get_available_models")).GetProperty("models");
-        Emit("models", string.Join('\n', models.EnumerateArray().Select(ModelId)));
+        Models = models.EnumerateArray().Select(m => new ModelInfo(ModelId(m), Field(m, "name") ?? Field(m, "id")!, null)).ToArray();
         if (models.GetArrayLength() != 0 && state.TryGetProperty("model", out var model))
             Emit("model", currentModel = ModelId(model), currentEffort = Field(state, "thinkingLevel"));
         if (sessionId == null) return;
@@ -162,8 +163,13 @@ internal sealed class PiAgent : Agent
                 ShowMessage(message.GetProperty("message"), false);
                 break;
             case "tool_execution_start":
-                tools[Field(message, "toolCallId")!] = ToolInput(message.GetProperty("args"));
-                Emit("status", $"正在执行 {Field(message, "toolName")}…");
+                var id = Field(message, "toolCallId")!;
+                tools[id] = ToolInput(message.GetProperty("args"));
+                Emit("toolStart", id, Field(message, "toolName") + "\n" + tools[id]);
+                break;
+            case "tool_execution_end":
+                // 并行工具分别结束，toolResult 要等整批执行完才按调用顺序送达。
+                Emit("toolEnd", Field(message, "toolCallId")!);
                 break;
             case "queue_update":
                 var count = message.GetProperty("steering").GetArrayLength() + message.GetProperty("followUp").GetArrayLength();

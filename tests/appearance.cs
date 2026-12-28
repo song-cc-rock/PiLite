@@ -4,7 +4,9 @@
 #:project ../src/PiLite.csproj
 
 using System.Windows;
+using System.Reflection;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using PiLite;
 
@@ -59,6 +61,32 @@ class AppearanceTest
             throw new Exception("雾青标题或字体抗锯齿异常");
         Children(window).OfType<Button>().Single(b => Equals(b.ToolTip, window.FindResource("关闭设置"))).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (window.Background.ToString() != before) throw new Exception("取消后没有还原主题");
-        Console.WriteLine("项目圆角、路径提示、主题切换、文字渲染和取消恢复通过");
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        window.Left = window.Top = -20000;
+        window.ShowInTaskbar = window.ShowActivated = false;
+        window.Show();
+        var model = (Button)window.FindName("Model");
+        model.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (((Border)window.FindName("Overlay")).Child != null ||
+            window.FindName("ModelPopup") is not Popup { IsOpen: true, Placement: PlacementMode.Top } picker ||
+            picker.PlacementTarget != model)
+            throw new Exception("未打开项目时应在按钮上方选择模型，不能跳转到设置");
+        picker.IsOpen = false;
+        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+        var busy = typeof(MainWindow).GetField("busy", flags)!;
+        var start = typeof(MainWindow).GetMethod("StartTool", flags)!;
+        var end = typeof(MainWindow).GetMethod("EndTool", flags)!;
+        var status = (TextBlock)window.FindName("Status");
+        busy.SetValue(window, true);
+        start.Invoke(window, ["1", "bash\ngit status"]);
+        start.Invoke(window, ["2", "read\nREADME.md"]);
+        end.Invoke(window, ["2"]);
+        if (!status.Text.Contains("git status") || status.Text.Contains("read"))
+            throw new Exception("并行读取结束后应显示仍在运行的命令");
+        end.Invoke(window, ["1"]);
+        busy.SetValue(window, false);
+        if (status.Text != (string)window.FindResource("等待模型响应…")) throw new Exception("命令结束后应清除工具状态");
+        window.Close();
+        Console.WriteLine("外观、模型快捷选择和并行命令状态验证通过");
     }
 }

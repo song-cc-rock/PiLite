@@ -61,7 +61,6 @@ public partial class MainWindow : Window
         };
         Tree.SwitchRoot = root => Select(root);
         Viewer.CloseRequested = () => CloseFile();
-        Viewer.HideRequested = () => ToggleFilePane(this, new());
         Viewer.ExpandRequested = () => { expanded = !expanded; ArrangePanes(); };
         Viewer.Mention = path =>
         {
@@ -286,7 +285,9 @@ public partial class MainWindow : Window
         Disconnect();
         if (active != null && (Input.Text.Length != 0 || Pictures.Children.Count > 0))
             drafts[(active.Root, state.Sessions.Contains(active) ? active.Id : null)] = (Input.Text, Images());
-        active = saved ?? new Session { Root = root };
+        active = saved ?? new Session { Root = root, Model = pendingModel ?? state.DefaultModel,
+            OutsideScope = pendingModel != null && state.Disabled.Contains(pendingModel) };
+        if (saved == null) pendingModel = null;
         if (!state.Roots.Contains(root)) state.Roots.Insert(0, root);
         collapsed.Remove(root);
         Filter.Clear();
@@ -343,6 +344,7 @@ public partial class MainWindow : Window
         var previous = EngineSettings();
         settings.Close = saved =>
         {
+            if (settings.ModelPanel.Content != null && (agent == null || saved)) catalog = [];
             if (!saved) Theme.Apply(state.ThemeName);
             SetOverlay(null);
             if (saved)
@@ -358,7 +360,7 @@ public partial class MainWindow : Window
                 {
                     Disconnect();
                     if (active != null && !state.Sessions.Contains(active))
-                        active = new Session { Root = active.Root, Approval = active.Approval };
+                        active = new Session { Root = active.Root, Approval = active.Approval, Model = state.DefaultModel };
                     Notify("");
                 }
                 UpdateControls();
@@ -373,6 +375,7 @@ public partial class MainWindow : Window
 
     void Keys(object sender, KeyEventArgs e)
     {
+        if (ModelPopup.IsOpen) return;
         if (Overlay.Child is FolderPicker) return;
         if (Overlay.Child is Settings settings)
         {

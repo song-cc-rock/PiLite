@@ -10,6 +10,7 @@ internal sealed class Session
     public string Engine { get; init; } = "Pi";
     internal bool IsArchive => Engine == "Codex";
     internal string Approval { get; set; } = "auto";
+    internal bool OutsideScope { get; set; }
     public string? Id { get; set; }
     public string? Model { get; set; }
     public string? Effort { get; set; }
@@ -33,6 +34,7 @@ internal sealed class Preferences
     static readonly string Location = Path.Combine(DirectoryPath, "state.json");
     internal static readonly string SessionsPath = Path.Combine(DirectoryPath, "sessions");
     public string DefaultProvider { get; set; } = "openai";
+    public string? DefaultModel { get; set; }
     public bool SystemProxy { get; set; } = true;
     public string ThemeName { get; set; } = Theme.System;
     public string ProxyUrl { get; set; } = "";

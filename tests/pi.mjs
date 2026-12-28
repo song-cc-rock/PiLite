@@ -14,6 +14,8 @@ const target = join(cwd, "禁止写入.txt")
 const settings = join(cwd, "agent", "settings.json")
 const sessions = join(cwd, "PiLite", "sessions")
 const skill = join(cwd, "pilite-test", "SKILL.md")
+const hasGitBash = process.platform === "win32" && (process.env.PATH ?? "").split(";").some(dir =>
+  existsSync(join(dir, "git.exe")) && existsSync(join(dir, "../bin/bash.exe")))
 let calls = 0, failure
 
 async function checkApprovals() {
@@ -128,12 +130,17 @@ try {
   const text = []
   let ready = false, approved, missed = false, settled = false, saved
   try {
-    send({ type: "get_available_models", id: "1" })
+    const catalog = { type: "get_available_models", id: "1" }
+    send(hasGitBash ? { type: "bash", command: 'printf "%s" "$MSYSTEM"', excludeFromContext: true } : catalog)
     for await (const line of createInterface({ input: pi.stdout })) {
       const event = JSON.parse(line)
       if (event.type === "response") {
         assert(event.success, event.error)
-        if (event.command === "get_available_models") {
+        if (event.command === "bash") {
+          assert.match(event.data.output, /^(MINGW|UCRT|CLANG|MSYS)/)
+          console.log("Git Bash 环境验证通过", event.data.output)
+          send(catalog)
+        } else if (event.command === "get_available_models") {
           assert(ready && event.data.models.some(m => m.provider === "pilite" && m.id === "mock"))
           send({ type: "set_model", id: "2", provider: "pilite", modelId: "mock" })
         } else if (event.command === "set_model") send({ type: "get_commands" })

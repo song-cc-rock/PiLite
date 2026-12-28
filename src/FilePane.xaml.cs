@@ -11,7 +11,7 @@ namespace PiLite;
 
 internal sealed partial class FilePane : UserControl
 {
-    public Action? CloseRequested, ExpandRequested, HideRequested;
+    public Action? CloseRequested, ExpandRequested;
     public Action<string>? Mention;
     public bool IsExpanded { set => ExpandIcon.Kind = value ? "compress" : "expand"; }
 
@@ -245,7 +245,6 @@ internal sealed partial class FilePane : UserControl
     }
 
     void Close(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
-    void HidePanel(object sender, RoutedEventArgs e) => HideRequested?.Invoke();
     void Expand(object sender, RoutedEventArgs e) => ExpandRequested?.Invoke();
     void Reference(object sender, RoutedEventArgs e) => Mention?.Invoke(relative);
     void ShowSource(object sender, RoutedEventArgs e) => Show(null);

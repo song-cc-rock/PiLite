@@ -288,6 +288,8 @@ internal sealed partial class ModelPanel : UserControl
             throw new InvalidDataException("至少需要启用一个模型。");
         if (catalog.TryGetValue(preferred, out var current) && !current.Any(Enabled))
             preferred = catalog.FirstOrDefault(pair => pair.Value.Any(Enabled)).Key ?? preferred;
+        if (state.DefaultModel is { } pinned && (!pinned.StartsWith(preferred + "/", StringComparison.Ordinal) || disabled.Contains(pinned)))
+            state.DefaultModel = null;
         state.DefaultProvider = preferred;
         state.Providers = [.. custom];
         state.Disabled = [.. disabled];

@@ -10,7 +10,9 @@ namespace PiLite;
 public partial class MainWindow
 {
     Agent? agent;
-    string[] models = [];
+    ModelInfo[] catalog = [];
+    IEnumerable<string> EnabledModels => catalog.Where(m => !state.Disabled.Contains(m.Id) ||
+        (active is { OutsideScope: true } && active.Model == m.Id)).Select(m => m.Id);
     bool busy, connecting, sending, reconnect, follow = true;
     TextBox? streaming;
     readonly Dictionary<(string Root, string? Id), (string Text, string[] Images)> drafts = [];
@@ -28,7 +30,7 @@ public partial class MainWindow
     {
         agent?.Dispose();
         agent = null;
-        models = [];
+        ClearTools();
         busy = connecting = sending = reconnect = false;
     }
 
@@ -62,6 +64,8 @@ public partial class MainWindow
             // 等待已排队的初始化事件，防止默认模型覆盖用户随后选中的模型。
             await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.DataBind);
             if (client != agent) return false;
+            catalog = client.Models;
+            var models = EnabledModels.ToArray();
             if (models.Length == 0)
             {
                 Notify(UiLanguage.T("暂无已启用的模型，请在设置中连接供应商或启用模型。"), true);
@@ -101,10 +105,6 @@ public partial class MainWindow
         switch (kind)
         {
             case "session": active.Id = text; break;
-            case "models":
-                models = text.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                    .Where(id => !state.Disabled.Contains(id)).ToArray();
-                break;
             case "effort":
                 if (!connecting) { active.Effort = text; UpdateControls(); }
                 break;
@@ -118,6 +118,7 @@ public partial class MainWindow
             case "delta":
                 if (streaming == null)
                 {
+                    if (Status.Text == UiLanguage.T("等待模型响应…")) Notify("");
                     AddLabel();
                     streaming = new TextBox { Background = Brushes.Transparent, BorderThickness = new(0),
                         IsReadOnly = true, FontSize = 14, TextWrapping = TextWrapping.Wrap, IsUndoEnabled = false };
@@ -142,6 +143,8 @@ public partial class MainWindow
                     Background = failed ? Theme.DangerBg : Theme.SuccessBg,
                     Padding = new(10, 6, 10, 6), Child = row, ToolTip = detail, Margin = new(0, 2, 0, 6) });
                 break;
+            case "toolStart": StartTool(text, detail!); return;
+            case "toolEnd": EndTool(text); return;
             case "input": Remind(true); break;
             case "thinking":
                 Messages.Children.Add(new Expander
@@ -164,6 +167,7 @@ public partial class MainWindow
             case "closed":
             case "error":
             case "done":
+                ClearTools();
                 if (kind == "done" && busy) Remind(false);
                 if (kind == "closed") Disconnect();
                 busy = false;
@@ -254,7 +258,9 @@ public partial class MainWindow
         var archived = active?.IsArchive == true;
         ArchiveBar.Visibility = archived ? Visibility.Visible : Visibility.Collapsed;
         Composer.Visibility = ComposerTools.Visibility = archived ? Visibility.Collapsed : Visibility.Visible;
-        ModelName.Text = active?.Model ?? "Pi  ·  " + UiLanguage.T("选择模型");
+        var id = SelectedModel;
+        ModelName.Text = catalog.FirstOrDefault(m => m.Id == id)?.Name ?? id ?? "Pi  ·  " + UiLanguage.T("选择模型");
+        Model.ToolTip = id ?? UiLanguage.T("切换模型");
         Level.Text = active?.Effort ?? UiLanguage.T("默认");
         Effort.Visibility = active?.Model != null && !active.Model.StartsWith("pilite") ? Visibility.Visible : Visibility.Collapsed;
         Compact.Visibility = active != null && state.Sessions.Contains(active) ? Visibility.Visible : Visibility.Collapsed;
@@ -307,7 +313,7 @@ public partial class MainWindow
     async void Submit(object sender, RoutedEventArgs e)
     {
         if (!Send.IsEnabled || active == null || !await Connect() || agent == null) return;
-        if (active.Model == null || !models.Contains(active.Model)) { SelectModel(Model, e); return; }
+        if (active.Model == null || !EnabledModels.Contains(active.Model)) { SelectModel(Model, e); return; }
         string text = Input.Text.Trim();
         var pictures = Images();
         bool steer = busy;
@@ -344,7 +350,7 @@ public partial class MainWindow
             if (client != agent) return;
             if (Input.Text == "") Input.Text = text;
             foreach (var path in pictures) AddImage(path);
-            if (!steer) busy = false;
+            if (!steer) { busy = false; ClearTools(); }
             Notify(ex.Message, true);
         }
         finally { sending = false; UpdateControls(); Input.Focus(); }
@@ -353,6 +359,7 @@ public partial class MainWindow
     async void Interrupt(object sender, RoutedEventArgs e)
     {
         if (!busy || agent == null) return;
+        ClearTools();
         Notify(UiLanguage.T("正在停止…"));
         try { await agent.StopAsync(); }
         catch (Exception ex) { Disconnect(); UpdateControls(); Notify(ex.Message, true); }
@@ -361,25 +368,12 @@ public partial class MainWindow
     async void Compress(object sender, RoutedEventArgs e)
     {
         if (!await Connect() || agent == null || active == null) return;
-        if (active.Model == null || !models.Contains(active.Model)) { SelectModel(Model, e); return; }
+        if (active.Model == null || !EnabledModels.Contains(active.Model)) { SelectModel(Model, e); return; }
         busy = true;
         Notify(UiLanguage.T("正在压缩上下文…"));
         UpdateControls();
         try { await agent.CompactAsync(active.Model); }
         catch (Exception ex) { busy = false; UpdateControls(); Notify(ex.Message, true); }
-    }
-
-    async void SelectModel(object sender, RoutedEventArgs e)
-    {
-        if (active == null || !await Connect()) { ShowSettings(Model, e); return; }
-        Menu(Model, models, active.Model, value =>
-        {
-            active.Model = value;
-            active.Effort = null;
-            Notify("");
-            if (state.Sessions.Contains(active)) SaveState();
-            UpdateControls();
-        });
     }
 
     void SelectEffort(object sender, RoutedEventArgs e)

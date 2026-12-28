@@ -1,3 +1,5 @@
+import { realpathSync, statSync } from "node:fs"
+import { isAbsolute, join, relative } from "node:path"
 import {
   createAgentSessionFromServices, createAgentSessionRuntime, createAgentSessionServices,
   getAgentDir, hasTrustRequiringProjectResources, initTheme, parseArgs, ProjectTrustStore,
@@ -24,13 +26,29 @@ const sessionManager = args.session ? SessionManager.open(args.session, sessionD
 if (!process.env.PILITE_PROXY) applyHttpProxySettings(config.getGlobalSettings().httpProxy)
 configureHttpDispatcher(config.getHttpIdleTimeoutMs())
 
+// 旧版 Git 的 GIT_SHELL_PATH 只返回 /bin/sh，Pi 会误选 System32 下的 WSL 启动器。
+function gitBash(cwd) {
+  for (const entry of (process.env.PATH ?? "").split(";")) {
+    const dir = entry.replace(/^"(.+)"$/, "$1")
+    if (!/^[a-z]:[\\/].*[\\/](cmd|bin)[\\/]?$/i.test(dir)) continue
+    try {
+      if (!statSync(join(dir, "git.exe")).isFile()) continue
+      const bash = realpathSync(join(dir, "../bin/bash.exe"))
+      const path = relative(realpathSync(cwd), bash)
+      if ((isAbsolute(path) || path.startsWith("..\\")) && statSync(bash).isFile()) return bash
+    } catch { /* 跳过不存在或不可访问的安装目录。 */ }
+  }
+}
+
 const runtime = await createAgentSessionRuntime(async ({ cwd, sessionManager, sessionStartEvent }) => {
   // 队列模式的官方 RPC 会保存设置。隔离全局与项目配置的副本，避免改动本机 Pi。
   const projectTrusted = new ProjectTrustStore(agentDir).get(cwd) ??
     (!hasTrustRequiringProjectResources(cwd) || config.getDefaultProjectTrust() === "always")
   const source = SettingsManager.create(cwd, agentDir, { projectTrusted })
   const memory = new InMemorySettingsStorage()
-  memory.withLock("global", () => JSON.stringify(source.getGlobalSettings()))
+  const settings = source.getGlobalSettings()
+  if (process.platform === "win32" && !source.getShellPath()) settings.shellPath = gitBash(cwd)
+  memory.withLock("global", () => JSON.stringify(settings))
   memory.withLock("project", () => JSON.stringify(source.getProjectSettings()))
   const services = await createAgentSessionServices({
     cwd, agentDir, settingsManager: SettingsManager.fromStorage(memory, { projectTrusted }),

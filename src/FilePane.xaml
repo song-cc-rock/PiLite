@@ -20,11 +20,6 @@
         <Border DockPanel.Dock="Top" Height="36" Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
             <DockPanel>
                 <Border DockPanel.Dock="Right" Background="{DynamicResource Selected}" BorderBrush="{DynamicResource Line}" BorderThickness="1,0,0,0">
-                    <Button Width="35" Click="HidePanel" ToolTip="{DynamicResource '隐藏文件面板'}" AutomationProperties.Name="{DynamicResource '隐藏文件面板'}">
-                        <local:Icon Kind="panelRight" Width="16" Height="16"/>
-                    </Button>
-                </Border>
-                <Border DockPanel.Dock="Right" Background="{DynamicResource Selected}" BorderBrush="{DynamicResource Line}" BorderThickness="1,0,0,0">
                     <Button Width="35" Click="Expand" ToolTip="{DynamicResource '切换放大'}" AutomationProperties.Name="{DynamicResource '切换放大'}">
                         <local:Icon x:Name="ExpandIcon" Kind="expand" Width="16" Height="16"/>
                     </Button>
