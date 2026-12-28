@@ -9,7 +9,7 @@ namespace PiLite;
 
 public partial class MainWindow
 {
-    Agent? agent;
+    PiAgent? agent;
     ModelInfo[] catalog = [];
     IEnumerable<string> EnabledModels => catalog.Where(m => !state.Disabled.Contains(m.Id) ||
         (active is { OutsideScope: true } && active.Model == m.Id)).Select(m => m.Id);
@@ -28,15 +28,22 @@ public partial class MainWindow
 
     void Disconnect()
     {
+        ClearUsage();
+        DismissSuggestions();
+        commands = null;
         agent?.Dispose();
         agent = null;
+        turn = new();
         ClearTools();
         busy = connecting = sending = reconnect = false;
     }
 
-    async Task<bool> Connect()
+    Task<bool>? opening;
+    Task<bool> Connect() => opening is { IsCompleted: false } ? opening : opening = OpenSession();
+
+    async Task<bool> OpenSession()
     {
-        if (active == null || active.IsArchive || connecting) return false;
+        if (active == null || active.IsArchive) return false;
         if (reconnect && !busy) Disconnect();
         if (agent != null) return true;
         connecting = true;
@@ -50,7 +57,7 @@ public partial class MainWindow
         client.Received = (kind, text, detail) =>
         {
             if (client != agent) return;
-            if (connecting && kind is "user" or "assistant" or "tool" or "thinking")
+            if (connecting && kind is "user" or "assistant" or "tool" or "thinking" or "meta")
             {
                 if (replay) historyBuffer.Add((kind, text, detail));
                 return;
@@ -61,6 +68,8 @@ public partial class MainWindow
         {
             var sessionId = state.Sessions.Contains(current) ? current.Id : null;
             await Task.Run(() => client.OpenAsync(current.Root, sessionId));
+            if (state.AutoCompaction is bool enabled && enabled != client.AutoCompaction)
+                await client.SetAutoCompactionAsync(enabled);
             // 等待已排队的初始化事件，防止默认模型覆盖用户随后选中的模型。
             await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.DataBind);
             if (client != agent) return false;
@@ -84,6 +93,7 @@ public partial class MainWindow
                 current.Effort = null;
             }
             Notify(models.Contains(current.Model) ? "" : UiLanguage.T("原模型不可用，请重新选择模型。"));
+            if (sessionId != null) _ = RefreshUsage();
             return true;
         }
         catch (Exception ex)
@@ -114,12 +124,12 @@ public partial class MainWindow
                 active.Effort = detail;
                 UpdateControls();
                 break;
-            case "user": AddUser(text); break;
+            case "meta": ReadMessageInfo(text); break;
+            case "user": AddUser(text, true); break;
             case "delta":
                 if (streaming == null)
                 {
                     if (Status.Text == UiLanguage.T("等待模型响应…")) Notify("");
-                    AddLabel();
                     streaming = new TextBox { Background = Brushes.Transparent, BorderThickness = new(0),
                         IsReadOnly = true, FontSize = 14, TextWrapping = TextWrapping.Wrap, IsUndoEnabled = false };
                     Messages.Children.Add(streaming);
@@ -128,32 +138,16 @@ public partial class MainWindow
                 break;
             case "assistant":
                 if (streaming != null) { Messages.Children.Remove(streaming); streaming = null; }
-                else AddLabel();
-                var answer = Markdown.Render(text);
-                answer.Margin = new(0, 0, 0, 14);
-                Messages.Children.Add(answer);
+                AddAnswer(text);
                 break;
             case "tool":
-                bool failed = text.Contains("未完成");
-                var row = new TextBlock { FontFamily = (FontFamily)FindResource("MonoFont"), FontSize = 11.5,
-                    Foreground = failed ? Theme.Danger : Theme.Success, Text = text + "  ", TextTrimming = TextTrimming.CharacterEllipsis };
-                row.Inlines.Add(new System.Windows.Documents.Run(detail) { Foreground = Theme.Muted });
-                Messages.Children.Add(new Border { CornerRadius = new(7), BorderThickness = new(1),
-                    BorderBrush = failed ? Theme.Danger : Theme.Line,
-                    Background = failed ? Theme.DangerBg : Theme.SuccessBg,
-                    Padding = new(10, 6, 10, 6), Child = row, ToolTip = detail, Margin = new(0, 2, 0, 6) });
+                AddDetail(text, detail);
                 break;
             case "toolStart": StartTool(text, detail!); return;
             case "toolEnd": EndTool(text); return;
             case "input": Remind(true); break;
             case "thinking":
-                Messages.Children.Add(new Expander
-                {
-                    IsExpanded = state.ExpandThinking, Header = UiLanguage.T("思考摘要"), Foreground = Theme.Muted,
-                    Margin = new(0, 6, 0, 8), Content = new TextBox { Text = text, TextWrapping = TextWrapping.Wrap,
-                        Margin = new(22, 6, 0, 0), IsReadOnly = true, IsUndoEnabled = false, BorderThickness = new(0),
-                        Foreground = Theme.Muted, Background = Brushes.Transparent }
-                });
+                AddDetail(UiLanguage.T("思考摘要"), text, true);
                 break;
             case "hint":
                 if (detail != null && (text switch {
@@ -170,8 +164,10 @@ public partial class MainWindow
                 ClearTools();
                 if (kind == "done" && busy) Remind(false);
                 if (kind == "closed") Disconnect();
+                else _ = RefreshUsage();
                 busy = false;
                 streaming = null;
+                turn = new();
                 Notify(text, kind is "error" or "closed");
                 UpdateControls();
                 break;
@@ -208,28 +204,35 @@ public partial class MainWindow
         popup.IsOpen = true;
     }
 
-    void AddUser(string text)
+    void AddUser(string text, bool history = false)
     {
+        if (!history) turn = new() { Started = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
         Messages.Children.Add(new Border { HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 690,
             Background = Theme.Paper, CornerRadius = new(12),
             Padding = new(13, 10, 13, 10), BorderThickness = new(1), BorderBrush = Theme.Line,
-            Margin = new(24, 5, 0, 21), Child = new TextBox { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 14,
+            Margin = new(24, 5, 0, turn.Started == null ? 21 : 6), Child = new TextBox { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 14,
                 BorderThickness = new(0), Background = Brushes.Transparent, IsReadOnly = true, IsUndoEnabled = false } });
+        if (turn.Started is long timestamp) Messages.Children.Add(MessageTime(timestamp));
         Welcome.Visibility = Visibility.Collapsed;
     }
-
-    void AddLabel() => Messages.Children.Add(new TextBlock
-    {
-        Text = active?.Model ?? active?.Engine, Margin = new(0, 8, 0, 5), FontSize = 11, Foreground = Theme.Muted
-    });
 
     // 仅在向上翻页时为更早的消息创建 WPF 文档。
     void LoadPrevious()
     {
         int start = Math.Max(0, historyBuffer.Count - 64);
+        // 按完整轮次分页，避免拆开元数据、工具结果和最后一条回答。
+        if (start > 0 && historyBuffer[start].Kind != "user")
+        {
+            var first = historyBuffer.FindLastIndex(start, item => item.Kind == "user");
+            if (first >= 0) start = first;
+        }
+        if (start > 0 && historyBuffer[start - 1].Kind == "meta") start--;
+        var current = turn;
+        turn = new();
         int existing = Messages.Children.Count;
         foreach (var item in historyBuffer.Skip(start))
             Receive(item.Kind, item.Text, item.Detail);
+        turn = current;
         for (int i = existing; existing > 0 && i < Messages.Children.Count; i++)
         {
             var last = Messages.Children[Messages.Children.Count - 1];
@@ -239,10 +242,18 @@ public partial class MainWindow
         historyBuffer.RemoveRange(start, historyBuffer.Count - start);
     }
 
+    void ShowLatest(object sender, RoutedEventArgs e)
+    {
+        follow = true;
+        History.ScrollToEnd();
+    }
+
     void Scrolled(object sender, ScrollChangedEventArgs e)
     {
         if (e.OriginalSource != History) return;
-        if (e.ExtentHeightChange == 0 && e.VerticalChange != 0) follow = History.ScrollableHeight - History.VerticalOffset < 32;
+        bool nearEnd = History.ScrollableHeight - History.VerticalOffset < 32;
+        JumpToLatest.Visibility = nearEnd ? Visibility.Collapsed : Visibility.Visible;
+        if (nearEnd || e.ExtentHeightChange == 0 && e.VerticalChange != 0) follow = nearEnd;
         if (follow && e.ExtentHeightChange != 0) History.ScrollToEnd();
         if (!connecting && !busy && historyBuffer.Count > 0 && e.VerticalOffset < 16 && e.VerticalChange < 0)
         {
@@ -274,14 +285,15 @@ public partial class MainWindow
         FollowUp.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         SendText.Text = UiLanguage.T(busy ? "引导" : "发送");
         Input.IsEnabled = Attach.IsEnabled = active != null && !archived;
-        Placeholder.Text = UiLanguage.T(active == null ? "先打开一个项目" : busy ? "输入补充指令…" : "输入任务，或从文件面板引用文件…");
+        Placeholder.Text = UiLanguage.T(active == null ? "先打开一个项目" : busy ? "输入补充指令…" : "消息…输入 / 使用命令，输入 @ 查找文件");
         Changed();
     }
 
     void Changed(object? sender = null, TextChangedEventArgs? e = null)
     {
         Placeholder.Visibility = Input.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
-        Send.IsEnabled = active is { IsArchive: false } && !sending && !connecting && (!string.IsNullOrWhiteSpace(Input.Text) || Pictures.Children.Count > 0);
+        Send.IsEnabled = active is { IsArchive: false } && !sending && (!string.IsNullOrWhiteSpace(Input.Text) || Pictures.Children.Count > 0);
+        if (e != null) Suggest(Input, e);
     }
 
     string[] Images() => Pictures.Children.OfType<Button>().Select(b => (string)b.Tag).ToArray();
@@ -305,14 +317,39 @@ public partial class MainWindow
 
     void InputKey(object sender, KeyEventArgs e)
     {
+        if (SuggestionKey(e.Key)) { e.Handled = true; return; }
         if (e.Key != Key.Enter || Keyboard.Modifiers != (state.CtrlEnter ? ModifierKeys.Control : ModifierKeys.None)) return;
         e.Handled = true;
         if (Send.IsEnabled) Submit(sender, e);
     }
 
+    // 补全可能已在连接 Pi。等待同一次连接，期间编辑过的草稿留给用户再次确认。
+    async Task<bool> ConnectForInput(bool reload = false)
+    {
+        var session = active;
+        var draft = Input.Text;
+        var images = Images();
+        sending = true;
+        Changed();
+        try
+        {
+            if (reload)
+            {
+                if (connecting) await Connect();
+                Disconnect();
+                sending = true;
+            }
+            return await Connect() && active == session && Input.Text == draft && Images().SequenceEqual(images);
+        }
+        finally { sending = false; UpdateControls(); }
+    }
+
     async void Submit(object sender, RoutedEventArgs e)
     {
-        if (!Send.IsEnabled || active == null || !await Connect() || agent == null) return;
+        if (!Send.IsEnabled || active == null) return;
+        DismissSuggestions();
+        if (await RunCommand()) return;
+        if (!await ConnectForInput() || agent == null || active == null) return;
         if (active.Model == null || !EnabledModels.Contains(active.Model)) { SelectModel(Model, e); return; }
         string text = Input.Text.Trim();
         var pictures = Images();
@@ -335,7 +372,7 @@ public partial class MainWindow
             AddUser(display);
             await client.SendAsync(text, active.Model, active.Effort, pictures, steer, queued);
             if (client != agent) return;
-            if (!state.Sessions.Remove(active))
+            if (!state.Sessions.Remove(active) && active.Title == "新任务")
             {
                 var title = display.ReplaceLineEndings(" ");
                 active.Title = title.Length > 48 ? title[..48] + "…" : title;
@@ -367,12 +404,18 @@ public partial class MainWindow
 
     async void Compress(object sender, RoutedEventArgs e)
     {
-        if (!await Connect() || agent == null || active == null) return;
-        if (active.Model == null || !EnabledModels.Contains(active.Model)) { SelectModel(Model, e); return; }
+        if (await Connect()) await CompactContext();
+    }
+
+    async Task CompactContext(string? command = null)
+    {
+        if (agent == null || active == null) return;
+        if (active.Model == null || !EnabledModels.Contains(active.Model)) { SelectModel(Model, new()); return; }
+        if (command != null) Input.Clear();
         busy = true;
         Notify(UiLanguage.T("正在压缩上下文…"));
         UpdateControls();
-        try { await agent.CompactAsync(active.Model); }
+        try { await agent.CompactAsync(active.Model, string.IsNullOrEmpty(command) ? null : command); }
         catch (Exception ex) { busy = false; UpdateControls(); Notify(ex.Message, true); }
     }
 

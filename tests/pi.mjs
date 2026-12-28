@@ -145,7 +145,7 @@ try {
           send({ type: "set_model", id: "2", provider: "pilite", modelId: "mock" })
         } else if (event.command === "set_model") send({ type: "get_commands" })
         else if (event.command === "get_commands") {
-          assert(event.data.commands.some(c => c.name === "skill:pilite-test"))
+          assert(event.data.commands.some(c => c.name === "skill:pilite-test" && c.source === "skill" && c.description === "离线测试"))
           send({ type: "set_steering_mode", mode: "all" })
         } else if (event.command === "set_steering_mode") send({ type: "set_follow_up_mode", mode: "all" })
         else if (event.command === "set_follow_up_mode") send({ type: "get_state" })
@@ -183,14 +183,36 @@ try {
     const before = readFileSync(saved)
     const resumed = start("--session", saved)
     const finished = once(resumed, "close")
-    const responses = []
-    resumed.stdin.end('{"type":"get_entries","id":"4"}\n')
-    for await (const line of createInterface({ input: resumed.stdout })) {
-      const event = JSON.parse(line)
-      if (event.type === "response") responses.push(event)
+    const lines = createInterface({ input: resumed.stdout })[Symbol.asyncIterator]()
+    async function request(type, args = {}) {
+      resumed.stdin.write(JSON.stringify({ type, ...args }) + "\n")
+      while (true) {
+        const event = JSON.parse((await lines.next()).value)
+        if (event.type !== "response") continue
+        assert.equal(event.command, type)
+        assert(event.success, event.error)
+        return event.data
+      }
     }
-    assert.equal((await finished)[0], 0)
-    assert(responses[0].data.entries.some(entry => entry.message?.content?.some?.(part => part.text === "已处理后续消息。")))
+    try {
+      assert((await request("get_entries")).entries.some(entry => entry.message?.content?.some?.(part => part.text === "已处理后续消息。")))
+      assert.equal((await request("get_last_assistant_text")).text, "已处理后续消息。")
+      const stats = await request("get_session_stats")
+      assert(stats.userMessages > 0 && stats.assistantMessages > 0 && stats.tokens.total > 0 && stats.toolCalls === 3)
+      assert.equal((await request("clone")).cancelled, false)
+      await request("set_session_name", { name: "独立副本" })
+      await request("set_auto_compaction", { enabled: false })
+      const clone = await request("get_state")
+      assert.notEqual(clone.sessionFile, saved)
+      assert.equal(dirname(clone.sessionFile), sessions)
+      assert.equal(clone.sessionName, "独立副本")
+      assert.equal(clone.autoCompactionEnabled, false)
+      assert.equal((await request("get_last_assistant_text")).text, "已处理后续消息。")
+    } finally {
+      resumed.stdin.end()
+      assert.equal((await finished)[0], 0)
+    }
+    assert.equal(readFileSync(settings, "utf8"), "{}")
     assert.deepEqual(readFileSync(saved), before)
     assert.equal(calls, 3)
     console.log("Pi 离线验证通过。覆盖独立会话存储与恢复、三档工具审批、项目边界、自定义模型、技能、PowerShell、消息队列、流式响应、缓存提示和配置隔离。")

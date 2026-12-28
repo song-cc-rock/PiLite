@@ -1,0 +1,240 @@
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace PiLite;
+
+public partial class MainWindow
+{
+    sealed record MessageCost(double? Total);
+    sealed record MessageUsage(long? Input, long? Output, long? CacheRead, long? CacheWrite, MessageCost? Cost);
+    sealed record MessageInfo(string Role, long? Timestamp, double? DurationMs, string? Model, string? Provider,
+        int ToolCalls, MessageUsage? Usage, string? Command, string? Output, bool IsError, bool History);
+
+    // 同一轮中的多次模型请求分别计费。工具结果归到发起调用的消息下。
+    sealed class Turn
+    {
+        public long? Started;
+        public MessageInfo? Assistant, Tool;
+        public StackPanel? Steps, Block;
+        public TextBlock? Summary;
+        public int Calls;
+        public double? Cost;
+    }
+
+    Turn turn = new();
+
+    static string TokenCount(long value) => value switch
+    {
+        >= 1_000_000 => $"{value / 1e6:F1}M",
+        >= 10_000 => $"{value / 1e3:F0}k",
+        >= 1000 => $"{value / 1e3:F1}k",
+        _ => value.ToString()
+    };
+
+    static string MessageDuration(double ms) => ms switch
+    {
+        >= 60_000 => $"{(long)(ms / 60000)}m {(int)(ms / 1000 % 60)}s",
+        >= 1000 => $"{ms / 1000:0.#}s",
+        _ => $"{ms:0}ms"
+    };
+
+    static TextBlock MessageTime(long timestamp)
+    {
+        var local = DateTimeOffset.FromUnixTimeMilliseconds(timestamp).ToLocalTime();
+        return new TextBlock { Text = local.ToString("HH:mm"), ToolTip = local.ToString("G"),
+            FontSize = 10.5, Foreground = Theme.Muted, HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new(6, 0, 0, 12) };
+    }
+
+    void ReadMessageInfo(string json)
+    {
+        var info = JsonSerializer.Deserialize<MessageInfo>(json, JsonSerializerOptions.Web)!;
+        switch (info.Role)
+        {
+            case "user":
+                turn = new() { Started = info.Timestamp };
+                break;
+            case "assistant":
+                turn.Assistant = info;
+                turn.Block = null;
+                if (info.ToolCalls > 0) Intermediate();
+                break;
+            case "toolResult":
+                turn.Tool = info;
+                break;
+        }
+    }
+
+    void AddLabel(StackPanel panel)
+    {
+        var info = turn.Assistant;
+        var id = info?.Model == null ? active?.Model : info.Provider + "/" + info.Model;
+        var name = catalog.FirstOrDefault(m => m.Id == id)?.Name ?? info?.Model ?? id ?? active?.Engine;
+        panel.Children.Add(new TextBlock { Text = name, ToolTip = id, Margin = new(0, 8, 0, 5),
+            FontSize = 11, Foreground = Theme.Muted });
+    }
+
+    Button Disclosure(DockPanel row, FrameworkElement content, bool tool)
+    {
+        var arrow = new Icon { Kind = tool ? "chevDown" : "chevRight", Margin = tool ? new(6, 0, 0, 0) : new(0, 0, 6, 0) };
+        DockPanel.SetDock(arrow, tool ? Dock.Right : Dock.Left);
+        row.Children.Insert(0, arrow);
+        var button = new Button { Content = row, Padding = tool ? new(10, 6, 10, 6) : new(0, 4, 4, 4),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        content.Visibility = Visibility.Collapsed;
+        button.Click += (_, _) =>
+        {
+            bool expand = content.Visibility == Visibility.Collapsed;
+            if (expand && button.IsVisible) follow = false;
+            if (tool) arrow.RenderTransform = expand ? new RotateTransform(180, 7, 7) : null;
+            else arrow.Kind = expand ? "chevDown" : "chevRight";
+            content.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+        };
+        return button;
+    }
+
+    StackPanel Intermediate()
+    {
+        if (turn.Block != null) return turn.Block;
+        if (turn.Steps == null)
+        {
+            turn.Steps = new StackPanel();
+            turn.Summary = new TextBlock { FontSize = 11.5, Foreground = Theme.Muted, TextWrapping = TextWrapping.Wrap };
+            var toggle = Disclosure(new DockPanel { Children = { turn.Summary } }, turn.Steps, false);
+            AutomationProperties.SetLabeledBy(toggle, turn.Summary);
+            toggle.HorizontalAlignment = HorizontalAlignment.Left;
+            Messages.Children.Add(toggle);
+            Messages.Children.Add(turn.Steps);
+        }
+        var step = new StackPanel();
+        turn.Steps.Children.Add(step);
+        AddLabel(step);
+        turn.Block = new StackPanel();
+        step.Children.Add(turn.Block);
+        var info = turn.Assistant;
+        turn.Calls += info?.ToolCalls ?? 0;
+        if (info?.ToolCalls > 0)
+        {
+            if (info.Usage?.Cost?.Total is double cost) turn.Cost = (turn.Cost ?? 0) + cost;
+            step.Children.Add(Footer(info, null));
+        }
+        UpdateSummary();
+        return turn.Block;
+    }
+
+    void UpdateSummary()
+    {
+        if (turn.Summary == null) return;
+        var parts = new List<string> { string.Format(UiLanguage.T("{0} 条消息"), turn.Steps!.Children.Count) };
+        if (turn.Calls > 0) parts.Add(string.Format(UiLanguage.T("{0} 次工具调用"), turn.Calls));
+        if (turn.Started is long start && turn.Assistant is { Timestamp: long at } reply &&
+            (reply.DurationMs != null || !reply.History))
+        {
+            double elapsed = (reply.DurationMs is double ms ? at + ms : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) - start;
+            if (elapsed >= 0) parts.Add(string.Format(UiLanguage.T("耗时 {0}"), MessageDuration(elapsed)));
+        }
+        if (turn.Cost is > 0) parts.Add($"${turn.Cost:F4}");
+        turn.Summary.Text = string.Join(" · ", parts);
+    }
+
+    void AddAnswer(string text)
+    {
+        if (turn.Assistant?.ToolCalls > 0)
+        {
+            Intermediate().Children.Add(Markdown.Render(text));
+            return;
+        }
+        UpdateSummary();
+        AddLabel(Messages);
+        Messages.Children.Add(Markdown.Render(text));
+        Messages.Children.Add(Footer(turn.Assistant, text));
+        turn = new();
+    }
+
+    void AddDetail(string title, string? detail, bool thinking = false)
+    {
+        var info = thinking ? turn.Assistant : turn.Tool;
+        if (!thinking) turn.Tool = null;
+        var panel = Intermediate();
+        if (!thinking && turn.Assistant is not { ToolCalls: > 0 }) { turn.Calls++; UpdateSummary(); }
+        var failed = info?.IsError ?? title.EndsWith("（未完成）");
+        if (failed) title = title.Replace("（未完成）", UiLanguage.T("（未完成）"));
+        var mono = (FontFamily)FindResource("MonoFont");
+        var row = new DockPanel();
+        if (info?.DurationMs is double duration)
+        {
+            var time = new TextBlock { Text = MessageDuration(duration), FontSize = 11, Foreground = Theme.Muted, Margin = new(8, 0, 0, 0) };
+            if (thinking) time.ToolTip = UiLanguage.T("模型响应耗时");
+            DockPanel.SetDock(time, Dock.Right);
+            row.Children.Add(time);
+        }
+        if (thinking) row.Children.Add(new Icon { Kind = "lightbulb", Margin = new(0, 0, 6, 0), ToolTip = title });
+        else row.Children.Add(new TextBlock { Text = title + "  ", FontFamily = mono, FontSize = 11.5,
+            FontWeight = FontWeights.SemiBold, Foreground = failed ? Theme.Danger : Theme.Success });
+        row.Children.Add(new TextBlock { Text = detail?.ReplaceLineEndings(" "), FontFamily = mono, Foreground = Theme.Muted,
+            FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis });
+        var body = new StackPanel();
+        var button = Disclosure(row, body, true);
+        AutomationProperties.SetName(button, title + " " + detail);
+        button.Click += (_, _) =>
+        {
+            if (body.Children.Count != 0) return;
+            var output = !thinking && info?.Output == "" ? UiLanguage.T("无输出") : info?.Output;
+            foreach (var part in new[] { info?.Command ?? detail, output })
+                if (!string.IsNullOrEmpty(part)) body.Children.Add(new TextBox { Text = part, IsReadOnly = true,
+                    TextWrapping = TextWrapping.Wrap, FontFamily = mono, BorderThickness = new(0), Padding = new(6, 4, 6, 4), IsUndoEnabled = false,
+                    MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new(6, 0, 6, 6) });
+        };
+        panel.Children.Add(new Border { CornerRadius = new(7), BorderThickness = new(1), Margin = new(0, 2, 0, 6),
+            BorderBrush = failed ? Theme.Danger : Theme.Line, Background = thinking ? Theme.Surface : failed ? Theme.DangerBg : Theme.SuccessBg,
+            Child = new StackPanel { Children = { button, body } } });
+        if (thinking && state.ExpandThinking) button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+
+    static DockPanel Footer(MessageInfo? info, string? text)
+    {
+        var footer = new DockPanel { Margin = new(0, 4, 0, 12) };
+        if (text != null && info?.Timestamp is long timestamp)
+        {
+            var time = MessageTime(timestamp);
+            time.Margin = new(6, 0, 0, 0);
+            DockPanel.SetDock(time, Dock.Right);
+            footer.Children.Add(time);
+        }
+        var row = new WrapPanel();
+        footer.Children.Add(row);
+        void Add(string label, string tip) => row.Children.Add(new TextBlock { Text = label, ToolTip = tip, Foreground = Theme.Muted,
+            FontSize = 11, Margin = new(0, 3, 8, 3) });
+        void Tokens(string label, string tip, long? count)
+        {
+            if (count != null) Add(label + TokenCount(count.Value), UiLanguage.T(tip) + " " + count);
+        }
+        if (info?.Usage is { } usage)
+        {
+            Tokens("↑", "输入", usage.Input);
+            Tokens("↓", "输出", usage.Output);
+            if (usage.CacheRead > 0) Tokens("R", "缓存读取", usage.CacheRead);
+            if (usage.CacheWrite > 0) Tokens("W", "缓存写入", usage.CacheWrite);
+            if (usage.Cost?.Total is > 0) Add($"${usage.Cost.Total:F4}", UiLanguage.T("估算费用"));
+        }
+        if (text != null)
+        {
+            var label = new TextBlock { Text = UiLanguage.T("复制"), FontSize = 11 };
+            var copy = new Button { Content = new StackPanel { Orientation = Orientation.Horizontal, Children = {
+                new Icon { Kind = "copy", Width = 12, Height = 12, Margin = new(0, 0, 4, 0) }, label } } };
+            AutomationProperties.SetName(copy, label.Text);
+            copy.Click += async (_, _) =>
+            {
+                try { Clipboard.SetText(text); label.Text = UiLanguage.T("已复制"); }
+                catch (System.Runtime.InteropServices.COMException) { label.Text = UiLanguage.T("剪贴板正忙，请重试。"); }
+                await Task.Delay(1500);
+                label.Text = UiLanguage.T("复制");
+            };
+            row.Children.Add(copy);
+        }
+        return footer;
+    }
+}

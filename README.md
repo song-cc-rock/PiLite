@@ -13,6 +13,11 @@
 3. 点击输入框下方的模型名即可搜索和切换模型，打开项目前也可以预选。按 Tab 在「已限定」和「全部」之间切换，点星号设置默认模型。从「全部」临时选择模型会保留原来的启用列表。
 4. 按 Enter 发送，Shift + Enter 换行。任务执行中可以补充指令或停止。历史会话按项目归组，压缩使用当前选择的模型。
 
+**源码版的对话操作**
+
+- 输入 `/` 选择命令，输入 `@` 查找项目文件。用方向键选中，Tab 或 Enter 补全，Esc 收起。选中目录后可以继续查找子目录和文件。
+- 点击回答上方的摘要查看中间步骤，再点单条工具调用查看命令和输出。回答下方可以复制原文。点击顶部用量或输入 `/session` 查看会话统计。费用是 Pi 的估算值，实际扣费以供应商为准。
+
 **OpenAI 订阅**在「设置 → 模型 → OpenAI」中点击「登录」，在浏览器中使用有订阅的 ChatGPT 账号授权。若 Pi 已登录，PiLite 会沿用该登录。登录由内置 Pi 处理，模型和可用额度由账号决定。无需安装或启动 Codex。
 
 **Pi** 通过官方 [pi-coding-agent](https://github.com/earendil-works/pi) 运行，使用 pi-agent-core 和 pi-ai。支持本机 Pi 配置以及多个自定义供应商。自定义接口可选 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 或 Google Generative AI。模型和权限由相应服务提供。
@@ -57,8 +62,9 @@ PiLite 使用 C#、WPF 和 .NET 10。界面设计参考 [Pi Web](https://github.
 # 生成当前用户安装包
 .\build.ps1 -Installer
 
-# 检查主题联动、中文渲染模式和取消恢复
+# 检查外观、对话折叠和文件补全
 dotnet run --file tests/appearance.cs
+dotnet run --file tests/file-suggestions.cs
 
 # 使用临时目录和本机模拟接口验证 Pi 的流式对话和工具审批
 npm.cmd ci --prefix runtime --omit=dev --ignore-scripts

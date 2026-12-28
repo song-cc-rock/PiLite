@@ -93,6 +93,22 @@ class AppearanceTest
         active.FieldType.GetProperty("Root")!.SetValue(session, @"D:\Projects\PiLite");
         active.FieldType.GetProperty("Title")!.SetValue(session, "检查工作区_01");
         active.SetValue(window, session);
+        var receive = typeof(MainWindow).GetMethod("Receive", flags)!;
+        void Emit(string kind, string value) => receive.Invoke(window, [kind, value, null]);
+        Emit("meta", """{"role":"assistant","toolCalls":1}""");
+        Emit("meta", """{"role":"toolResult","command":"git status","output":"clean","durationMs":1700}""");
+        Emit("tool", "bash");
+        Emit("meta", """{"role":"assistant","timestamp":1700000000000,"usage":{"input":321,"output":42}}""");
+        Emit("assistant", "工作区干净");
+        var messages = (StackPanel)window.FindName("Messages");
+        var steps = messages.Children.OfType<StackPanel>().Single();
+        if (steps.Visibility != Visibility.Collapsed || !messages.Children.OfType<FlowDocumentScrollViewer>().Any() ||
+            !Children(messages).OfType<TextBlock>().Any(t => t.Text == "↑321"))
+            throw new Exception("中间步骤应收起，最终回答及用量应单独显示");
+        messages.Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Children(steps).OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (!steps.IsVisible || !Children(steps).OfType<TextBox>().Any(t => t.IsVisible && t.Text == "clean"))
+            throw new Exception("展开工具应显示执行输出");
         busy.SetValue(window, true);
         window.Close();
         if (window.IsVisible || !(bool)busy.GetValue(window)!) throw new Exception("收进托盘不能中断任务");
@@ -106,6 +122,6 @@ class AppearanceTest
         window.Close();
         menu.Last().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         if (app.Windows.OfType<MainWindow>().Any()) throw new Exception("托盘退出应关闭主窗口");
-        Console.WriteLine("外观、模型快捷选择、并行命令和托盘验证通过");
+        Console.WriteLine("外观、模型快捷选择、并行命令、消息折叠和托盘验证通过");
     }
 }

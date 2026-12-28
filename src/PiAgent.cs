@@ -9,12 +9,14 @@ internal sealed class PiAgent : Agent
 {
     readonly Dictionary<string, string> tools = [];
     volatile bool approved, running;
+    int stopVersion;
     string? currentModel, currentEffort, lastError;
 
     static string ModelId(JsonElement model) => $"{Field(model, "provider")}/{Field(model, "id")}";
 
     internal string? OpenAIAuth { get; private set; }
     internal ModelInfo[] Models { get; private set; } = [];
+    internal bool AutoCompaction { get; private set; }
 
     internal async Task<ModelInfo[]> CatalogAsync()
     {
@@ -61,17 +63,10 @@ internal sealed class PiAgent : Agent
         if (Options.CacheMiss) args.Add("--cache-miss");
         if (sessionId != null) args.AddRange(["--session", sessionId]);
         Start(cwd, [.. args]);
-        var state = await RequestAsync("get_state");
-        // Pi 会跳过加载失败的扩展，必须在发送任务前确认审批已启用。
-        if (!approved) throw new InvalidOperationException("Pi 工具审批扩展未加载，已阻止运行。");
-        string steering = Options.SteerAll ? "all" : "one-at-a-time", follow = Options.FollowAll ? "all" : "one-at-a-time";
-        if (Field(state, "steeringMode") != steering) await RequestAsync("set_steering_mode", new { mode = steering });
-        if (Field(state, "followUpMode") != follow) await RequestAsync("set_follow_up_mode", new { mode = follow });
-        Emit("session", state.GetProperty("sessionFile").GetString()!);
+        Emit("session", await ReadSessionAsync());
         var models = (await RequestAsync("get_available_models")).GetProperty("models");
         Models = models.EnumerateArray().Select(m => new ModelInfo(ModelId(m), Field(m, "name") ?? Field(m, "id")!, null)).ToArray();
-        if (models.GetArrayLength() != 0 && state.TryGetProperty("model", out var model))
-            Emit("model", currentModel = ModelId(model), currentEffort = Field(state, "thinkingLevel"));
+        if (Models.Length != 0 && currentModel != null) Emit("model", currentModel, currentEffort);
         if (sessionId == null) return;
 
         // get_messages 会省略压缩前的历史，只沿当前分支回溯，避免混入已放弃的分支。
@@ -88,6 +83,45 @@ internal sealed class PiAgent : Agent
         tools.Clear();
     }
 
+    async Task<string> ReadSessionAsync()
+    {
+        var state = await RequestAsync("get_state");
+        // Pi 会跳过加载失败的扩展，打开或克隆后都必须确认新运行时的审批已启用。
+        if (!approved) throw new InvalidOperationException("Pi 工具审批扩展未加载，已阻止运行。");
+        string steering = Options.SteerAll ? "all" : "one-at-a-time", follow = Options.FollowAll ? "all" : "one-at-a-time";
+        if (Field(state, "steeringMode") != steering) await RequestAsync("set_steering_mode", new { mode = steering });
+        if (Field(state, "followUpMode") != follow) await RequestAsync("set_follow_up_mode", new { mode = follow });
+        AutoCompaction = state.GetProperty("autoCompactionEnabled").GetBoolean();
+        currentModel = state.TryGetProperty("model", out var model) ? ModelId(model) : null;
+        currentEffort = Field(state, "thinkingLevel");
+        return state.GetProperty("sessionFile").GetString()!;
+    }
+
+    internal async Task<(string Name, string Description, string Source)[]> CommandsAsync() =>
+        (await RequestAsync("get_commands")).GetProperty("commands").EnumerateArray()
+            .Select(c => (Field(c, "name")!, Field(c, "description") ?? "", Field(c, "source")!)).ToArray();
+
+    internal async Task SetAutoCompactionAsync(bool enabled)
+    {
+        await RequestAsync("set_auto_compaction", new { enabled });
+        AutoCompaction = enabled;
+    }
+
+    internal async Task<string> CloneAsync()
+    {
+        var enabled = AutoCompaction;
+        approved = false;
+        var result = await RequestAsync("clone");
+        if (result.GetProperty("cancelled").GetBoolean()) throw new OperationCanceledException("已取消复制会话。");
+        var path = await ReadSessionAsync();
+        if (enabled != AutoCompaction) await SetAutoCompactionAsync(enabled);
+        return path;
+    }
+
+    internal async Task<string?> LastAssistantTextAsync() => Field(await RequestAsync("get_last_assistant_text"), "text");
+    internal Task SetSessionNameAsync(string name) => RequestAsync("set_session_name", new { name });
+    internal Task<JsonElement> SessionStatsAsync() => RequestAsync("get_session_stats");
+
     async Task SelectModelAsync(string model)
     {
         if (!approved) throw new InvalidOperationException("Pi 工具审批未启用。");
@@ -103,9 +137,14 @@ internal sealed class PiAgent : Agent
 
     public override async Task SendAsync(string text, string model, string? effort, string[] images, bool steer, bool followUp = false)
     {
+        var version = Volatile.Read(ref stopVersion);
         if (!running) await SelectModelAsync(model);
+        CheckStopped(version);
         if (!running && !string.IsNullOrEmpty(effort) && effort != currentEffort)
+        {
             await RequestAsync("set_thinking_level", new { level = effort });
+            CheckStopped(version);
+        }
 
         var attachments = new List<object>();
         foreach (var path in images)
@@ -117,6 +156,7 @@ internal sealed class PiAgent : Agent
                 _ => throw new ArgumentException("Pi 支持 PNG、JPEG、GIF 和 WebP 图片。")
             };
             attachments.Add(new { type = "image", mimeType, data = await File.ReadAllBytesAsync(path) });
+            CheckStopped(version);
         }
         // 由 Pi 在收到消息时决定立即运行还是排队，避免任务恰好结束时消息留在空闲队列。
         var result = await RequestAsync("prompt", new
@@ -126,17 +166,26 @@ internal sealed class PiAgent : Agent
         if (Field(result, "disposition") == "handled" && !running) Emit("done");
     }
 
+    void CheckStopped(int version)
+    {
+        if (version != Volatile.Read(ref stopVersion)) throw new OperationCanceledException("已停止。");
+    }
+
     public override async Task StopAsync()
     {
+        // 同时取消仍在准备模型或图片、尚未进入 Pi 队列的请求。
+        Interlocked.Increment(ref stopVersion);
         // 单独 abort 会继续执行已排队的消息。
         await RequestAsync("clear_queue");
         await RequestAsync("abort");
     }
 
-    public override async Task CompactAsync(string model)
+    public override async Task CompactAsync(string model, string? instructions = null)
     {
+        var version = Volatile.Read(ref stopVersion);
         await SelectModelAsync(model);
-        await RequestAsync("compact", timeoutSeconds: 600);
+        CheckStopped(version);
+        await RequestAsync("compact", new { customInstructions = instructions }, timeoutSeconds: 600);
         Emit("done");
     }
 
@@ -248,23 +297,40 @@ internal sealed class PiAgent : Agent
     void ShowMessage(JsonElement message, bool history)
     {
         var role = Field(message, "role");
-        if (role == "toolResult")
-        {
-            tools.Remove(Field(message, "toolCallId")!, out var detail);
-            var title = Field(message, "toolName") ?? "工具";
-            if (message.GetProperty("isError").GetBoolean()) title += "（未完成）";
-            Emit("tool", title, detail is { Length: > 320 } ? detail[..320] + "…" : detail);
-            return;
-        }
-        if (role != "assistant" && !(history && role == "user")) return;
+        if (role is not ("assistant" or "user" or "toolResult")) return;
         var content = message.GetProperty("content");
-        if (role == "assistant" && content.ValueKind == JsonValueKind.Array) ShowReasoning(message, content, history);
         var text = content.ValueKind == JsonValueKind.String ? content.GetString()! :
             string.Join('\n', content.EnumerateArray().Select(part => Field(part, "type") switch
             {
                 "text" => Field(part, "text"), "image" => "［图片］", _ => null
             }).OfType<string>());
-        if (text.Length > 0) Emit(role!, text);
+        // 只传递界面所需字段，不转发原始消息、签名或工具内部数据。
+        JsonElement? Value(string key) => message.TryGetProperty(key, out var value) ? value : null;
+        var timestamp = Value("timestamp");
+        var durationMs = Value("durationMs");
+        if (role == "toolResult")
+        {
+            static string Limit(string value, int max) => value.Length > max ? value[..max] + "…" : value;
+            tools.Remove(Field(message, "toolCallId")!, out var detail);
+            var title = Field(message, "toolName") ?? "工具";
+            bool isError = message.GetProperty("isError").GetBoolean();
+            Emit("meta", JsonSerializer.Serialize(new
+            {
+                role, history, timestamp, durationMs, isError, command = Limit(detail ?? "", 16384), output = Limit(text, 32768)
+            }));
+            Emit("tool", isError ? title + "（未完成）" : title, Limit(detail ?? "", 320));
+            return;
+        }
+        Emit("meta", JsonSerializer.Serialize(new
+        {
+            role, history, timestamp, durationMs,
+            provider = Field(message, "provider"), model = Field(message, "model"),
+            usage = Value("usage"), toolCalls = content.ValueKind == JsonValueKind.Array ?
+                content.EnumerateArray().Count(block => Field(block, "type") == "toolCall") : 0
+        }));
+        if (!history && role == "user") return;
+        if (role == "assistant" && content.ValueKind == JsonValueKind.Array) ShowReasoning(message, content, history);
+        if (text.Length > 0) Emit(role, text);
         if (role != "assistant") return;
         if (history)
             foreach (var block in content.EnumerateArray())

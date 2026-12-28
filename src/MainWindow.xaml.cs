@@ -42,6 +42,7 @@ public partial class MainWindow : Window
         }
         Theme.Apply(state.ThemeName);
         UiLanguage.Apply(this, state.Language);
+        PreviewMouseDown += (_, _) => { if (!Suggestions.IsMouseOver && !Input.IsMouseOver) DismissSuggestions(); };
         SystemEvents.UserPreferenceChanged += SystemThemeChanged;
         StateChanged += (_, _) => FitMaximizedWindow();
         DpiChanged += (_, _) => FitMaximizedWindow();
@@ -142,6 +143,7 @@ public partial class MainWindow : Window
         if (FileCol.Width.IsAbsolute && FileCol.Width.Value > 0) fileWidth = FileCol.Width.Value;
         bool left = sidebar && !expanded;
         Side.Visibility = left ? Visibility.Visible : Visibility.Collapsed;
+        RestoreSide.Visibility = left ? Visibility.Collapsed : Visibility.Visible;
         SideCol.Width = new(left ? 286 : 0);
         Chat.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
         ChatCol.Width = expanded ? new(0) : new(1, GridUnitType.Star);
@@ -167,6 +169,7 @@ public partial class MainWindow : Window
     void ToggleSide(object sender, RoutedEventArgs e)
     {
         sidebar = !sidebar;
+        if (!sidebar) CloseSearch();
         ArrangePanes();
     }
 
@@ -229,6 +232,7 @@ public partial class MainWindow : Window
     {
         bool tabs = state.FilesTab && active != null;
         files &= tabs;
+        if (files) CloseSearch();
         SideTabs.Visibility = tabs ? Visibility.Visible : Visibility.Collapsed;
         ProjectList.Visibility = files ? Visibility.Collapsed : Visibility.Visible;
         FilesButton.Background = files ? Theme.Selected : Brushes.Transparent;
@@ -240,23 +244,35 @@ public partial class MainWindow : Window
 
     void Find(object sender, RoutedEventArgs e)
     {
+        if (Filter.IsVisible)
+        {
+            CloseSearch();
+            SearchButton.Focus();
+            return;
+        }
         ShowSide(false);
         sidebar = true;
         expanded = false;
         ArrangePanes();
-        if (Filter.Visibility == Visibility.Visible)
-        {
-            Filter.Clear();
-            Filter.Visibility = Visibility.Collapsed;
-        }
-        else
-        {
-            Filter.Visibility = Visibility.Visible;
-            Filter.Focus();
-        }
+        SideTitle.Visibility = Visibility.Collapsed;
+        Filter.Visibility = FilterHint.Visibility = Visibility.Visible;
+        SearchButton.Background = Theme.Selected;
+        Filter.Focus();
     }
 
-    void FilterChanged(object sender, TextChangedEventArgs e) => RebuildList();
+    void CloseSearch()
+    {
+        Filter.Clear();
+        Filter.Visibility = FilterHint.Visibility = Visibility.Collapsed;
+        SideTitle.Visibility = Visibility.Visible;
+        SearchButton.ClearValue(BackgroundProperty);
+    }
+
+    void FilterChanged(object sender, TextChangedEventArgs e)
+    {
+        FilterHint.Visibility = Filter.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        RebuildList();
+    }
 
     void Pick(object sender, RoutedEventArgs e)
     {
@@ -275,7 +291,7 @@ public partial class MainWindow : Window
         else Select(active.Root);
     }
 
-    async void Select(string root, Session? saved = null)
+    async void Select(string root, Session? saved = null, string sidePrompt = "")
     {
         if (busy || connecting || sending) { Notify("请等待当前任务结束，或先停止任务。"); return; }
         if (!Directory.Exists(root)) { Notify("找不到该项目目录。", true); return; }
@@ -291,8 +307,7 @@ public partial class MainWindow : Window
         if (saved == null) pendingModel = null;
         if (!state.Roots.Contains(root)) state.Roots.Insert(0, root);
         collapsed.Remove(root);
-        Filter.Clear();
-        Filter.Visibility = Visibility.Collapsed;
+        CloseSearch();
         RebuildList();
         SaveState();
         ShowSide(ProjectList.Visibility != Visibility.Visible);
@@ -316,13 +331,18 @@ public partial class MainWindow : Window
         UpdateControls();
         Input.Focus();
         if (active.IsArchive) await ShowArchive(active);
-        else if (saved != null) await Connect();
+        else if (saved != null)
+        {
+            if (sidePrompt != "") Input.Text = sidePrompt;
+            if (await Connect() && active == saved && sidePrompt != "" && Input.Text == sidePrompt)
+                Submit(Send, new());
+        }
     }
 
     void UpdateHeading()
     {
         if (active != null)
-            Heading.Text = new DirectoryInfo(active.Root).Name + "  /  " + (state.Sessions.Contains(active) ? active.Title : UiLanguage.T("新任务"));
+            Heading.Text = new DirectoryInfo(active.Root).Name + "  /  " + (!state.Sessions.Contains(active) && active.Title == "新任务" ? UiLanguage.T("新任务") : active.Title);
     }
 
     void SaveState()
@@ -333,6 +353,7 @@ public partial class MainWindow : Window
 
     void SetOverlay(UserControl? panel)
     {
+        DismissSuggestions();
         Overlay.Child = panel;
         Overlay.Visibility = panel == null ? Visibility.Collapsed : Visibility.Visible;
         Layout.IsEnabled = panel == null;
@@ -376,7 +397,7 @@ public partial class MainWindow : Window
 
     void Keys(object sender, KeyEventArgs e)
     {
-        if (ModelPopup.IsOpen) return;
+        if (ModelPopup.IsOpen || Suggestions.IsVisible && e.Key == Key.Escape) return;
         if (Overlay.Child is FolderPicker) return;
         if (Overlay.Child is Settings settings)
         {

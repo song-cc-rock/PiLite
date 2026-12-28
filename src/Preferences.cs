@@ -8,6 +8,7 @@ internal sealed class Session
 {
     public required string Root { get; init; }
     public string Engine { get; init; } = "Pi";
+    public bool IsSide { get; init; }
     internal bool IsArchive => Engine == "Codex";
     internal string Approval { get; set; } = "auto";
     internal bool OutsideScope { get; set; }
@@ -39,6 +40,7 @@ internal sealed class Preferences
     public string ThemeName { get; set; } = Theme.System;
     public string ProxyUrl { get; set; } = "";
     public bool CtrlEnter { get; set; }
+    public bool? AutoCompaction { get; set; }
     public bool ExpandThinking { get; set; }
     public bool SelectionMenu { get; set; }
     public bool SteerAll { get; set; }
