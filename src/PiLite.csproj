@@ -13,6 +13,7 @@
     <PackageReference Include="Markdig" Version="0.41.3" />
     <Using Include="System.IO" />
     <Resource Include="..\assets\Pi.ico" Link="Pi.ico" />
+    <Resource Include="..\assets\PiTaskbar.ico" Link="PiTaskbar.ico" />
     <Resource Include="..\assets\*.ttf" Link="Fonts\%(Filename)%(Extension)" />
     <Content Include="..\runtime\*.mjs" Link="runtime\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
