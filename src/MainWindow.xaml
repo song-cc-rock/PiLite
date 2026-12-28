@@ -252,7 +252,7 @@
                     </Style>
                 </Button.Style>
             </Button>
-            <Button ToolTip="{DynamicResource '关闭'}" Content="&#xE8BB;" Click="ExitWindow">
+            <Button ToolTip="{DynamicResource '收进托盘'}" Content="&#xE8BB;" Click="ExitWindow">
                 <Button.Style>
                     <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
                         <Style.Triggers>

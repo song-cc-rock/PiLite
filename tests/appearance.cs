@@ -86,7 +86,26 @@ class AppearanceTest
         end.Invoke(window, ["1"]);
         busy.SetValue(window, false);
         if (status.Text != (string)window.FindResource("等待模型响应…")) throw new Exception("命令结束后应清除工具状态");
+        var tray = typeof(MainWindow).GetMethod("TrayMenu", flags) ?? throw new Exception("缺少托盘菜单");
+        ContextMenu TrayMenu() => (ContextMenu)tray.Invoke(window, null)!;
+        var active = typeof(MainWindow).GetField("active", flags)!;
+        var session = Activator.CreateInstance(active.FieldType)!;
+        active.FieldType.GetProperty("Root")!.SetValue(session, @"D:\Projects\PiLite");
+        active.FieldType.GetProperty("Title")!.SetValue(session, "检查工作区_01");
+        active.SetValue(window, session);
+        busy.SetValue(window, true);
         window.Close();
-        Console.WriteLine("外观、模型快捷选择和并行命令状态验证通过");
+        if (window.IsVisible || !(bool)busy.GetValue(window)!) throw new Exception("收进托盘不能中断任务");
+        var running = TrayMenu().Items.OfType<MenuItem>().Single(i => i.ToolTip as string == "检查工作区_01");
+        running.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        if (!window.IsVisible || active.GetValue(window) != session) throw new Exception("托盘应唤回原对话");
+        busy.SetValue(window, false);
+        active.SetValue(window, null);
+        var menu = TrayMenu().Items.OfType<MenuItem>().ToArray();
+        if (menu.Any(i => i.ToolTip != null)) throw new Exception("托盘不能保留已结束的任务");
+        window.Close();
+        menu.Last().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        if (app.Windows.OfType<MainWindow>().Any()) throw new Exception("托盘退出应关闭主窗口");
+        Console.WriteLine("外观、模型快捷选择、并行命令和托盘验证通过");
     }
 }

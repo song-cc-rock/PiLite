@@ -76,7 +76,7 @@ Section
         ClearErrors
         FileOpen $0 "$INSTDIR\app\PiLite.exe" a
         ${If} ${Errors}
-            MessageBox MB_ICONSTOP "请先关闭 PiLite，再覆盖安装。" /SD IDOK
+            MessageBox MB_ICONSTOP "请先退出 PiLite，再覆盖安装。若已收进系统托盘，请右键点击图标并选择「退出 PiLite」。" /SD IDOK
             Abort
         ${EndIf}
         FileClose $0
@@ -86,11 +86,19 @@ Section
         !error "请先构建 dist\PiLite\PiLite.exe"
     !endif
     File /r "dist\PiLite\*.*"
+    File "assets\PiDesktop.ico"
     WriteUninstaller "$INSTDIR\Uninstall-PiLite.exe"
 !ifndef PORTABLE_TEST
     ${If} $PreviousDir == ""
         CreateShortcut "$SMPROGRAMS\PiLite.lnk" "$INSTDIR\app\PiLite.exe"
-        CreateShortcut "$DESKTOP\PiLite.lnk" "$INSTDIR\app\PiLite.exe"
+        CreateShortcut "$DESKTOP\PiLite.lnk" "$INSTDIR\app\PiLite.exe" "" "$INSTDIR\app\PiDesktop.ico" 0
+    ${Else}
+        ; 升级只通知 Shell 刷新图标，保留用户自定义的快捷方式。
+        System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x1005, w "$INSTDIR\app\PiLite.exe", p 0)'
+        System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x1005, w "$INSTDIR\app\PiDesktop.ico", p 0)'
+        ${If} ${FileExists} "$DESKTOP\PiLite.lnk"
+            System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x1005, w "$DESKTOP\PiLite.lnk", p 0)'
+        ${EndIf}
     ${EndIf}
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "PiLite"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
@@ -109,7 +117,7 @@ Section "Uninstall"
         ClearErrors
         Delete "$INSTDIR\app\PiLite.exe"
         ${If} ${Errors}
-            MessageBox MB_ICONSTOP "请先关闭 PiLite，然后重新卸载。" /SD IDOK
+            MessageBox MB_ICONSTOP "请先退出 PiLite，再重新卸载。若已收进系统托盘，请右键点击图标并选择「退出 PiLite」。" /SD IDOK
             Abort
         ${EndIf}
         RMDir /r "$INSTDIR\app"

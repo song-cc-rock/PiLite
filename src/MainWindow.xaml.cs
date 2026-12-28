@@ -45,10 +45,11 @@ public partial class MainWindow : Window
         SystemEvents.UserPreferenceChanged += SystemThemeChanged;
         StateChanged += (_, _) => FitMaximizedWindow();
         DpiChanged += (_, _) => FitMaximizedWindow();
+        SourceInitialized += (_, _) => InitializeTray();
         Activated += (_, _) => ClearReminder();
         Closed += (_, _) =>
         {
-            ClearReminder();
+            RemoveTray();
             SystemEvents.UserPreferenceChanged -= SystemThemeChanged;
         };
         Tree.OpenFile = path =>
@@ -398,6 +399,12 @@ public partial class MainWindow : Window
 
     void OnClosing(object? sender, CancelEventArgs e)
     {
+        if (tray.Window != 0 && !quitting)
+        {
+            e.Cancel = true;
+            Hide();
+            return;
+        }
         if ((busy && !Dialog.Confirm(UiLanguage.T("仍有任务在运行，停止任务并退出？"), "停止并退出")) ||
             ((Input.Text.Length != 0 || Pictures.Children.Count > 0 || drafts.Count != 0) && !Dialog.Confirm(UiLanguage.T("仍有未发送的消息，放弃草稿并退出？"), "放弃并退出")) ||
             !Viewer.TryClose()) { e.Cancel = true; return; }

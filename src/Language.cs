@@ -112,6 +112,11 @@ internal static class UiLanguage
         ["引用"] = ("引用", "Quote"),
         ["需要输入"] = ("需要輸入", "Input needed"),
         ["任务完成"] = ("工作完成", "Task complete"),
+        ["收进托盘"] = ("縮至系統匣", "Hide in system tray"),
+        ["打开 PiLite"] = ("開啟 PiLite", "Open PiLite"),
+        ["进行中的对话"] = ("進行中的對話", "Active conversation"),
+        ["暂无进行中的对话"] = ("目前沒有進行中的對話", "No active conversations"),
+        ["退出 PiLite"] = ("結束 PiLite", "Quit PiLite"),
 
         ["选择目录"] = ("選擇目錄", "Choose a folder"),
         ["上一级 (Alt+↑)"] = ("上一層 (Alt+↑)", "Up one level (Alt+↑)"),
