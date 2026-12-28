@@ -65,6 +65,14 @@ class AppearanceTest
         window.Left = window.Top = -20000;
         window.ShowInTaskbar = window.ShowActivated = false;
         window.Show();
+        var splitter = (GridSplitter)window.FindName("SideDivider");
+        var side = (Border)window.FindName("Side");
+        double width = side.ActualWidth;
+        splitter.RaiseEvent(new DragStartedEventArgs(6, 80) { RoutedEvent = Thumb.DragStartedEvent });
+        splitter.RaiseEvent(new DragDeltaEventArgs(40, 0) { RoutedEvent = Thumb.DragDeltaEvent });
+        window.UpdateLayout();
+        if (Math.Abs(side.ActualWidth - width - 40) > 1) throw new Exception("左分隔线没有实时调整侧栏宽度");
+        splitter.RaiseEvent(new DragCompletedEventArgs(40, 0, false) { RoutedEvent = Thumb.DragCompletedEvent });
         var model = (Button)window.FindName("Model");
         model.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (((Border)window.FindName("Overlay")).Child != null ||
@@ -122,6 +130,6 @@ class AppearanceTest
         window.Close();
         menu.Last().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         if (app.Windows.OfType<MainWindow>().Any()) throw new Exception("托盘退出应关闭主窗口");
-        Console.WriteLine("外观、模型快捷选择、并行命令、消息折叠和托盘验证通过");
+        Console.WriteLine("外观、侧栏拖动、模型快捷选择、并行命令、消息折叠和托盘验证通过");
     }
 }

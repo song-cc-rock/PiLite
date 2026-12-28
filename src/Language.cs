@@ -228,6 +228,7 @@ internal static class UiLanguage
         ["上下文窗口（tokens），留空使用默认值。"] = ("上下文視窗（tokens），留空使用預設值。", "Context window in tokens. Leave blank to use the default."),
         ["登录 ChatGPT 将替换本机 Pi 保存的 OpenAI API 密钥，是否继续？"] = ("登入 ChatGPT 將取代本機 Pi 儲存的 OpenAI API 金鑰，是否繼續？", "Signing in to ChatGPT will replace the OpenAI API key saved in Pi on this computer. Continue?"),
         ["切换文件面板"] = ("切換檔案面板", "Toggle file panel"),
+        ["调整侧栏宽度"] = ("調整側欄寬度", "Resize sidebar"),
         ["调整文件面板宽度"] = ("調整檔案面板寬度", "Resize file panel"),
         ["自动换行"] = ("自動換行", "Wrap lines"),
         ["另存为副本"] = ("另存副本", "Save a copy"),

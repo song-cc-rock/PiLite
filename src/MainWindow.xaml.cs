@@ -57,12 +57,13 @@ public partial class MainWindow : Window
         {
             if (active == null) return;
             Viewer.Open(active.Root, path);
-            PaneToggle.Visibility = Visibility.Visible;
+            RestorePane.Visibility = Visibility.Collapsed;
             RightPanel.Visibility = Visibility.Visible;
             ArrangePanes();
         };
         Tree.SwitchRoot = root => Select(root);
         Viewer.CloseRequested = () => CloseFile();
+        Viewer.HidePane.Click += ToggleFilePane;
         Viewer.ExpandRequested = () => { expanded = !expanded; ArrangePanes(); };
         Viewer.Mention = path =>
         {
@@ -108,11 +109,20 @@ public partial class MainWindow : Window
     void OnResize(object sender, SizeChangedEventArgs e)
     {
         Tree.MaxHeight = state.FilesTab ? double.PositiveInfinity : Layout.ActualHeight * .44;
-        if (RightPanel.IsVisible && !expanded)
-            FileCol.MaxWidth = MaxFileWidth;
+        LimitPanes();
     }
 
-    double MaxFileWidth => Math.Clamp(Layout.ActualWidth - SideCol.Width.Value - 420, 300, 1200);
+    void LimitPanes()
+    {
+        // 三栏并排时先留出聊天区，再按左栏实际可用宽度限制右栏。
+        double available = Math.Max(550, Layout.ActualWidth - 420);
+        SideCol.MaxWidth = available - FileCol.MinWidth;
+        FileCol.MaxWidth = expanded ? double.PositiveInfinity :
+            Math.Clamp(available - Math.Min(SideCol.Width.Value, SideCol.MaxWidth), 300, 1200);
+    }
+
+    const double DefaultSideWidth = 286;
+    double sideWidth = DefaultSideWidth;
     double DefaultFileWidth => Math.Clamp(Layout.ActualWidth * .42, 360, 640);
     double fileWidth;
 
@@ -120,39 +130,44 @@ public partial class MainWindow : Window
     {
         expanded = false;
         RightPanel.Visibility = RightPanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        RestorePane.Visibility = RightPanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         ArrangePanes();
     }
 
     void ResetDivider(object sender, MouseButtonEventArgs e)
     {
-        FileCol.Width = new(DefaultFileWidth);
+        if (sender == SideDivider) SideCol.Width = new(DefaultSideWidth);
+        else FileCol.Width = new(DefaultFileWidth);
         e.Handled = true;
     }
 
     void DividerKey(object sender, KeyEventArgs e)
     {
-        Divider.KeyboardIncrement = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 32 : 12;
+        ((GridSplitter)sender).KeyboardIncrement = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 32 : 12;
         if (e.Key is not (Key.Enter or Key.Home or Key.End)) return;
-        FileCol.Width = new(e.Key == Key.Enter ? DefaultFileWidth : e.Key == Key.Home ? FileCol.MinWidth : FileCol.MaxWidth);
+        var column = sender == SideDivider ? SideCol : FileCol;
+        var normal = sender == SideDivider ? DefaultSideWidth : DefaultFileWidth;
+        column.Width = new(e.Key == Key.Enter ? normal : e.Key == Key.Home ? column.MinWidth : column.MaxWidth);
         e.Handled = true;
     }
 
     void ArrangePanes()
     {
         bool files = RightPanel.Visibility == Visibility.Visible;
+        if (SideCol.Width.Value > 0) sideWidth = SideCol.Width.Value;
         if (FileCol.Width.IsAbsolute && FileCol.Width.Value > 0) fileWidth = FileCol.Width.Value;
         bool left = sidebar && !expanded;
         Side.Visibility = left ? Visibility.Visible : Visibility.Collapsed;
         RestoreSide.Visibility = left ? Visibility.Collapsed : Visibility.Visible;
-        SideCol.Width = new(left ? 286 : 0);
+        SideCol.MinWidth = left ? 220 : 0;
+        SideCol.Width = new(left ? sideWidth : 0);
         Chat.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
         ChatCol.Width = expanded ? new(0) : new(1, GridUnitType.Star);
         Divider.Visibility = files && !expanded ? Visibility.Visible : Visibility.Collapsed;
         FileCol.MinWidth = files && !expanded ? 300 : 0;
-        FileCol.MaxWidth = expanded ? double.PositiveInfinity : MaxFileWidth;
+        LimitPanes();
         if (fileWidth == 0 && files) fileWidth = DefaultFileWidth;
         FileCol.Width = expanded ? new(1, GridUnitType.Star) : new(files ? fileWidth : 0);
-        PaneToggle.Background = files ? Theme.Selected : Brushes.Transparent;
         Viewer.IsExpanded = expanded;
     }
 
@@ -160,7 +175,7 @@ public partial class MainWindow : Window
     {
         if (!Viewer.TryClose()) return false;
         expanded = false;
-        PaneToggle.Visibility = Visibility.Collapsed;
+        RestorePane.Visibility = Visibility.Collapsed;
         RightPanel.Visibility = Visibility.Collapsed;
         ArrangePanes();
         return true;
