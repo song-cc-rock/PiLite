@@ -13,11 +13,11 @@ internal abstract class Agent : IDisposable
     internal static string Node => Path.Combine(Runtime, "node.exe");
     public Action<string, string, string?>? Received;
     public Preferences Options = new();
-    public int? ContextWindow { get; set; }
+    public string Approval { get; init; } = "ask";
     public abstract Task OpenAsync(string cwd, string? sessionId);
-    public abstract Task SendAsync(string text, string? model, string? effort, string[] images, bool steer, bool followUp = false);
+    public abstract Task SendAsync(string text, string model, string? effort, string[] images, bool steer, bool followUp = false);
     public abstract Task StopAsync();
-    public abstract Task CompactAsync();
+    public abstract Task CompactAsync(string model);
     protected abstract Task OnEventAsync(JsonElement message);
 
     readonly ConcurrentDictionary<string, TaskCompletionSource<JsonElement>> pending = [];
@@ -30,47 +30,28 @@ internal abstract class Agent : IDisposable
         obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(name, out var value) &&
         value.ValueKind != JsonValueKind.Null ? value.ToString() : null;
 
-    internal static string CodexPath()
-    {
-        foreach (var entry in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'))
-        {
-            var dir = entry.Trim().Trim('"');
-            if (!Path.IsPathFullyQualified(dir)) continue;
-            var exe = Path.Combine(dir, "codex.exe");
-            if (File.Exists(exe)) return exe;
-            var vendor = Path.Combine(dir, @"node_modules\@openai\codex\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc");
-            foreach (var sub in new[] { "bin", "codex" })
-            {
-                exe = Path.Combine(vendor, sub, "codex.exe");
-                if (File.Exists(exe)) return exe;
-            }
-        }
-        throw new FileNotFoundException("找不到 Codex CLI。请安装后重启 PiLite，或在设置中切换到 Pi。");
-    }
-
     protected void Start(string cwd, params string[] args)
     {
-        var start = new ProcessStartInfo(this is PiAgent ? Node : CodexPath())
+        var start = new ProcessStartInfo(Node)
         {
             WorkingDirectory = cwd, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8
         };
-        if (this is PiAgent)
+        start.Environment["PI_CODING_AGENT_SESSION_DIR"] = Preferences.SessionsPath;
+        start.Environment["PILITE_APPROVAL"] = Approval;
+        start.ArgumentList.Add(Path.Combine(Runtime, "session.mjs"));
+        start.ArgumentList.Add("--no-extensions");
+        foreach (var flag in Skills.Arguments(cwd)) start.ArgumentList.Add(flag);
+        start.Environment["PILITE_WINDOWS"] = JsonSerializer.Serialize(Options.Windows);
+        start.Environment["PILITE_PROVIDER"] = JsonSerializer.Serialize(Options.Providers.Select((p, i) =>
         {
-            start.ArgumentList.Add(Path.Combine(Runtime, "session.mjs"));
-            start.ArgumentList.Add("--no-extensions");
-            foreach (var flag in Skills.Arguments(cwd)) start.ArgumentList.Add(flag);
-            start.Environment["PILITE_WINDOWS"] = JsonSerializer.Serialize(Options.Windows);
-            start.Environment["PILITE_PROVIDER"] = JsonSerializer.Serialize(Options.Providers.Select((p, i) =>
-            {
-                var key = p.ProtectedKey == null ? "" : $"PILITE_API_KEY_{i}";
-                if (key != "") start.Environment[key] = p.Decrypt();
-                return new { id = p.Id, name = p.Name, api = p.Api, baseUrl = p.Endpoint, key, models = p.Models };
-            }));
-        }
+            var key = p.ProtectedKey == null ? "" : $"PILITE_API_KEY_{i}";
+            if (key != "") start.Environment[key] = p.Decrypt();
+            return new { id = p.Id, name = p.Name, api = p.Api, baseUrl = p.Endpoint, key, models = p.Models };
+        }));
         foreach (var arg in args) start.ArgumentList.Add(arg);
-        ConfigureProxy(start, Options, this is PiAgent);
+        ConfigureProxy(start, Options, true);
         lock (process)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
@@ -105,12 +86,11 @@ internal abstract class Agent : IDisposable
                 if (line.Length == 0) continue;
                 using var doc = JsonDocument.Parse(line);
                 var message = doc.RootElement;
-                var reply = this is PiAgent ? Field(message, "type") == "response" : !message.TryGetProperty("method", out _);
-                if (!reply) { _ = DispatchAsync(message.Clone()); continue; }
+                if (Field(message, "type") != "response") { _ = DispatchAsync(message.Clone()); continue; }
                 if (!pending.TryRemove(Field(message, "id") ?? "", out var request)) continue;
                 if (message.TryGetProperty("error", out var error) && error.ValueKind != JsonValueKind.Null)
                     request.TrySetException(new InvalidOperationException(Field(error, "message") ?? error.ToString()));
-                else request.TrySetResult(message.TryGetProperty(this is PiAgent ? "data" : "result", out var data)
+                else request.TrySetResult(message.TryGetProperty("data", out var data)
                     ? data.Clone() : default);
             }
         }
@@ -136,14 +116,10 @@ internal abstract class Agent : IDisposable
         pending[id.ToString()] = request;
         try
         {
-            if (this is PiAgent)
-            {
-                var payload = JsonSerializer.SerializeToNode(args) ?? new System.Text.Json.Nodes.JsonObject();
-                payload["type"] = method;
-                payload["id"] = id.ToString();
-                await WriteAsync(payload);
-            }
-            else await WriteAsync(new { id, method, @params = args });
+            var payload = JsonSerializer.SerializeToNode(args) ?? new System.Text.Json.Nodes.JsonObject();
+            payload["type"] = method;
+            payload["id"] = id.ToString();
+            await WriteAsync(payload);
             return await request.Task.WaitAsync(TimeSpan.FromSeconds(timeoutSeconds));
         }
         catch (TimeoutException) { throw new TimeoutException($"本地 {method} 请求超时。请检查执行状态后再试。"); }

@@ -55,14 +55,17 @@ public partial class MainWindow : Window
         {
             if (active == null) return;
             Viewer.Open(active.Root, path);
+            PaneToggle.Visibility = Visibility.Visible;
             RightPanel.Visibility = Visibility.Visible;
             ArrangePanes();
         };
         Tree.SwitchRoot = root => Select(root);
         Viewer.CloseRequested = () => CloseFile();
+        Viewer.HideRequested = () => ToggleFilePane(this, new());
         Viewer.ExpandRequested = () => { expanded = !expanded; ArrangePanes(); };
         Viewer.Mention = path =>
         {
+            if (active?.IsArchive == true) { Notify(UiLanguage.T("旧版对话 · 仅供查看")); return; }
             expanded = false;
             ArrangePanes();
             Input.SelectedText = path.Contains(' ') ? $"@\"{path}\" " : $"@{path} ";
@@ -105,21 +108,49 @@ public partial class MainWindow : Window
     {
         Tree.MaxHeight = state.FilesTab ? double.PositiveInfinity : Layout.ActualHeight * .44;
         if (RightPanel.IsVisible && !expanded)
-            FileCol.MaxWidth = Math.Max(295, Layout.ActualWidth - SideCol.Width.Value - 316);
+            FileCol.MaxWidth = MaxFileWidth;
+    }
+
+    double MaxFileWidth => Math.Clamp(Layout.ActualWidth - SideCol.Width.Value - 420, 300, 1200);
+    double DefaultFileWidth => Math.Clamp(Layout.ActualWidth * .42, 360, 640);
+    double fileWidth;
+
+    void ToggleFilePane(object sender, RoutedEventArgs e)
+    {
+        expanded = false;
+        RightPanel.Visibility = RightPanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        ArrangePanes();
+    }
+
+    void ResetDivider(object sender, MouseButtonEventArgs e)
+    {
+        FileCol.Width = new(DefaultFileWidth);
+        e.Handled = true;
+    }
+
+    void DividerKey(object sender, KeyEventArgs e)
+    {
+        Divider.KeyboardIncrement = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 32 : 12;
+        if (e.Key is not (Key.Enter or Key.Home or Key.End)) return;
+        FileCol.Width = new(e.Key == Key.Enter ? DefaultFileWidth : e.Key == Key.Home ? FileCol.MinWidth : FileCol.MaxWidth);
+        e.Handled = true;
     }
 
     void ArrangePanes()
     {
         bool files = RightPanel.Visibility == Visibility.Visible;
+        if (FileCol.Width.IsAbsolute && FileCol.Width.Value > 0) fileWidth = FileCol.Width.Value;
         bool left = sidebar && !expanded;
         Side.Visibility = left ? Visibility.Visible : Visibility.Collapsed;
         SideCol.Width = new(left ? 286 : 0);
         Chat.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
         ChatCol.Width = expanded ? new(0) : new(1, GridUnitType.Star);
         Divider.Visibility = files && !expanded ? Visibility.Visible : Visibility.Collapsed;
-        FileCol.MinWidth = files && !expanded ? 295 : 0;
-        FileCol.MaxWidth = expanded ? double.PositiveInfinity : Math.Max(295, Layout.ActualWidth - SideCol.Width.Value - 316);
-        FileCol.Width = expanded ? new(1, GridUnitType.Star) : new(files ? Math.Clamp(Layout.ActualWidth * .255, 320, 520) : 0);
+        FileCol.MinWidth = files && !expanded ? 300 : 0;
+        FileCol.MaxWidth = expanded ? double.PositiveInfinity : MaxFileWidth;
+        if (fileWidth == 0 && files) fileWidth = DefaultFileWidth;
+        FileCol.Width = expanded ? new(1, GridUnitType.Star) : new(files ? fileWidth : 0);
+        PaneToggle.Background = files ? Theme.Selected : Brushes.Transparent;
         Viewer.IsExpanded = expanded;
     }
 
@@ -127,6 +158,7 @@ public partial class MainWindow : Window
     {
         if (!Viewer.TryClose()) return false;
         expanded = false;
+        PaneToggle.Visibility = Visibility.Collapsed;
         RightPanel.Visibility = Visibility.Collapsed;
         ArrangePanes();
         return true;
@@ -254,7 +286,7 @@ public partial class MainWindow : Window
         Disconnect();
         if (active != null && (Input.Text.Length != 0 || Pictures.Children.Count > 0))
             drafts[(active.Root, state.Sessions.Contains(active) ? active.Id : null)] = (Input.Text, Images());
-        active = saved ?? new Session { Root = root, Engine = state.Engine };
+        active = saved ?? new Session { Root = root };
         if (!state.Roots.Contains(root)) state.Roots.Insert(0, root);
         collapsed.Remove(root);
         Filter.Clear();
@@ -281,7 +313,8 @@ public partial class MainWindow : Window
         Notify("");
         UpdateControls();
         Input.Focus();
-        if (saved != null) await Connect();
+        if (active.IsArchive) await ShowArchive(active);
+        else if (saved != null) await Connect();
     }
 
     void UpdateHeading()
@@ -325,7 +358,7 @@ public partial class MainWindow : Window
                 {
                     Disconnect();
                     if (active != null && !state.Sessions.Contains(active))
-                        active = new Session { Root = active.Root, Engine = state.Engine };
+                        active = new Session { Root = active.Root, Approval = active.Approval };
                     Notify("");
                 }
                 UpdateControls();

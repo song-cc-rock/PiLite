@@ -13,18 +13,22 @@ internal sealed class PiAgent : Agent
 
     static string ModelId(JsonElement model) => $"{Field(model, "provider")}/{Field(model, "id")}";
 
+    internal string? OpenAIAuth { get; private set; }
+
     internal async Task<ModelInfo[]> CatalogAsync()
     {
         // CLI 即使用 --no-session 也会执行迁移，设置页改用 Pi 自带的只读认证检查。
         const string script = """
             import { createAuthCheckModelRuntime } from './cli/auth-check.js'
             import { ReadOnlyAuthStorage } from './core/auth-storage.js'
-            const runtime = await createAuthCheckModelRuntime(new ReadOnlyAuthStorage())
+            const auth = new ReadOnlyAuthStorage()
+            const runtime = await createAuthCheckModelRuntime(auth)
             const models = await runtime.getAvailable()
             if (runtime.getError()) process.exit(1)
-            process.stdout.write(JSON.stringify(models.map(m => ({
+            const openai = (await auth.list()).find(c => c.providerId === 'openai')
+            process.stdout.write(JSON.stringify({ auth: openai?.type ?? null, models: models.map(m => ({
               Id: m.provider + '/' + m.id, Name: m.name || m.id, ContextWindow: m.contextWindow || null
-            }))))
+            })) }))
             """;
         using var process = Process.Start(new ProcessStartInfo(Node)
         {
@@ -37,13 +41,17 @@ internal sealed class PiAgent : Agent
         try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15)); }
         catch (TimeoutException) { process.Kill(true); throw new TimeoutException("读取 Pi 模型超时。"); }
         if (process.ExitCode != 0) throw new InvalidOperationException("无法读取 Pi 模型，请检查本机 Pi 配置。");
-        return JsonSerializer.Deserialize<ModelInfo[]>(await output)!;
+        using var catalog = JsonDocument.Parse(await output);
+        OpenAIAuth = catalog.RootElement.GetProperty("auth").GetString();
+        return catalog.RootElement.GetProperty("models").Deserialize<ModelInfo[]>()!;
     }
 
     public override async Task OpenAsync(string cwd, string? sessionId)
     {
         if (sessionId != null && (!Path.IsPathFullyQualified(sessionId) || !sessionId.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException("Pi 会话必须是本地会话文件的完整路径。");
+        if (sessionId != null && (!File.Exists(sessionId) || new FileInfo(sessionId).Length == 0))
+            throw new IOException(UiLanguage.T("会话文件缺失或为空，无法恢复。"));
         var enabled = Options.Tools.Where(name => name is "read" or "bash" or "edit" or "write" or "grep" or "find" or "ls")
             .Select(name => name == "bash" && Options.UsePowerShell ? "powershell" : name).Distinct().ToArray();
         var args = new List<string>();
@@ -79,10 +87,10 @@ internal sealed class PiAgent : Agent
         tools.Clear();
     }
 
-    public override async Task SendAsync(string text, string? model, string? effort, string[] images, bool steer, bool followUp = false)
+    async Task SelectModelAsync(string model)
     {
         if (!approved) throw new InvalidOperationException("Pi 工具审批未启用。");
-        if (!running && !string.IsNullOrEmpty(model) && model != currentModel)
+        if (model != currentModel)
         {
             int slash = model.IndexOf('/');
             if (slash <= 0 || slash == model.Length - 1) throw new ArgumentException("请选择有效的 Pi 模型。");
@@ -90,6 +98,11 @@ internal sealed class PiAgent : Agent
             currentModel = model;
             currentEffort = null;
         }
+    }
+
+    public override async Task SendAsync(string text, string model, string? effort, string[] images, bool steer, bool followUp = false)
+    {
+        if (!running) await SelectModelAsync(model);
         if (!running && !string.IsNullOrEmpty(effort) && effort != currentEffort)
             await RequestAsync("set_thinking_level", new { level = effort });
 
@@ -119,8 +132,9 @@ internal sealed class PiAgent : Agent
         await RequestAsync("abort");
     }
 
-    public override async Task CompactAsync()
+    public override async Task CompactAsync(string model)
     {
+        await SelectModelAsync(model);
         await RequestAsync("compact", timeoutSeconds: 600);
         Emit("done");
     }

@@ -7,7 +7,9 @@ namespace PiLite;
 internal sealed class Session
 {
     public required string Root { get; init; }
-    public required string Engine { get; init; }
+    public string Engine { get; init; } = "Pi";
+    internal bool IsArchive => Engine == "Codex";
+    internal string Approval { get; set; } = "auto";
     public string? Id { get; set; }
     public string? Model { get; set; }
     public string? Effort { get; set; }
@@ -29,8 +31,8 @@ internal sealed class Preferences
 {
     static readonly string DirectoryPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PiLite");
     static readonly string Location = Path.Combine(DirectoryPath, "state.json");
-    public string DefaultProvider { get; set; } = "codex";
-    internal string Engine => DefaultProvider == "codex" ? "Codex" : "Pi";
+    internal static readonly string SessionsPath = Path.Combine(DirectoryPath, "sessions");
+    public string DefaultProvider { get; set; } = "openai";
     public bool SystemProxy { get; set; } = true;
     public string ThemeName { get; set; } = Theme.System;
     public string ProxyUrl { get; set; } = "";
@@ -53,13 +55,16 @@ internal sealed class Preferences
     public List<Provider> Providers { get; set; } = [];
     public HashSet<string> Disabled { get; set; } = [];
     public Dictionary<string, int> Windows { get; set; } = [];
-    public bool ShowCodex { get; set; } = true;
     public List<Session> Sessions { get; set; } = [];
     public List<string> Roots { get; set; } = [];
 
-    public static Preferences Load() => File.Exists(Location)
-        ? JsonSerializer.Deserialize<Preferences>(File.ReadAllText(Location)) ?? throw new InvalidDataException("配置为空。")
-        : new();
+    public static Preferences Load()
+    {
+        if (!File.Exists(Location)) return new();
+        var state = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(Location)) ?? throw new InvalidDataException("配置为空。");
+        if (state.DefaultProvider == "codex") state.DefaultProvider = "openai";
+        return state;
+    }
 
     public void Save(string? themeName = null)
     {
@@ -78,6 +83,4 @@ internal sealed class Preferences
             throw;
         }
     }
-
-    public int? WindowFor(string? model) => model != null && Windows.TryGetValue("codex/" + model, out int size) ? size : null;
 }

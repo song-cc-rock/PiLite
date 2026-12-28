@@ -13,11 +13,13 @@ internal sealed partial class ModelPanel : UserControl
     readonly Dictionary<string, string> windows;
     readonly Dictionary<string, ModelInfo[]> catalog = [];
     string selected, preferred;
-    bool codex, signedIn;
-    string? codexError;
+    string? openAIAuth, catalogError;
+    Process? login;
+    bool cancelling;
     Provider? editing;
     ModelInfo[] Current => catalog.GetValueOrDefault(selected) ?? [];
     Provider? Custom => custom.Find(p => p.Id == selected);
+    bool Subscription => openAIAuth == "oauth" || catalog["openai"].Length == 0;
     bool Enabled(ModelInfo model) => !disabled.Contains(model.Id);
 
     public ModelPanel(Preferences source)
@@ -28,41 +30,31 @@ internal sealed partial class ModelPanel : UserControl
         disabled = [.. source.Disabled];
         windows = source.Windows.ToDictionary(pair => pair.Key, pair => pair.Value.ToString());
         selected = preferred = source.DefaultProvider;
-        codex = source.ShowCodex;
+        Unloaded += (_, _) => CancelLogin();
         Protocol.ItemsSource = new[] { "openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai" };
         Refresh(this, new());
     }
 
     async void Refresh(object sender, RoutedEventArgs e)
     {
-        Reload.IsEnabled = false;
+        Reload.IsEnabled = Login.IsEnabled = false;
         Connection.Text = UiLanguage.T("正在读取…");
-        string? piError = null;
-        ModelInfo[] local = [], openai = [];
-        if (codex)
-        {
-            try
-            {
-                using var client = new CodexAgent { Options = options };
-                (signedIn, openai) = await Task.Run(client.CatalogAsync);
-                codexError = null;
-            }
-            catch (Exception ex) { codexError = ex.Message; signedIn = false; }
-        }
+        ModelInfo[] local = [];
         try
         {
             using var client = new PiAgent();
             local = await client.CatalogAsync();
+            openAIAuth = client.OpenAIAuth;
+            catalogError = null;
         }
-        catch (Exception ex) { piError = ex.Message; }
+        catch (Exception ex) { catalogError = ex.Message; }
         catalog.Clear();
-        if (codex) catalog["codex"] = openai.Select(m => m with { Id = "codex/" + m.Id }).ToArray();
+        catalog["openai"] = [];
         foreach (var group in local.GroupBy(m => m.Id.Split('/')[0])) catalog[group.Key] = group.ToArray();
         foreach (var provider in custom) Register(provider);
         Reload.IsEnabled = true;
         if (Editor.Visibility != Visibility.Visible) SelectProvider(selected);
         else Sidebar();
-        if (piError != null) Summary.Text += "  ·  " + piError;
     }
 
     void Register(Provider p) => catalog[p.Id] = p.Models.Select(id => new ModelInfo(p.Id + "/" + id, id, 128000)).ToArray();
@@ -74,7 +66,8 @@ internal sealed partial class ModelPanel : UserControl
         Vendors.Children.Clear();
         foreach (var (id, models) in catalog)
         {
-            string name = id == "codex" ? "OpenAI (ChatGPT subscription)" : custom.Find(p => p.Id == id)?.Name ?? id;
+            string name = id == "openai" ? (Subscription ? "OpenAI (ChatGPT subscription)" : "OpenAI (API)")
+                : custom.Find(p => p.Id == id)?.Name ?? id;
             var badge = new TextBlock { Text = $"{models.Count(Enabled)}/{models.Length}", FontSize = 10,
                 Foreground = Theme.Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new(6,0,0,0) };
             DockPanel.SetDock(badge, Dock.Right);
@@ -83,7 +76,7 @@ internal sealed partial class ModelPanel : UserControl
                 Height = 30, Padding = new(8,0,8,0), ToolTip = name, HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Background = id == selected ? Theme.Selected : Brushes.Transparent,
                 Content = new DockPanel { Children = {
-                    badge, new Icon { Kind = id == "codex" ? "bot" : "chip", Width = 16, Height = 16, Margin = new(0,0,7,0) },
+                    badge, new Icon { Kind = id == "openai" ? "bot" : "chip", Width = 16, Height = 16, Margin = new(0,0,7,0) },
                     new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
                         Foreground = Theme.Ink, FontWeight = id == selected ? FontWeights.SemiBold : FontWeights.Normal }
                 } }
@@ -101,18 +94,19 @@ internal sealed partial class ModelPanel : UserControl
         if (selected == "") { AddProvider(this, new()); return; }
         Secret.Clear();
         Editor.Visibility = Visibility.Collapsed;
-        Details.Visibility = TypeLabel.Visibility = Visibility.Visible;
-        bool cli = selected == "codex";
-        TypeLabel.Text = cli ? UiLanguage.T("订阅") : Custom == null ? "Pi" : "API";
-        Connection.Text = UiLanguage.T(cli ? codexError != null ? "未能连接" : signedIn ? "●  已连接" : "未登录" : "●  已配置");
-        Connection.Foreground = !cli || signedIn ? Theme.Success : Theme.Muted;
-        Connection.ToolTip = codexError;
-        Default.Visibility = selected != preferred ? Visibility.Visible : Visibility.Collapsed;
-        Login.Visibility = cli ? Visibility.Visible : Visibility.Collapsed;
-        Login.Content = UiLanguage.T(signedIn ? "重新登录" : "登录");
-        Login.IsEnabled = codexError == null;
-        Edit.Visibility = Custom != null ? Visibility.Visible : Visibility.Collapsed;
-        Delete.Visibility = cli || Custom != null ? Visibility.Visible : Visibility.Collapsed;
+        Details.Visibility = Visibility.Visible;
+        bool openai = selected == "openai";
+        bool signedIn = openAIAuth == "oauth";
+        bool configured = Current.Length != 0;
+        TypeLabel.Text = openai && Subscription ? UiLanguage.T("订阅") : openai || Custom != null ? "API" : "Pi";
+        Connection.Text = UiLanguage.T(!openai ? "●  已配置" : login != null ? "等待浏览器登录…" :
+            catalogError != null ? "未能连接" : signedIn ? "●  已连接" : configured ? "●  已配置" : "未登录");
+        Connection.Foreground = configured && (!openai || login == null) ? Theme.Success : Theme.Muted;
+        Default.Visibility = selected != preferred && configured ? Visibility.Visible : Visibility.Collapsed;
+        Login.Visibility = openai ? Visibility.Visible : Visibility.Collapsed;
+        Login.Content = UiLanguage.T(login != null ? "取消" : signedIn ? "重新登录" : "登录");
+        Login.IsEnabled = catalogError == null && (Reload.IsEnabled || login != null);
+        Edit.Visibility = Delete.Visibility = Custom != null ? Visibility.Visible : Visibility.Collapsed;
         Search.Clear();
         List.ScrollToTop();
         Sidebar();
@@ -164,7 +158,7 @@ internal sealed partial class ModelPanel : UserControl
         }
         if (Rows.Children.Count == 0) Rows.Children.Add(new TextBlock { Margin = new(4,14,4,14), Foreground = Theme.Muted,
             TextWrapping = TextWrapping.Wrap, Text = Current.Length > 0 ? UiLanguage.T("未找到匹配的模型。") :
-                codexError == null ? UiLanguage.T("尚无可用模型。") : codexError + " " + UiLanguage.T("也可点击左下角添加 Provider。") });
+                catalogError == null ? UiLanguage.T("尚无可用模型。") : catalogError + " " + UiLanguage.T("也可点击左下角添加 Provider。") });
     }
 
     void EnableAll(object sender, RoutedEventArgs e) { disabled.Clear(); Sidebar(); RenderRows(); }
@@ -172,41 +166,68 @@ internal sealed partial class ModelPanel : UserControl
     void DisableGroup(object sender, RoutedEventArgs e) { disabled.UnionWith(Current.Select(m => m.Id)); Sidebar(); RenderRows(); }
     void MakeDefault(object sender, RoutedEventArgs e) { preferred = selected; SelectProvider(selected); }
 
+    void CancelLogin()
+    {
+        if (login == null || cancelling) return;
+        cancelling = true;
+        login.StandardInput.Close();
+    }
+
     async void SignIn(object sender, RoutedEventArgs e)
     {
-        Login.IsEnabled = false;
+        if (login != null) { CancelLogin(); return; }
+        if (openAIAuth == "api_key" && !Dialog.Confirm(UiLanguage.T("登录 ChatGPT 将替换本机 Pi 保存的 OpenAI API 密钥，是否继续？"), "登录")) return;
+        var start = new ProcessStartInfo(Agent.Node)
+        {
+            WorkingDirectory = Agent.Runtime, UseShellExecute = false, CreateNoWindow = true,
+            ArgumentList = { "login.mjs" }, RedirectStandardInput = true, RedirectStandardOutput = true,
+            RedirectStandardError = true, Environment = { ["PI_OAUTH_CALLBACK_HOST"] = "127.0.0.1" }
+        };
+        bool success = false;
+        cancelling = false;
         try
         {
-            Connection.Text = UiLanguage.T("等待浏览器登录…");
-            var start = new ProcessStartInfo(Agent.CodexPath(), "login") { UseShellExecute = false, CreateNoWindow = true };
-            Agent.ConfigureProxy(start, options);
-            using var login = Process.Start(start)!;
+            Agent.ConfigureProxy(start, options, true);
+            login = Process.Start(start)!;
+            login.BeginErrorReadLine();
+            Reload.IsEnabled = false;
+            SelectProvider(selected);
+            // 只接受内置 Pi 的授权地址，不显示或记录登录链接和令牌。
+            var url = await login.StandardOutput.ReadLineAsync();
+            if (!cancelling && url != null)
+            {
+                if (!url.StartsWith("https://auth.openai.com/api/accounts/authorize?", StringComparison.Ordinal) ||
+                    !Uri.IsWellFormedUriString(url, UriKind.Absolute)) throw new InvalidDataException();
+                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+            }
             await login.WaitForExitAsync();
-            if (login.ExitCode == 0) Refresh(this, new());
-            else Connection.Text = UiLanguage.T("未能登录");
+            success = login.ExitCode == 0 && url != null;
         }
-        catch (Exception ex) { Connection.Text = UiLanguage.T("登录失败"); Connection.ToolTip = ex.Message; }
-        finally { Login.IsEnabled = true; }
+        catch (Exception) { login?.StandardInput.Close(); }
+        finally
+        {
+            login?.Dispose();
+            login = null;
+            Reload.IsEnabled = true;
+        }
+        if (!IsLoaded) return;
+        if (success) Refresh(this, new());
+        else if (selected == "openai" && Details.Visibility == Visibility.Visible)
+        {
+            SelectProvider(selected);
+            if (!cancelling) { Connection.Text = UiLanguage.T("登录失败"); Connection.Foreground = Theme.Danger; }
+        }
     }
 
     void Remove(object sender, RoutedEventArgs e)
     {
         if (!Dialog.Confirm(UiLanguage.T("从 PiLite 移除此供应商？不会注销本机账号或删除历史会话。"), "移除")) return;
-        if (selected == "codex") codex = false;
-        else custom.RemoveAll(p => p.Id == selected);
+        custom.RemoveAll(p => p.Id == selected);
         catalog.Remove(selected);
         disabled.RemoveWhere(id => id.StartsWith(selected + "/"));
         foreach (var key in windows.Keys.Where(id => id.StartsWith(selected + "/")).ToArray()) windows.Remove(key);
         if (selected == preferred) preferred = catalog.Keys.FirstOrDefault() ?? "";
         SelectProvider(preferred);
-    }
-
-    void RestoreCodex(object sender, RoutedEventArgs e)
-    {
-        codex = true;
-        selected = preferred = "codex";
-        Editor.Visibility = Visibility.Collapsed;
-        Refresh(this, new());
     }
 
     void AddProvider(object sender, RoutedEventArgs e) => ShowEditor(null);
@@ -216,7 +237,7 @@ internal sealed partial class ModelPanel : UserControl
     void ShowEditor(Provider? provider)
     {
         editing = provider;
-        Details.Visibility = TypeLabel.Visibility = Visibility.Collapsed;
+        Details.Visibility = Visibility.Collapsed;
         Editor.Visibility = Visibility.Visible;
         EditTitle.Text = UiLanguage.T(provider == null ? "添加 Provider" : "编辑 Provider");
         VendorName.Text = provider?.Name ?? "";
@@ -225,7 +246,6 @@ internal sealed partial class ModelPanel : UserControl
         ModelIds.Text = provider == null ? "" : string.Join(", ", provider.Models);
         Secret.Clear();
         SecretLabel.Text = UiLanguage.T(provider?.ProtectedKey == null ? "API 密钥（本地服务可留空）" : "API 密钥（同一地址留空保留原密钥）");
-        Restore.Visibility = codex ? Visibility.Collapsed : Visibility.Visible;
         Error.Text = "";
         Sidebar();
     }
@@ -245,7 +265,7 @@ internal sealed partial class ModelPanel : UserControl
             throw new InvalidDataException("请填写 HTTPS 服务地址和模型 ID。本机服务也可使用 HTTP。");
         var key = Secret.Password.Length > 0 ? Provider.Encrypt(url, Secret.Password) : editing?.Endpoint == url ? editing.ProtectedKey : null;
         string name = string.IsNullOrWhiteSpace(VendorName.Text) ? uri.Host : VendorName.Text.Trim();
-        string id = editing?.Id ?? (custom.Count == 0 ? "pilite" : "pilite-" + Guid.NewGuid().ToString("N")[..8]);
+        string id = editing?.Id ?? "pilite-" + Guid.NewGuid().ToString("N")[..8];
         var provider = new Provider(id, name, url, (string)Protocol.SelectedItem, ids, key);
         if (editing == null) { custom.Add(provider); preferred = id; }
         else custom[custom.IndexOf(editing)] = provider;
@@ -269,7 +289,6 @@ internal sealed partial class ModelPanel : UserControl
         if (catalog.TryGetValue(preferred, out var current) && !current.Any(Enabled))
             preferred = catalog.FirstOrDefault(pair => pair.Value.Any(Enabled)).Key ?? preferred;
         state.DefaultProvider = preferred;
-        state.ShowCodex = codex;
         state.Providers = [.. custom];
         state.Disabled = [.. disabled];
         state.Windows = sizes;

@@ -7,6 +7,14 @@ import { InMemorySettingsStorage } from "./node_modules/@earendil-works/pi-codin
 import { applyHttpProxySettings, configureHttpDispatcher } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/http-dispatcher.js"
 import approval from "./approval.mjs"
 
+// 在加载项目资源前取出临时密钥，只交给 Pi 的进程内凭据存储。
+const keys = new Map()
+for (const { id, key } of [JSON.parse(process.env.PILITE_PROVIDER || "[]")].flat()) {
+  if (!key) continue
+  keys.set(id ?? "pilite", process.env[key])
+  delete process.env[key]
+}
+
 const args = parseArgs(process.argv.slice(2))
 if (args.diagnostics.some(d => d.type === "error")) throw Error("Pi 启动参数无效")
 const cwd = process.cwd(), agentDir = getAgentDir()
@@ -32,6 +40,7 @@ const runtime = await createAgentSessionRuntime(async ({ cwd, sessionManager, se
       extensionFactories: [pi => approval(pi, args.unknownFlags.has("cache-miss"))]
     }
   })
+  for (const [id, key] of keys) await services.modelRuntime.setRuntimeApiKey(id, key)
   const created = await createAgentSessionFromServices({
     services, sessionManager, sessionStartEvent, tools: args.tools, noTools: args.noTools ? "all" : undefined
   })

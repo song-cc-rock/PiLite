@@ -4,6 +4,11 @@
     <Application.Resources>
         <FontFamily x:Key="MonoFont">pack://application:,,,/Fonts/#Noto Sans Mono, Consolas, Noto Sans SC, Microsoft YaHei UI, Microsoft YaHei</FontFamily>
         <FontFamily x:Key="UIFont">Segoe UI, Noto Sans SC, Microsoft YaHei UI, Microsoft YaHei</FontFamily>
+        <Style x:Key="SmoothText" TargetType="FrameworkElement">
+            <Setter Property="TextOptions.TextFormattingMode" Value="Ideal"/>
+            <Setter Property="TextOptions.TextHintingMode" Value="Animated"/>
+            <Setter Property="TextOptions.TextRenderingMode" Value="Grayscale"/>
+        </Style>
         <Style x:Key="PanelShadow" TargetType="Border">
             <Setter Property="CornerRadius" Value="12"/>
             <Setter Property="Background" Value="{DynamicResource Surface}"/>
@@ -24,7 +29,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style TargetType="ToolTip">
+        <Style TargetType="ToolTip" BasedOn="{StaticResource SmoothText}">
             <Setter Property="FontFamily" Value="{StaticResource UIFont}"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
@@ -117,6 +122,7 @@
             </Setter>
         </Style>
         <Style TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource {x:Static SystemParameters.FocusVisualStyleKey}}"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
             <Setter Property="BorderThickness" Value="0"/>
@@ -162,7 +168,7 @@
                 <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value=".74"/></Trigger>
             </Style.Triggers>
         </Style>
-        <Style TargetType="ContextMenu">
+        <Style TargetType="ContextMenu" BasedOn="{StaticResource SmoothText}">
             <Setter Property="FontFamily" Value="{StaticResource UIFont}"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="UseLayoutRounding" Value="True"/>
@@ -245,7 +251,7 @@
                             <ToggleButton Focusable="False" ClickMode="Press" Opacity="0" Cursor="Hand"
                                           IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"/>
                             <Popup x:Name="PART_Popup" Placement="Bottom" VerticalOffset="3" AllowsTransparency="True" IsOpen="{TemplateBinding IsDropDownOpen}">
-                                <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="4" CornerRadius="7"
+                                <Border Style="{StaticResource SmoothText}" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="4" CornerRadius="7"
                                         MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                     <ScrollViewer VerticalScrollBarVisibility="Auto" CanContentScroll="True"><ItemsPresenter/></ScrollViewer>
                                 </Border>

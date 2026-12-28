@@ -1,4 +1,35 @@
+import { lstat, readdir } from "node:fs/promises"
+import { join, resolve, sep } from "node:path"
 import { detectCacheMiss } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/cache-stats.js"
+import { readCandidates } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/tools/path-utils.js"
+
+// 审批档位仅属于当前 Pi 进程，不能让子命令继承。
+const mode = process.env.PILITE_APPROVAL
+delete process.env.PILITE_APPROVAL
+
+// Pi 会尝试多种文件名拼写。只自动批准目标唯一的普通源码、文档和非递归目录列表。
+async function projectRead({ toolName, input }, cwd) {
+  if (toolName !== "read" && toolName !== "ls") return false
+  try {
+    const path = input.path ?? "."
+    if (path.split(/[\\/]/).includes("..") || /^(?:~|file:|[\\/]{2})/i.test(path)) return false
+    const [first, alternative] = readCandidates(path, cwd)
+    const root = resolve(cwd), target = first.absolutePath
+    if (alternative || (target !== root && !target.startsWith(root + sep))) return false
+    if (toolName === "read" && !/\.(cs|xaml|java|kt|go|rs|py|[cm]?[jt]sx?|vue|html|css|scss|c|cpp|h|hpp|md|txt)$/i.test(target)) return false
+    let current = root, info = await lstat(root)
+    for (const part of target.slice(root.length + 1).split(sep).filter(Boolean)) {
+      if (!info.isDirectory() || /^\./.test(part) || /[:~\x00-\x1f]|[. ]$/.test(part)) return false
+      current = join(current, part)
+      info = await lstat(current)
+    }
+    if (toolName === "read") return info.isFile() && info.nlink === 1
+    // Pi 的 ls 会对每个子项调用 stat，含链接的目录交给用户判断。
+    return info.isDirectory() && !(await readdir(current, { withFileTypes: true })).some(item => item.isSymbolicLink())
+  } catch {
+    return false
+  }
+}
 
 export default function (pi, cacheMiss = false) {
   const windows = JSON.parse(process.env.PILITE_WINDOWS || "{}")
@@ -40,8 +71,10 @@ export default function (pi, cacheMiss = false) {
       ctx.ui.setStatus("pilite-cache-miss", `缓存未命中，约 ${miss.missedTokens} 个输入令牌未复用。`)
   })
   pi.on("tool_call", async (event, ctx) => {
-    if (["read", "ls", "grep", "find"].includes(event.toolName)) return
-    const target = event.input.command ?? event.input.path ?? ""
+    if (mode === "full" || (mode === "auto" && await projectRead(event, ctx.cwd))) return
+    const { toolName, input } = event
+    let target = toolName === "bash" || toolName === "powershell" ? input.command : input.path ?? "."
+    if (toolName === "grep" || toolName === "find") target += "\n" + input.pattern
     if (ctx.hasUI && await ctx.ui.confirm("允许执行 " + event.toolName + "？", ctx.cwd + "\n" + target)) return
     return { block: true, reason: "未获用户授权" }
   })

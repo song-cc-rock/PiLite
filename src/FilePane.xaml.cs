@@ -5,12 +5,13 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Microsoft.Win32;
 
 namespace PiLite;
 
 internal sealed partial class FilePane : UserControl
 {
-    public Action? CloseRequested, ExpandRequested;
+    public Action? CloseRequested, ExpandRequested, HideRequested;
     public Action<string>? Mention;
     public bool IsExpanded { set => ExpandIcon.Kind = value ? "compress" : "expand"; }
 
@@ -25,7 +26,8 @@ internal sealed partial class FilePane : UserControl
     {
         if (!TryClose()) return;
         Title.Text = Path.GetFileName(path);
-        Actions.Visibility = Visibility.Collapsed;
+        string ext = Path.GetExtension(path).ToLowerInvariant();
+        FileIcon.Kind = ext switch { ".md" or ".markdown" => "markdown", ".toml" => "toml", _ => "document" };
         Modes.Visibility = Visibility.Collapsed;
         try
         {
@@ -33,9 +35,8 @@ internal sealed partial class FilePane : UserControl
             file = Path.GetFullPath(path, this.root);
             relative = Path.GetRelativePath(this.root, file);
             CheckPath();
-            Location.Text = relative;
-            Title.ToolTip = Location.ToolTip = relative;
-            string ext = Path.GetExtension(file).ToLowerInvariant();
+            Location.Text = relative.Replace('\\', '/');
+            Title.ToolTip = file;
             bool image = ext is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".ico" or ".webp" or ".tiff";
             using var stream = File.OpenRead(file);
             int limit = image ? 20 : 2;
@@ -61,6 +62,7 @@ internal sealed partial class FilePane : UserControl
             }
             EditButton.Visibility = image ? Visibility.Collapsed : Visibility.Visible;
             SaveButton.Visibility = Visibility.Collapsed;
+            ShowMetadata(image);
             Actions.Visibility = Visibility.Visible;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or FormatException)
@@ -68,6 +70,27 @@ internal sealed partial class FilePane : UserControl
             Show(new TextBlock { Text = ex is DecoderFallbackException ? "仅支持 UTF-8 文本。" : ex.Message,
                 TextWrapping = TextWrapping.Wrap, Foreground = Theme.Muted });
         }
+    }
+
+    void ShowMetadata(bool image = false)
+    {
+        string type = Path.GetExtension(file).TrimStart('.').ToLowerInvariant() switch
+        {
+            "md" => "markdown", "cs" => "csharp", "ts" => "typescript", "js" => "javascript",
+            "" => "text", var extension => extension
+        };
+        int bytes = snapshot.Length;
+        string size = bytes < 1024 ? $"{bytes} B" : bytes < 1024 * 1024 ? $"{bytes / 1024d:F1} KB" : $"{bytes / 1048576d:F1} MB";
+        Metadata.Text = image ? $"{type} · {size}" : $"{type} · {original.AsSpan().Count('\n') + 1} lines · {size}";
+        Location.ToolTip = $"{file}\n{Metadata.Text}";
+    }
+
+    void FitDetails(object sender, SizeChangedEventArgs e)
+    {
+        int inset = ActualWidth <= 380 ? 8 : 12;
+        Toolbar.Padding = new(inset, 5, inset, 5);
+        Metadata.Visibility = e.NewSize.Width < 128 ? Visibility.Collapsed : Visibility.Visible;
+        Metadata.MaxWidth = Math.Max(0, e.NewSize.Width - 76);
     }
 
     // 每次读写都检查各级目录，防止经符号链接或目录联接离开项目。
@@ -97,6 +120,7 @@ internal sealed partial class FilePane : UserControl
             ReplaceUnchanged(bytes);
             snapshot = bytes;
             original = Editor.Text;
+            ShowMetadata();
             Changed();
             return true;
         }
@@ -104,6 +128,31 @@ internal sealed partial class FilePane : UserControl
         {
             Dialog.Error("未能保存文件", ex.Message);
             return false;
+        }
+    }
+
+    void SaveCopy(object sender, RoutedEventArgs e)
+    {
+        if (Dirty) return;
+        var dialog = new SaveFileDialog
+        {
+            Title = UiLanguage.T("另存为副本"),
+            FileName = $"{Path.GetFileNameWithoutExtension(file)}-copy{Path.GetExtension(file)}",
+            OverwritePrompt = false, AddExtension = false
+        };
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+        try
+        {
+            CheckPath();
+            if (File.Exists(dialog.FileName))
+                throw new IOException(UiLanguage.T("请选择新的文件名，不能覆盖已有文件。"));
+            // 只导出当前已加载的字节。即使用户选择了原件的别名，也不覆盖现有文件。
+            using var output = new FileStream(dialog.FileName, FileMode.CreateNew, FileAccess.Write);
+            output.Write(snapshot);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            Dialog.Error("未能保存文件", ex.Message);
         }
     }
 
@@ -137,9 +186,11 @@ internal sealed partial class FilePane : UserControl
         Editor.Clear();
         Editor.IsUndoEnabled = true;
         Display.Content = null;
+        Actions.Visibility = Visibility.Collapsed;
         snapshot = [];
         Title.ToolTip = Location.ToolTip = null;
-        file = relative = original = Location.Text = "";
+        file = relative = original = Title.Text = Location.Text = Metadata.Text = "";
+        Changed();
         return true;
     }
 
@@ -149,8 +200,20 @@ internal sealed partial class FilePane : UserControl
         Display.ScrollToTop();
         Display.Visibility = content == null ? Visibility.Collapsed : Visibility.Visible;
         Editor.Visibility = content == null ? Visibility.Visible : Visibility.Collapsed;
-        Source.Background = content == null ? Theme.Selected : Brushes.Transparent;
-        Preview.Background = content != null ? Theme.Selected : Brushes.Transparent;
+        WrapButton.Visibility = Editor.Visibility;
+        SourceFrame.Background = content == null ? Theme.Selected : Brushes.Transparent;
+        PreviewFrame.Background = content != null ? Theme.Selected : Brushes.Transparent;
+        Source.Foreground = content == null ? Theme.Ink : Theme.Muted;
+        Preview.Foreground = content != null ? Theme.Ink : Theme.Muted;
+    }
+
+    void ToggleWrap(object sender, RoutedEventArgs e)
+    {
+        bool wrap = Editor.TextWrapping == TextWrapping.NoWrap;
+        Editor.TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        Editor.HorizontalScrollBarVisibility = wrap ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+        WrapButton.Background = wrap ? Theme.Selected : Brushes.Transparent;
+        WrapButton.BorderBrush = wrap ? Theme.Accent : Theme.Line;
     }
 
     void Edit(object sender, RoutedEventArgs e)
@@ -162,8 +225,17 @@ internal sealed partial class FilePane : UserControl
         Editor.Focus();
     }
 
-    void Changed(object? sender = null, TextChangedEventArgs? e = null) =>
-        Title.Text = Path.GetFileName(file) + (Dirty ? " *" : "");
+    void Changed(object? sender = null, TextChangedEventArgs? e = null)
+    {
+        bool dirty = Dirty;
+        var mark = dirty ? Visibility.Visible : Visibility.Collapsed;
+        if (Modified.Visibility == mark) return;
+        Modified.Visibility = mark;
+        Status.Fill = dirty ? Theme.Accent : Theme.Success;
+        Status.SetResourceReference(ToolTipProperty, dirty ? "有未保存的修改" : "已载入文件");
+        CopyButton.IsEnabled = !dirty;
+        CopyButton.SetResourceReference(ToolTipProperty, dirty ? "请先保存修改，再另存为副本。" : "另存为副本");
+    }
 
     void Shortcut(object sender, KeyEventArgs e)
     {
@@ -173,6 +245,7 @@ internal sealed partial class FilePane : UserControl
     }
 
     void Close(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
+    void HidePanel(object sender, RoutedEventArgs e) => HideRequested?.Invoke();
     void Expand(object sender, RoutedEventArgs e) => ExpandRequested?.Invoke();
     void Reference(object sender, RoutedEventArgs e) => Mention?.Invoke(relative);
     void ShowSource(object sender, RoutedEventArgs e) => Show(null);

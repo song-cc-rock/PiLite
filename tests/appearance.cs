@@ -53,7 +53,9 @@ class AppearanceTest
             if (window.Background.ToString() != option.Background.ToString() || heading.Foreground.ToString() != window.Foreground.ToString())
                 throw new Exception(name + "没有同步更新窗口和文字");
         }
-        if (heading.Foreground.ToString() != "#FF202E2B" || TextOptions.GetTextRenderingMode(heading) != TextRenderingMode.Auto)
+        if (heading.Foreground.ToString() != "#FF202E2B" || TextOptions.GetTextRenderingMode(heading) != TextRenderingMode.Grayscale ||
+            TextOptions.GetTextHintingMode((Grid)window.Content) != TextHintingMode.Animated ||
+            TextOptions.GetTextHintingMode(tip) != TextHintingMode.Animated)
             throw new Exception("雾青标题或字体抗锯齿异常");
         Children(window).OfType<Button>().Single(b => Equals(b.ToolTip, window.FindResource("关闭设置"))).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (window.Background.ToString() != before) throw new Exception("取消后没有还原主题");

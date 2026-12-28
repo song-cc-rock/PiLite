@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
@@ -12,13 +12,54 @@ const temp = resolve(tmpdir())
 const cwd = mkdtempSync(join(temp, "pilite-pi-"))
 const target = join(cwd, "禁止写入.txt")
 const settings = join(cwd, "agent", "settings.json")
+const sessions = join(cwd, "PiLite", "sessions")
 const skill = join(cwd, "pilite-test", "SKILL.md")
 let calls = 0, failure
+
+async function checkApprovals() {
+  const root = join(cwd, "项目"), outside = join(cwd, "项目外")
+  for (const dir of ["src", ".pi", "links"]) mkdirSync(join(root, dir), { recursive: true })
+  mkdirSync(outside)
+  const file = "src/示例.cs"
+  for (const path of [file, ".pi/配置.md", ".env", "settings.json", "../项目外/外部.md"])
+    writeFileSync(join(root, path), "测试")
+  linkSync(join(outside, "外部.md"), join(root, "links/硬链接.md"))
+  symlinkSync(outside, join(root, "links/目录"), "junction")
+  // 每个档位独立加载扩展，只观察审批决定，不执行模拟工具。
+  delete process.env.PILITE_PROVIDER
+  delete process.env.PILITE_WINDOWS
+  for (const mode of ["ask", "auto", "full", "unknown"]) {
+    process.env.PILITE_APPROVAL = mode
+    const { default: approval } = await import("../runtime/approval.mjs?mode=" + mode)
+    assert.equal(process.env.PILITE_APPROVAL, undefined)
+    let call
+    approval({ on: (name, handler) => { if (name === "tool_call") call = handler } })
+    const check = async (toolName, input, safe = false) => {
+      let asked = false
+      const ctx = { cwd: root, hasUI: true, ui: { confirm() { asked = true; return false } } }
+      const decision = await call({ toolName, input }, ctx)
+      const expected = mode !== "full" && !(mode === "auto" && safe)
+      assert.equal(asked, expected, mode + " " + toolName + " " + JSON.stringify(input))
+      assert.equal(!!decision?.block, expected)
+    }
+    await check("read", { path: file }, true)
+    await check("read", { path: join(root, file) }, true)
+    await check("ls", {}, true)
+    await check("ls", { path: "src" }, true)
+    await check("ls", { path: "links" })
+    for (const path of [".env", "settings.json", ".pi/配置.md", "../项目外/外部.md", join(outside, "外部.md"),
+      "links/硬链接.md", "links/目录/外部.md", "src/示例.cs:附加.txt", "不存在.md"]) await check("read", { path })
+    for (const name of ["write", "edit", "grep", "find", "custom"]) await check(name, { path: file, pattern: "." })
+    await check("bash", { command: "pwd" })
+    await check("powershell", { command: "Get-Location" })
+  }
+}
 
 // 仅用临时目录和本机模拟接口验证工具范围、拒绝和允许执行、两类消息的交付时机。
 const server = createServer(async (req, res) => {
   try {
     assert.equal(req.url, "/v1/chat/completions")
+    assert.equal(req.headers.authorization, "Bearer !mock$test")
     let raw = ""
     for await (const part of req.setEncoding("utf8")) raw += part
     const data = JSON.parse(raw)
@@ -33,7 +74,7 @@ const server = createServer(async (req, res) => {
     if (++calls === 1) {
       assert.deepEqual(data.tools.map(t => t.function.name).sort(), ["powershell", "read", "write"])
       const actions = [["write", { path: target, content: "测试" }], ["powershell", { command: "Write-Output '禁止执行'" }],
-        ["powershell", { command: "Write-Output 'pilite-ok'" }]]
+        ["powershell", { command: "if ($env:PILITE_API_KEY_0) { throw '凭据未隔离' }; Write-Output 'pilite-ok'" }]]
       chunk({ role: "assistant", tool_calls: actions.map(([name, args], index) => ({
         index, id: "call_" + index, type: "function", function: { name, arguments: JSON.stringify(args) }
       })) })
@@ -61,6 +102,7 @@ const server = createServer(async (req, res) => {
 })
 
 try {
+  await checkApprovals()
   mkdirSync(dirname(settings))
   writeFileSync(settings, "{}")
   mkdirSync(dirname(skill))
@@ -68,21 +110,23 @@ try {
   server.listen(0, "127.0.0.1")
   await once(server, "listening")
   // 只传入运行所需的环境变量，避免加载真实账号或模型配置。
-  const pi = spawn(process.execPath, [
+  const start = (...args) => spawn(process.execPath, [
     join(runtime, "session.mjs"), "--no-extensions", "--tools", "read,write,powershell", "--cache-miss",
-    "--no-skills", "--skill", skill
+    "--no-skills", "--skill", skill, ...args
   ], { cwd, windowsHide: true, stdio: ["pipe", "pipe", "inherit"], env: {
     PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, COMSPEC: process.env.COMSPEC,
     HOME: cwd, USERPROFILE: cwd, APPDATA: cwd, LOCALAPPDATA: cwd, TEMP: cwd, TMP: cwd,
-    PI_CODING_AGENT_DIR: join(cwd, "agent"), PI_OFFLINE: "1",
+    PI_CODING_AGENT_DIR: join(cwd, "agent"), PI_CODING_AGENT_SESSION_DIR: sessions, PI_OFFLINE: "1",
+    PILITE_API_KEY_0: "!mock$test",
     PILITE_PROVIDER: JSON.stringify({ api: "openai-completions",
-      baseUrl: "http://127.0.0.1:" + server.address().port + "/v1", key: "", models: ["mock"] })
+      baseUrl: "http://127.0.0.1:" + server.address().port + "/v1", key: "PILITE_API_KEY_0", models: ["mock"] })
   } })
+  const pi = start()
   const closed = once(pi, "close")
-  const timer = setTimeout(() => { failure ??= Error("Pi RPC 测试超时"); pi.kill() }, 20000)
+  const timer = setTimeout(() => { failure ??= Error("Pi RPC 测试超时"); pi.kill() }, 45000)
   const send = packet => pi.stdin.write(JSON.stringify(packet) + "\n")
   const text = []
-  let ready = false, approved, missed = false, settled = false
+  let ready = false, approved, missed = false, settled = false, saved
   try {
     send({ type: "get_available_models", id: "1" })
     for await (const line of createInterface({ input: pi.stdout })) {
@@ -99,6 +143,8 @@ try {
         } else if (event.command === "set_steering_mode") send({ type: "set_follow_up_mode", mode: "all" })
         else if (event.command === "set_follow_up_mode") send({ type: "get_state" })
         else if (event.command === "get_state") {
+          saved = event.data.sessionFile
+          assert.equal(dirname(saved), sessions)
           assert.equal(event.data.steeringMode, "all")
           assert.equal(event.data.followUpMode, "all")
           send({ type: "prompt", id: "3", message: "测试工具审批" })
@@ -107,7 +153,7 @@ try {
         if (event.statusKey === "pilite-approval") ready = event.statusText === "ready"
         if (event.statusKey === "pilite-cache-miss") missed = true
         if (event.method === "confirm") {
-          if (event.title.includes("powershell") && event.message.endsWith("Write-Output 'pilite-ok'")) {
+          if (event.title.includes("powershell") && event.message.endsWith("if ($env:PILITE_API_KEY_0) { throw '凭据未隔离' }; Write-Output 'pilite-ok'")) {
             approved = event.id
             send({ type: "prompt", message: "立即引导", streamingBehavior: "steer" })
             send({ type: "prompt", message: "后续消息一", streamingBehavior: "followUp" })
@@ -127,7 +173,20 @@ try {
     assert(approved && missed && settled && !existsSync(target))
     assert.equal(readFileSync(settings, "utf8"), "{}")
     assert.deepEqual(text, ["已拒绝", "写入。", "已处理后续消息。"])
-    console.log("Pi 离线验证通过。覆盖自定义模型、技能、PowerShell 审批、消息队列、流式响应、缓存提示和配置隔离。")
+    const before = readFileSync(saved)
+    const resumed = start("--session", saved)
+    const finished = once(resumed, "close")
+    const responses = []
+    resumed.stdin.end('{"type":"get_entries","id":"4"}\n')
+    for await (const line of createInterface({ input: resumed.stdout })) {
+      const event = JSON.parse(line)
+      if (event.type === "response") responses.push(event)
+    }
+    assert.equal((await finished)[0], 0)
+    assert(responses[0].data.entries.some(entry => entry.message?.content?.some?.(part => part.text === "已处理后续消息。")))
+    assert.deepEqual(readFileSync(saved), before)
+    assert.equal(calls, 3)
+    console.log("Pi 离线验证通过。覆盖独立会话存储与恢复、三档工具审批、项目边界、自定义模型、技能、PowerShell、消息队列、流式响应、缓存提示和配置隔离。")
   } finally {
     clearTimeout(timer)
     if (pi.exitCode == null) pi.kill()

@@ -34,23 +34,16 @@ public partial class MainWindow
 
     async Task<bool> Connect()
     {
-        if (active == null || connecting) return false;
+        if (active == null || active.IsArchive || connecting) return false;
         if (reconnect && !busy) Disconnect();
-        if (agent is CodexAgent && !busy && agent.ContextWindow != state.WindowFor(active.Model))
-        {
-            Disconnect();
-            if (!state.Sessions.Contains(active)) active.Id = null;
-        }
         if (agent != null) return true;
         connecting = true;
         UpdateControls();
         Notify($"正在连接 {active.Engine}…");
         var current = active;
         bool useDefault = current.Model == null;
-        Agent client = current.Engine == "Codex" ? new CodexAgent() : new PiAgent();
+        var client = new PiAgent { Options = state, Approval = current.Approval };
         agent = client;
-        client.Options = state;
-        client.ContextWindow = state.WindowFor(current.Model);
         bool replay = Messages.Children.Count == 0 && historyBuffer.Count == 0;
         client.Received = (kind, text, detail) =>
         {
@@ -64,7 +57,8 @@ public partial class MainWindow
         };
         try
         {
-            await Task.Run(() => client.OpenAsync(current.Root, current.Id));
+            var sessionId = state.Sessions.Contains(current) ? current.Id : null;
+            await Task.Run(() => client.OpenAsync(current.Root, sessionId));
             // 等待已排队的初始化事件，防止默认模型覆盖用户随后选中的模型。
             await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.DataBind);
             if (client != agent) return false;
@@ -74,24 +68,18 @@ public partial class MainWindow
                 Disconnect();
                 return false;
             }
-            if (useDefault && client is PiAgent && current.Engine == state.Engine && !state.Sessions.Contains(current)
-                && current.Model?.StartsWith(state.DefaultProvider + "/") != true &&
+            if (useDefault && sessionId == null && current.Model?.StartsWith(state.DefaultProvider + "/") != true &&
                 models.FirstOrDefault(id => id.StartsWith(state.DefaultProvider + "/")) is {} preferred)
             {
                 current.Model = preferred;
                 current.Effort = null;
             }
-            if (current.Model == null || !models.Contains(current.Model))
+            if (useDefault && sessionId == null && !models.Contains(current.Model))
             {
                 current.Model = models[0];
                 current.Effort = null;
             }
-            Notify("");
-            if (client is CodexAgent && client.ContextWindow != state.WindowFor(current.Model))
-            {
-                connecting = false;
-                return await Connect();
-            }
+            Notify(models.Contains(current.Model) ? "" : UiLanguage.T("原模型不可用，请重新选择模型。"));
             return true;
         }
         catch (Exception ex)
@@ -115,13 +103,13 @@ public partial class MainWindow
             case "session": active.Id = text; break;
             case "models":
                 models = text.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                    .Where(id => !state.Disabled.Contains(active.Engine == "Codex" ? "codex/" + id : id)).ToArray();
+                    .Where(id => !state.Disabled.Contains(id)).ToArray();
                 break;
             case "effort":
                 if (!connecting) { active.Effort = text; UpdateControls(); }
                 break;
             case "model":
-                if (connecting && active.Model != null && models.Contains(active.Model)) break;
+                if (connecting && (active.Model != null || state.Sessions.Contains(active))) break;
                 active.Model = text;
                 active.Effort = detail;
                 UpdateControls();
@@ -212,7 +200,7 @@ public partial class MainWindow
             Input.Focus();
         };
         popup.Items.Add(copy);
-        popup.Items.Add(quote);
+        if (active?.IsArchive != true) popup.Items.Add(quote);
         popup.IsOpen = true;
     }
 
@@ -263,16 +251,23 @@ public partial class MainWindow
 
     void UpdateControls()
     {
-        var engine = active?.Engine ?? state.Engine;
-        ModelName.Text = active?.Model ?? engine + "  ·  " + UiLanguage.T("选择模型");
+        var archived = active?.IsArchive == true;
+        ArchiveBar.Visibility = archived ? Visibility.Visible : Visibility.Collapsed;
+        Composer.Visibility = ComposerTools.Visibility = archived ? Visibility.Collapsed : Visibility.Visible;
+        ModelName.Text = active?.Model ?? "Pi  ·  " + UiLanguage.T("选择模型");
         Level.Text = active?.Effort ?? UiLanguage.T("默认");
         Effort.Visibility = active?.Model != null && !active.Model.StartsWith("pilite") ? Visibility.Visible : Visibility.Collapsed;
         Compact.Visibility = active != null && state.Sessions.Contains(active) ? Visibility.Visible : Visibility.Collapsed;
-        Model.IsEnabled = Effort.IsEnabled = Compact.IsEnabled = !busy && !connecting && !sending;
+        Model.IsEnabled = Effort.IsEnabled = Compact.IsEnabled = !busy && !connecting && !sending && !archived;
+        Approval.Visibility = active != null ? Visibility.Visible : Visibility.Collapsed;
+        Approval.IsEnabled = Model.IsEnabled;
+        Approval.Content = UiLanguage.T(active?.Approval switch { "full" => "完全访问", "auto" => "帮我批准", _ => "请求批准" });
+        Approval.Foreground = active?.Approval == "full" ? Theme.Danger : Theme.Muted;
+        Approval.Background = active?.Approval == "full" ? Theme.DangerBg : Brushes.Transparent;
         Stop.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        FollowUp.Visibility = busy && agent is PiAgent ? Visibility.Visible : Visibility.Collapsed;
+        FollowUp.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         SendText.Text = UiLanguage.T(busy ? "引导" : "发送");
-        Input.IsEnabled = Attach.IsEnabled = active != null;
+        Input.IsEnabled = Attach.IsEnabled = active != null && !archived;
         Placeholder.Text = UiLanguage.T(active == null ? "先打开一个项目" : busy ? "输入补充指令…" : "输入任务，或从文件面板引用文件…");
         Changed();
     }
@@ -280,7 +275,7 @@ public partial class MainWindow
     void Changed(object? sender = null, TextChangedEventArgs? e = null)
     {
         Placeholder.Visibility = Input.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
-        Send.IsEnabled = active != null && !sending && !connecting && (!string.IsNullOrWhiteSpace(Input.Text) || Pictures.Children.Count > 0);
+        Send.IsEnabled = active is { IsArchive: false } && !sending && !connecting && (!string.IsNullOrWhiteSpace(Input.Text) || Pictures.Children.Count > 0);
     }
 
     string[] Images() => Pictures.Children.OfType<Button>().Select(b => (string)b.Tag).ToArray();
@@ -312,6 +307,7 @@ public partial class MainWindow
     async void Submit(object sender, RoutedEventArgs e)
     {
         if (!Send.IsEnabled || active == null || !await Connect() || agent == null) return;
+        if (active.Model == null || !models.Contains(active.Model)) { SelectModel(Model, e); return; }
         string text = Input.Text.Trim();
         var pictures = Images();
         bool steer = busy;
@@ -364,11 +360,12 @@ public partial class MainWindow
 
     async void Compress(object sender, RoutedEventArgs e)
     {
-        if (!await Connect() || agent == null) return;
+        if (!await Connect() || agent == null || active == null) return;
+        if (active.Model == null || !models.Contains(active.Model)) { SelectModel(Model, e); return; }
         busy = true;
         Notify(UiLanguage.T("正在压缩上下文…"));
         UpdateControls();
-        try { await agent.CompactAsync(); }
+        try { await agent.CompactAsync(active.Model); }
         catch (Exception ex) { busy = false; UpdateControls(); Notify(ex.Message, true); }
     }
 
@@ -379,6 +376,8 @@ public partial class MainWindow
         {
             active.Model = value;
             active.Effort = null;
+            Notify("");
+            if (state.Sessions.Contains(active)) SaveState();
             UpdateControls();
         });
     }
@@ -386,8 +385,38 @@ public partial class MainWindow
     void SelectEffort(object sender, RoutedEventArgs e)
     {
         if (active == null) return;
-        string[] values = active.Engine == "Pi" ? ["off", "minimal", "low", "medium", "high", "xhigh", "max"] : ["low", "medium", "high", "xhigh"];
+        string[] values = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
         Menu(Effort, values, active.Effort, value => { active.Effort = value; UpdateControls(); });
+    }
+
+    void SelectApproval(object sender, RoutedEventArgs e)
+    {
+        if (active is not { IsArchive: false } session) return;
+        var menu = new ContextMenu { PlacementTarget = Approval, Placement = PlacementMode.Top, Width = 310 };
+        void Add(string mode, string title, string detail)
+        {
+            var labels = new StackPanel();
+            var name = new TextBlock { Text = UiLanguage.T(title), FontWeight = FontWeights.Medium, FontSize = 13 };
+            if (mode == "full") name.Foreground = Theme.Danger;
+            labels.Children.Add(name);
+            labels.Children.Add(new TextBlock { Text = UiLanguage.T(detail), TextWrapping = TextWrapping.Wrap,
+                MaxWidth = 252, Margin = new(0,2,0,0), Foreground = Theme.Muted, FontSize = 11 });
+            var item = new MenuItem { Header = labels, IsChecked = session.Approval == mode };
+            System.Windows.Automation.AutomationProperties.SetName(item, UiLanguage.T(title));
+            item.Click += (_, _) =>
+            {
+                if (active != session || busy || sending || connecting || session.Approval == mode) return;
+                if (mode == "full" && !Dialog.Confirm(UiLanguage.T("此对话中的工具将不再请求批准，命令可访问项目外文件和网络。仅在信任此任务时开启。"), "完全访问")) return;
+                session.Approval = mode;
+                Disconnect();
+                UpdateControls();
+            };
+            menu.Items.Add(item);
+        }
+        Add("ask", "请求批准", "每次调用工具前都询问");
+        Add("auto", "帮我批准", "项目内普通文件读取和目录浏览自动放行，其余操作询问");
+        Add("full", "完全访问权限", "允许已启用的工具直接执行，包括命令和文件写入");
+        menu.IsOpen = true;
     }
 
     static void Menu(Button target, string[] values, string? selected, Action<string> choose)

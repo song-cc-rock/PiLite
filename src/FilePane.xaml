@@ -2,44 +2,88 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:PiLite" Background="{DynamicResource Surface}" Foreground="{DynamicResource Ink}" PreviewKeyDown="Shortcut">
+    <UserControl.Resources>
+        <Style x:Key="FileAction" TargetType="Button" BasedOn="{StaticResource QuietAction}">
+            <Setter Property="Width" Value="24"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="4,0,0,0"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+        </Style>
+        <Style x:Key="FileModeButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Padding" Value="6,0"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+        </Style>
+    </UserControl.Resources>
     <DockPanel>
         <Border DockPanel.Dock="Top" Height="36" Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
             <DockPanel>
-                <Button DockPanel.Dock="Right" Width="36" Click="Expand" ToolTip="{DynamicResource '切换放大'}">
-                    <local:Icon x:Name="ExpandIcon" Kind="expand"/>
-                </Button>
-                <Border DockPanel.Dock="Left" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0" Padding="12,0,6,0">
+                <Border DockPanel.Dock="Right" Background="{DynamicResource Selected}" BorderBrush="{DynamicResource Line}" BorderThickness="1,0,0,0">
+                    <Button Width="35" Click="HidePanel" ToolTip="{DynamicResource '隐藏文件面板'}" AutomationProperties.Name="{DynamicResource '隐藏文件面板'}">
+                        <local:Icon Kind="panelRight" Width="16" Height="16"/>
+                    </Button>
+                </Border>
+                <Border DockPanel.Dock="Right" Background="{DynamicResource Selected}" BorderBrush="{DynamicResource Line}" BorderThickness="1,0,0,0">
+                    <Button Width="35" Click="Expand" ToolTip="{DynamicResource '切换放大'}" AutomationProperties.Name="{DynamicResource '切换放大'}">
+                        <local:Icon x:Name="ExpandIcon" Kind="expand" Width="16" Height="16"/>
+                    </Button>
+                </Border>
+                <Border DockPanel.Dock="Left" MinWidth="80" MaxWidth="180" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0" Padding="12,0,6,0">
                     <DockPanel>
-                        <local:Icon Kind="document" Margin="0,0,6,0"/>
-                        <Button DockPanel.Dock="Right" Width="24" Height="24" Margin="4,0,0,0" Click="Close" ToolTip="{DynamicResource '关闭文件'}">
+                        <local:Icon x:Name="FileIcon" Kind="document" Width="13" Height="13" Margin="0,0,6,0"/>
+                        <Button DockPanel.Dock="Right" Width="24" Height="24" Margin="6,0,0,0" Click="Close" ToolTip="{DynamicResource '关闭文件'}" AutomationProperties.Name="{DynamicResource '关闭文件'}">
                             <local:Icon Kind="close"/>
                         </Button>
+                        <TextBlock x:Name="Modified" DockPanel.Dock="Right" Text="*" Margin="3,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"
+                                   Foreground="{DynamicResource Accent}" ToolTip="{DynamicResource '有未保存的修改'}"/>
                         <TextBlock x:Name="Title" VerticalAlignment="Center" FontSize="12" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
                     </DockPanel>
                 </Border>
                 <Border/>
             </DockPanel>
         </Border>
-        <Border DockPanel.Dock="Top" Height="35" Padding="12,5,6,5" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
+        <Border x:Name="Toolbar" DockPanel.Dock="Top" Height="35" Padding="12,5" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
             <DockPanel>
-                <StackPanel x:Name="Actions" Orientation="Horizontal" DockPanel.Dock="Right">
-                    <Button Width="25" ToolTip="{DynamicResource '引用文件'}" Click="Reference" Content="@" FontSize="15"/>
-                    <Button x:Name="EditButton" Width="25" ToolTip="{DynamicResource '编辑'}" Click="Edit">
+                <StackPanel x:Name="Actions" Orientation="Horizontal" DockPanel.Dock="Right" Visibility="Collapsed">
+                    <Ellipse x:Name="Status" Width="7" Height="7" Margin="8,0,4,0" Fill="{DynamicResource Success}" ToolTip="{DynamicResource '已载入文件'}"/>
+                    <Button x:Name="EditButton" Style="{StaticResource FileAction}" ToolTip="{DynamicResource '编辑'}" Click="Edit">
                         <local:Icon Kind="edit"/>
                     </Button>
-                    <Button x:Name="SaveButton" Width="25" ToolTip="{DynamicResource '保存 (Ctrl+S)'}" Click="SaveClicked">
+                    <Button x:Name="SaveButton" Style="{StaticResource FileAction}" ToolTip="{DynamicResource '保存 (Ctrl+S)'}" Click="SaveClicked">
                         <local:Icon Kind="save"/>
                     </Button>
-                    <StackPanel x:Name="Modes" Orientation="Horizontal" Margin="5,0,0,0">
-                        <Button x:Name="Source" MinWidth="48" FontSize="11" Content="{DynamicResource '源码'}" Click="ShowSource"/>
-                        <Button x:Name="Preview" MinWidth="48" FontSize="11" Content="{DynamicResource '预览'}" Click="ShowPreview"/>
-                    </StackPanel>
+                    <Button Style="{StaticResource FileAction}" ToolTip="{DynamicResource '引用文件'}" Click="Reference">
+                        <local:Icon Kind="mention"/>
+                    </Button>
+                    <Button x:Name="WrapButton" Style="{StaticResource FileAction}" ToolTip="{DynamicResource '自动换行'}" Click="ToggleWrap">
+                        <local:Icon Kind="wrap"/>
+                    </Button>
+                    <Border x:Name="Modes" Height="24" Margin="6,0,0,0" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="5">
+                        <StackPanel Orientation="Horizontal">
+                            <Border x:Name="SourceFrame" CornerRadius="4,0,0,4">
+                                <Button x:Name="Source" Style="{StaticResource FileModeButton}" Content="{DynamicResource '源码'}" Click="ShowSource"/>
+                            </Border>
+                            <Border Width="1" Background="{DynamicResource Line}"/>
+                            <Border x:Name="PreviewFrame" CornerRadius="0,4,4,0">
+                                <Button x:Name="Preview" Style="{StaticResource FileModeButton}" Content="{DynamicResource '预览'}" Click="ShowPreview"/>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                    <Button x:Name="CopyButton" Style="{StaticResource FileAction}" Margin="6,0,0,0" ToolTipService.ShowOnDisabled="True"
+                            ToolTip="{DynamicResource '另存为副本'}" Click="SaveCopy">
+                        <local:Icon Kind="download"/>
+                    </Button>
                 </StackPanel>
-                <TextBlock x:Name="Location" FontSize="11" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <DockPanel SizeChanged="FitDetails" TextElement.FontSize="11" TextElement.Foreground="{DynamicResource Muted}">
+                    <TextBlock x:Name="Metadata" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0"
+                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="Location" FontFamily="{StaticResource MonoFont}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
             </DockPanel>
         </Border>
         <Grid>
-            <TextBox x:Name="Editor" Padding="12" FontFamily="{StaticResource MonoFont}" FontSize="13" TextBlock.LineHeight="20.8"
+            <TextBox x:Name="Editor" IsReadOnly="True" Padding="12" FontFamily="{StaticResource MonoFont}" FontSize="13" TextBlock.LineHeight="20.8"
                 Background="{DynamicResource Surface}" BorderThickness="0" AcceptsReturn="True" AcceptsTab="True"
                 HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" TextChanged="Changed"/>
             <ScrollViewer x:Name="Display" Padding="24,18" VerticalScrollBarVisibility="Auto"/>

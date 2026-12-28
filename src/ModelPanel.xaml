@@ -53,13 +53,16 @@
         </Border>
         <Grid Margin="20,20,20,0">
             <DockPanel x:Name="Details">
-                <WrapPanel DockPanel.Dock="Top" HorizontalAlignment="Right" Margin="0,0,0,10">
-                    <TextBlock x:Name="Connection" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="200" Margin="0,0,2,0"/>
-                    <Button x:Name="Default" Style="{StaticResource Action}" Content="{DynamicResource '设为默认'}" Click="MakeDefault"/>
-                    <Button x:Name="Login" Style="{StaticResource PrimaryAction}" Margin="8,0,0,0" Click="SignIn" Content="{DynamicResource '登录'}"/>
-                    <Button x:Name="Edit" Style="{StaticResource Action}" Click="EditProvider" Content="{DynamicResource '编辑'}"/>
-                    <Button x:Name="Delete" Style="{StaticResource Action}" Foreground="{DynamicResource Danger}" BorderBrush="{DynamicResource Danger}" Background="{DynamicResource DangerBg}" Click="Remove" Content="{DynamicResource '删除'}"/>
-                </WrapPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <TextBlock x:Name="TypeLabel" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource Muted}" FontSize="11" FontWeight="SemiBold"/>
+                    <WrapPanel HorizontalAlignment="Right">
+                        <TextBlock x:Name="Connection" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="200" Margin="0,0,2,0"/>
+                        <Button x:Name="Default" Visibility="Collapsed" Style="{StaticResource Action}" Content="{DynamicResource '设为默认'}" Click="MakeDefault"/>
+                        <Button x:Name="Login" Visibility="Collapsed" Style="{StaticResource PrimaryAction}" Margin="8,0,0,0" Click="SignIn" Content="{DynamicResource '登录'}"/>
+                        <Button x:Name="Edit" Visibility="Collapsed" Style="{StaticResource Action}" Click="EditProvider" Content="{DynamicResource '编辑'}"/>
+                        <Button x:Name="Delete" Visibility="Collapsed" Style="{StaticResource Action}" Foreground="{DynamicResource Danger}" BorderBrush="{DynamicResource Danger}" Background="{DynamicResource DangerBg}" Click="Remove" Content="{DynamicResource '删除'}"/>
+                    </WrapPanel>
+                </DockPanel>
                 <DockPanel DockPanel.Dock="Top">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button Style="{StaticResource Action}" Click="EnableGroup" Content="{DynamicResource '全部开启'}"/>
@@ -79,13 +82,9 @@
                     <ScrollViewer x:Name="List" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Rows" Margin="10,0"/></ScrollViewer>
                 </Border>
             </DockPanel>
-            <TextBlock x:Name="TypeLabel" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="0,7" Foreground="{DynamicResource Muted}" FontSize="11" FontWeight="SemiBold"/>
             <ScrollViewer x:Name="Editor" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="0,0,10,14">
-                    <DockPanel>
-                        <Button x:Name="Restore" Style="{StaticResource Action}" DockPanel.Dock="Right" Click="RestoreCodex" Content="{DynamicResource '添加 Codex 订阅'}"/>
-                        <TextBlock x:Name="EditTitle" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                    </DockPanel>
+                    <TextBlock x:Name="EditTitle" FontSize="14" FontWeight="SemiBold"/>
                     <TextBlock Text="{DynamicResource '供应商名称'}" Style="{StaticResource Label}"/>
                     <TextBox x:Name="VendorName" AutomationProperties.Name="{DynamicResource '供应商名称'}"/>
                     <TextBlock Text="{DynamicResource '接口协议'}" Style="{StaticResource Label}"/>
