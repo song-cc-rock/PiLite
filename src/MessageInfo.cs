@@ -137,6 +137,7 @@ public partial class MainWindow
             var toggle = Disclosure(new DockPanel { Children = { turn.CostLabel, turn.Summary } }, turn.Steps, false);
             AutomationProperties.SetLabeledBy(toggle, turn.Summary);
             toggle.HorizontalAlignment = HorizontalAlignment.Left;
+            toggle.Background = Brushes.Transparent;
             Messages.Children.Add(toggle);
             Messages.Children.Add(turn.Steps);
         }
