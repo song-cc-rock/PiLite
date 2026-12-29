@@ -105,21 +105,30 @@ public partial class MainWindow
             FontSize = 11, Foreground = Theme.Muted });
     }
 
-    Button Disclosure(DockPanel row, FrameworkElement content, bool tool)
+    Button Disclosure(DockPanel row, FrameworkElement content, bool tool, Action? load = null)
     {
         var arrow = new Icon { Kind = tool ? "chevDown" : "chevRight", Margin = tool ? new(6, 0, 0, 0) : new(0, 0, 6, 0) };
         DockPanel.SetDock(arrow, tool ? Dock.Right : Dock.Left);
         row.Children.Insert(0, arrow);
         var button = new Button { Content = row, Padding = tool ? new(10, 6, 10, 6) : new(0, 4, 4, 4),
             HorizontalContentAlignment = HorizontalAlignment.Stretch };
-        content.Visibility = Visibility.Collapsed;
+        void SetExpanded(bool expand)
+        {
+            if (expand && load != null)
+            {
+                load();
+                load = null;
+            }
+            if (tool) arrow.RenderTransform = expand ? new RotateTransform(180, 7, 7) : null;
+            else arrow.Kind = expand ? "chevDown" : "chevRight";
+            content.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+        }
+        SetExpanded(state.ExpandThinking);
         button.Click += (_, _) =>
         {
             bool expand = content.Visibility == Visibility.Collapsed;
             if (expand && button.IsVisible) follow = false;
-            if (tool) arrow.RenderTransform = expand ? new RotateTransform(180, 7, 7) : null;
-            else arrow.Kind = expand ? "chevDown" : "chevRight";
-            content.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+            SetExpanded(expand);
         };
         return button;
     }
@@ -209,21 +218,18 @@ public partial class MainWindow
         row.Children.Add(new TextBlock { Text = detail?.ReplaceLineEndings(" "), FontFamily = mono, Foreground = Theme.Muted,
             FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis });
         var body = new StackPanel();
-        var button = Disclosure(row, body, true);
-        AutomationProperties.SetName(button, title + " " + detail);
-        button.Click += (_, _) =>
+        var button = Disclosure(row, body, true, () =>
         {
-            if (body.Children.Count != 0) return;
             var output = !thinking && info?.Output == "" ? UiLanguage.T("无输出") : info?.Output;
             foreach (var part in new[] { info?.Command ?? detail, output })
                 if (!string.IsNullOrEmpty(part)) body.Children.Add(new TextBox { Text = part, IsReadOnly = true,
                     TextWrapping = TextWrapping.Wrap, FontFamily = mono, BorderThickness = new(0), Padding = new(6, 4, 6, 4), IsUndoEnabled = false,
                     MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new(6, 0, 6, 6) });
-        };
+        });
+        AutomationProperties.SetName(button, title + " " + detail);
         panel.Children.Add(new Border { CornerRadius = new(7), BorderThickness = new(1), Margin = new(0, 2, 0, 6),
             BorderBrush = failed ? Theme.Danger : Theme.Line, Background = thinking ? Theme.Surface : failed ? Theme.DangerBg : Theme.SuccessBg,
             Child = new StackPanel { Children = { button, body } } });
-        if (thinking && state.ExpandThinking) button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
     static DockPanel Footer(MessageInfo? info, string? text)

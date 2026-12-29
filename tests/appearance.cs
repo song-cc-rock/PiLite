@@ -373,6 +373,9 @@ class AppearanceTest
         }
         var receive = typeof(MainWindow).GetMethod("Receive", flags)!;
         void Emit(string kind, string value) => receive.Invoke(window, [kind, value, null]);
+        var expandThinking = state.GetType().GetProperty("ExpandThinking")!;
+        var originalExpand = expandThinking.GetValue(state);
+        expandThinking.SetValue(state, false);
         Emit("meta", """{"role":"assistant","toolCalls":1,"usage":{"cost":{"total":0.12}}}""");
         Emit("meta", """{"role":"toolResult","command":"git status","output":"clean","durationMs":1700}""");
         Emit("tool", "bash");
@@ -450,6 +453,19 @@ class AppearanceTest
         Children(steps).OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (!steps.IsVisible || !Children(steps).OfType<TextBox>().Any(t => t.IsVisible && t.Text == "clean"))
             throw new Exception("展开工具应显示执行输出");
+        expandThinking.SetValue(state, true);
+        Emit("meta", """{"role":"assistant","toolCalls":1}""");
+        Emit("thinking", "检查工作区");
+        Emit("meta", """{"role":"toolResult","command":"git status","output":"clean"}""");
+        Emit("tool", "bash");
+        window.UpdateLayout();
+        var expandedSteps = messages.Children.OfType<StackPanel>().Last();
+        var visibleDetails = Children(expandedSteps).OfType<TextBox>().Where(t => t.IsVisible).Select(t => t.Text).ToArray();
+        if (!expandedSteps.IsVisible || !visibleDetails.Contains("检查工作区") || !visibleDetails.Contains("clean"))
+            throw new Exception("开启默认展开后，步骤、思考和工具输出应直接可见");
+        messages.Children.OfType<Button>().Last().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (expandedSteps.Visibility != Visibility.Collapsed) throw new Exception("默认展开的步骤仍应支持手动收起");
+        expandThinking.SetValue(state, originalExpand);
         typeof(MainWindow).GetMethod("LeaveChat", flags)!.Invoke(window, null);
         active.SetValue(window, null);
         background.Invoke(window, [session, client, "stopped", "", null]);

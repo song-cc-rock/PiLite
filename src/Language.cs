@@ -456,7 +456,7 @@ internal static class UiLanguage
 
         ["会话"] = ("對話", "Chats"),
         ["在当前任务结束后送达"] = ("目前工作完成後傳送", "Send after this task finishes"),
-        ["默认展开思考块"] = ("預設展開思考區塊", "Expand reasoning by default"),
+        ["默认展开思考和工具调用"] = ("預設展開思考和工具呼叫", "Expand reasoning and tool calls by default"),
         ["选中文字时显示操作浮窗"] = ("選取文字時顯示工具列", "Show actions when selecting text"),
         ["逐条送达"] = ("逐一傳送", "One at a time"),
         ["一次全部送达"] = ("一次全部傳送", "All at once"),
