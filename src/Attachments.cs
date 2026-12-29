@@ -88,7 +88,7 @@ public partial class MainWindow
         CheckPixels(source);
         string folder = Attachments().FirstOrDefault(a => a.Temporary) is { } previous
             ? Path.GetDirectoryName(previous.Path)! : Path.Combine(state.ChatRoot, "temp", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(folder);
+        SessionFiles.CreatePrivateDirectory(folder);
         var path = Path.Combine(folder, $"Screenshot-{Guid.NewGuid():N}.png");
         var item = new Attachment(path, Title: UiLanguage.T("截图") + DateTime.Now.ToString(" HH:mm:ss"), Temporary: true);
         var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write);

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -65,16 +66,29 @@ internal sealed partial class Settings : UserControl
 
     void Cancel(object sender, RoutedEventArgs e) => Close?.Invoke(false);
 
-    string SelectedChatDirectory => ChatPath.Text.Equals(Preferences.DefaultChatDirectory, StringComparison.OrdinalIgnoreCase) ? "" : ChatPath.Text;
 
     void SetChatDirectory(string path)
     {
         ChatPath.Text = path;
-        ResetChatPath.IsEnabled = SelectedChatDirectory.Length != 0;
+        ResetChatPath.IsEnabled = !path.Equals(Preferences.DefaultChatDirectory, StringComparison.OrdinalIgnoreCase);
         if (Hint.Text == UiLanguage.T("只支持本地路径")) SelectTab(General, new());
     }
 
     void ResetChatDirectory(object sender, RoutedEventArgs e) => SetChatDirectory(Preferences.DefaultChatDirectory);
+
+    void OpenSessions(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (!Directory.Exists(Preferences.SessionsPath)) throw new DirectoryNotFoundException();
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                "explorer.exe")) { ArgumentList = { Preferences.SessionsPath } });
+        }
+        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception)
+        {
+            Hint.Text = UiLanguage.T("无法打开该目录，请检查路径和访问权限。");
+        }
+    }
 
     void ChooseChatDirectory(object sender, RoutedEventArgs e)
     {
@@ -84,6 +98,11 @@ internal sealed partial class Settings : UserControl
         if (picker.FolderName.StartsWith(@"\\"))
         {
             Hint.Text = UiLanguage.T("只支持本地路径");
+            return;
+        }
+        if (Preferences.InAppFolder(picker.FolderName))
+        {
+            Hint.Text = UiLanguage.T("请勿将数据放在程序文件夹内，卸载时该文件夹会被删除。");
             return;
         }
         SetChatDirectory(picker.FolderName);
@@ -133,7 +152,7 @@ internal sealed partial class Settings : UserControl
             options.Language = (string)Languages.Children.Cast<RadioButton>().Single(b => b.IsChecked == true).Tag;
             var retention = Retention.Children.Cast<RadioButton>().Single(b => b.IsChecked == true);
             var previous = (options.ChatDirectory, options.RetentionDays);
-            options.ChatDirectory = SelectedChatDirectory;
+            options.ChatDirectory = ChatPath.Text;
             options.RetentionDays = int.Parse((string)retention.Tag);
             try { options.Save(Theme.Current); }
             catch { (options.ChatDirectory, options.RetentionDays) = previous; throw; }

@@ -170,6 +170,7 @@
                             <DockPanel Margin="0,24,0,6">
                                 <Button x:Name="ResetChatPath" DockPanel.Dock="Right" Click="ResetChatDirectory"
                                         Content="{DynamicResource '恢复默认'}" Padding="8,4"/>
+                                <Button DockPanel.Dock="Right" Click="OpenSessions" Content="{DynamicResource '打开历史目录'}" Padding="8,4"/>
                                 <TextBlock Text="{DynamicResource '对话工作目录'}" Style="{StaticResource Section}"
                                            VerticalAlignment="Center" Margin="0"/>
                             </DockPanel>
@@ -185,7 +186,7 @@
                                          VerticalContentAlignment="Center" Background="{DynamicResource Paper}" FontFamily="{StaticResource MonoFont}"
                                          AutomationProperties.Name="{DynamicResource '对话工作目录'}"/>
                             </DockPanel>
-                            <TextBlock Text="{DynamicResource '无需选择项目即可发送消息。每个新对话使用独立子目录，已有项目路径不变。'}"
+                            <TextBlock Text="{DynamicResource '历史与图片保存在 sessions，独立工作区在 workspaces，临时截图在 temp。更改目录后重启迁移历史，原记录保留，已有项目路径不变。'}"
                                        FontSize="11" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                             <DockPanel Margin="0,22,0,0">
                                 <Border Style="{StaticResource Segments}">

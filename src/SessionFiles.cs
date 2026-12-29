@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Win32.SafeHandles;
@@ -24,15 +26,40 @@ internal static class SessionFiles
 
     static string FileName(string stamp, string id) => $"{stamp.Replace(':', '-').Replace('.', '-')}_{id}.jsonl";
 
-    static StreamReader Open(Session session, out string id)
+    static void CheckPath(string path)
+    {
+        if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\") || path.AsSpan(2).Contains(':')) throw Invalid();
+        for (string? part = path; part != null; part = Path.GetDirectoryName(part))
+            if (File.GetAttributes(part).HasFlag(FileAttributes.ReparsePoint)) throw Invalid();
+    }
+
+    // D 盘根目录可能向所有本机用户开放。新建的数据目录不继承这些权限。
+    internal static void CreatePrivateDirectory(string path)
+    {
+        if (!Directory.Exists(path))
+        {
+            var parent = Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            CheckPath(parent.FullName);
+            using var user = WindowsIdentity.GetCurrent();
+            var security = new DirectorySecurity();
+            security.SetAccessRuleProtection(true, false);
+            foreach (var sid in new[] { user.User!, new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+                new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null) })
+                security.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl,
+                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            new DirectoryInfo(path).Create(security);
+        }
+        CheckPath(path);
+    }
+
+    static StreamReader Open(Session session, out string id, FileShare share = FileShare.ReadWrite)
     {
         var path = session.Id;
         if (session.Engine != "Pi" || path == null || !Path.IsPathFullyQualified(path)
             || !string.Equals(Path.GetDirectoryName(path), Preferences.SessionsPath, StringComparison.OrdinalIgnoreCase)
             || !path.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase)) throw Invalid();
-        for (var part = path; part != null; part = Path.GetDirectoryName(part))
-            if (File.GetAttributes(part).HasFlag(FileAttributes.ReparsePoint)) throw Invalid();
-        var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+        CheckPath(path);
+        var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, share));
         try
         {
             if (!GetFileInformationByHandleEx(((FileStream)reader.BaseStream).SafeFileHandle, 1, out var info, 24) || info.Links != 1)
@@ -55,6 +82,52 @@ internal static class SessionFiles
             if (ex is JsonException) throw Invalid();
             throw;
         }
+    }
+
+    // 按字节复制，保留嵌入图片、分支、工具输出和原始时间。只允许用同一会话的完整版本替换旧快照。
+    internal static string CopyTo(Session session, string directory)
+    {
+        using var reader = Open(session, out _, FileShare.Read);
+        var source = reader.BaseStream;
+        var target = Path.Combine(directory, Path.GetFileName(session.Id!));
+        bool exists = File.Exists(target);
+        if (exists)
+        {
+            CheckPath(target);
+            using var previous = File.OpenRead(target);
+            if (!GetFileInformationByHandleEx(previous.SafeFileHandle, 1, out var info, 24) || info.Links != 1 ||
+                !MatchesPrefix(source, previous)) throw new IOException($"同名会话内容不同，未覆盖：{target}");
+            if (previous.Length == source.Length) return target;
+        }
+        var temp = target + $".{Guid.NewGuid():N}.tmp";
+        try
+        {
+            using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+            {
+                source.Position = 0;
+                source.CopyTo(output);
+                output.Flush(true);
+                if (output.Length != source.Length || !MatchesPrefix(source, output)) throw Invalid();
+            }
+            File.SetLastWriteTimeUtc(temp, File.GetLastWriteTimeUtc(session.Id!));
+            File.Move(temp, target, exists);
+            return target;
+        }
+        finally { File.Delete(temp); }
+    }
+
+    static bool MatchesPrefix(Stream source, Stream copy)
+    {
+        if (copy.Length > source.Length) return false;
+        source.Position = copy.Position = 0;
+        byte[] left = new byte[65536], right = new byte[65536];
+        int count;
+        while ((count = copy.Read(right)) > 0)
+        {
+            source.ReadExactly(left.AsSpan(0, count));
+            if (!left.AsSpan(0, count).SequenceEqual(right.AsSpan(0, count))) return false;
+        }
+        return true;
     }
 
     internal static string ReadId(Session session)

@@ -78,12 +78,15 @@ internal sealed class Preferences
 {
     static readonly string DirectoryPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PiLite");
     static readonly string Location = Path.Combine(DirectoryPath, "state.json");
-    internal static readonly string SessionsPath = Path.Combine(DirectoryPath, "sessions");
+    internal static string SessionsPath = Path.Combine(DirectoryPath, "sessions");
+    // 记录最后一次成功切换的路径。修改工作目录时不能让运行中的 Agent 和索引分属两处。
+    public string? SessionDirectory { get; set; }
     internal static readonly string CatalogPath = Path.Combine(DirectoryPath, "models-store.json");
     public string ChatDirectory { get; set; } = "";
     public int RetentionDays { get; set; }
-    internal static string DefaultChatDirectory => Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) is { Length: > 0 } docs
-        ? Path.Combine(docs, "PiLite") : Path.Combine(DirectoryPath, "workspaces");
+    internal static string DefaultChatDirectory => Directory.Exists(@"D:\") && new DriveInfo("D").DriveType == DriveType.Fixed
+        ? @"D:\PiLite" : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) is { Length: > 0 } docs
+            ? Path.Combine(docs, "PiLite") : Path.Combine(DirectoryPath, "workspaces");
     internal string ChatRoot => string.IsNullOrWhiteSpace(ChatDirectory) ? DefaultChatDirectory : ChatDirectory;
     public string DefaultProvider { get; set; } = "";
     public bool ImportPi { get; set; }
@@ -134,6 +137,39 @@ internal sealed class Preferences
         if (!json.RootElement.TryGetProperty(nameof(ExpandSteps), out _)) state.ExpandSteps = state.ExpandThinking;
         if (state.DefaultProvider == "codex") state.DefaultProvider = "openai";
         return state;
+    }
+
+    internal static bool InAppFolder(string path) => Path.GetFullPath(path).TrimEnd('\\')
+        .Equals(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase) ||
+        Path.GetFullPath(path).StartsWith(AppContext.BaseDirectory, StringComparison.OrdinalIgnoreCase);
+
+    internal void InitializeSessions()
+    {
+        SessionsPath = SessionDirectory ?? Path.Combine(DirectoryPath, "sessions");
+        var root = Path.GetFullPath(ChatRoot);
+        if (InAppFolder(root)) throw new IOException(UiLanguage.T("请勿将数据放在程序文件夹内，卸载时该文件夹会被删除。"));
+        var target = Path.Combine(root, "sessions");
+        SessionFiles.CreatePrivateDirectory(target);
+        if (string.Equals(target, SessionDirectory, StringComparison.OrdinalIgnoreCase)) return;
+
+        // 全部文件校验完成后才原子更新索引。异常或中断时仍可从旧路径继续，重试会复用已校验的副本。
+        var moves = Sessions.Where(s => s.Engine == "Pi" && s.Id != null)
+            .Select(s => (Session: s, Old: s.Id!, New: SessionFiles.CopyTo(s, target))).ToArray();
+        var previous = (ChatDirectory, SessionDirectory);
+        try
+        {
+            foreach (var move in moves) move.Session.Id = move.New;
+            ChatDirectory = root;
+            SessionDirectory = target;
+            Save();
+            SessionsPath = target;
+        }
+        catch
+        {
+            foreach (var move in moves) move.Session.Id = move.Old;
+            (ChatDirectory, SessionDirectory) = previous;
+            throw;
+        }
     }
 
     public void Save(string? themeName = null)

@@ -18,6 +18,8 @@ Chat about your code, inspect tool calls, edit files, and switch Git worktrees i
 2. Open **Settings → Models**. Choose an existing model, sign in to OpenAI, or select **Add provider**.
 3. Open a project you trust and ask “What changed on this branch?” Type `@` to reference a file or `/` to browse commands.
 
+New installs prefer `D:\PiLite` on a fixed D: drive. Otherwise the app installs per user and data defaults to Documents\PiLite. The chat directory contains `sessions` (including embedded images), `workspaces`, and `temp`. On upgrade or after a directory change, restart PiLite to copy and verify indexed Pi sessions. Original files are kept as backups. Settings and the index remain in `%LOCALAPPDATA%\PiLite`.
+
 PiLite saves chats locally and sends requests to your chosen model provider. Approved commands can access files outside the project.
 
 Before updating, right-click the tray icon and choose **Quit PiLite**. Updates keep your settings and chats.

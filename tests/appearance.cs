@@ -24,7 +24,7 @@ class AppearanceTest
         var send = (Button)window.FindName("Send");
         const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
         bool Paste(DataObject data) => (bool)typeof(MainWindow).GetMethod("TryPaste", flags)!.Invoke(window, [data])!;
-        string[] Paths(bool temporary) => pictures.Children.Cast<Button>().Select(b => b.Tag)
+        string[] Paths(bool temporary) => pictures.Children.Cast<Border>().Select(b => b.Tag)
             .Where(tag => (bool)tag.GetType().GetProperty("Temporary")!.GetValue(tag)! == temporary)
             .Select(tag => (string)tag.GetType().GetProperty("Path")!.GetValue(tag)!).ToArray();
         if (active.GetValue(window) != null || !input.IsEnabled || input.IsReadOnly || send.IsEnabled ||
@@ -65,12 +65,15 @@ class AppearanceTest
                 if (!Equals(active.FieldType.GetProperty("Approval", flags)!.GetValue(session), "full"))
                     throw new Exception("新对话应默认使用完全访问");
                 var root = (string)active.FieldType.GetProperty("Root")!.GetValue(session)!;
-                if (!Directory.Exists(root) || Path.GetDirectoryName(root) != temp.FullName || input.Text != "首页草稿" ||
+                if (!Directory.Exists(root) || Path.GetDirectoryName(root) != Path.Combine(temp.FullName, "workspaces") || input.Text != "首页草稿" ||
                     !Paths(true).SequenceEqual(shots) || !Paths(false).SequenceEqual([image, note]))
                     throw new Exception("独立工作区应在指定目录创建并保留文字和附件");
             }
-            foreach (var button in pictures.Children.Cast<Button>().ToArray())
-                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            foreach (var card in pictures.Children.Cast<Border>().ToArray())
+            {
+                var remove = card.Child as Button ?? ((StackPanel)card.Child).Children.OfType<Button>().Last();
+                remove.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }
             if (pictures.Children.Count != 0 || shots.Any(File.Exists) || !File.Exists(image) || !File.Exists(note))
                 throw new Exception("移除附件应只清理临时截图");
         }
@@ -179,6 +182,13 @@ class AppearanceTest
         // 先处理启动事件，避免测试刷新消息时再由 StartupUri 打开第二个窗口。
         app.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
         app.InitializeComponent();
+        if (Environment.GetEnvironmentVariable("PILITE_SMOKE") is { Length: > 0 } isolated &&
+            isolated == Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData))
+        {
+            var storage = Directory.CreateDirectory(Path.Combine(isolated, "PiLite")).FullName;
+            var config = Path.Combine(storage, "state.json");
+            if (!File.Exists(config)) File.WriteAllText(config, JsonSerializer.Serialize(new { ChatDirectory = storage, ImportPi = false }));
+        }
         var window = new MainWindow();
         var editor = new ICSharpCode.AvalonEdit.TextEditor { IsReadOnly = true, Text = "required: true # 检查\nname: 'PiLite'" };
         typeof(MainWindow).Assembly.GetType("PiLite.CodeHighlighting")!.GetMethod("Apply")!.Invoke(null, [editor, ".yml"]);

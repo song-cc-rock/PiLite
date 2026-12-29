@@ -44,6 +44,17 @@ try
         {"type":"message","message":{"role":"user","content":[{"type":"image","data":"abc"},{"type":"text","text":"文件的Hover交互样式有点问题，帮我修复一下。"}]}}
         """);
     Check(SessionFiles.RecoverImageTitle(session) == "文件的Hover交互样式有点问题，帮我修复一下。", "应恢复完整图文标题");
+    var target = Path.Combine(temp.FullName, "新目录", "sessions");
+    SessionFiles.CreatePrivateDirectory(target);
+    var snapshot = SessionFiles.CopyTo(session, target);
+    Check(File.ReadAllBytes(snapshot).SequenceEqual(File.ReadAllBytes(path)), "图片会话复制不完整");
+    File.AppendAllText(path, "\n");
+    SessionFiles.CopyTo(session, target);
+    SessionFiles.CopyTo(session, target);
+    Check(File.ReadAllBytes(snapshot).SequenceEqual(File.ReadAllBytes(path)), "未补齐迁移期间的新增内容");
+    File.WriteAllText(snapshot, "另一份记录");
+    Reject(() => SessionFiles.CopyTo(session, target));
+    Check(File.ReadAllText(snapshot) == "另一份记录", "不应覆盖冲突的历史文件");
     Check(SessionFiles.MessageTitle("  ") == "图片", "纯图片不应使用文件名");
     File.WriteAllText(path, original);
     Check(SessionFiles.RecoverImageTitle(session) == null, "普通对话不应修改标题");

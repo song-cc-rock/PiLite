@@ -29,6 +29,11 @@ public partial class MainWindow : Window
             state = new();
             return;
         }
+        try { state.InitializeSessions(); }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"无法切换会话目录，原记录已保留。请检查设置和磁盘权限后重启。\n当前目录：{Preferences.SessionsPath}\n{ex.Message}", "PiLite");
+        }
         if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
         {
             // 让 DWM 管理圆角和贴边状态。玻璃边框为零时，WPF 会自行设置窗口裁剪区域。

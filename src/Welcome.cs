@@ -46,9 +46,9 @@ public partial class MainWindow
     {
         try
         {
-            var folder = Path.Combine(state.ChatRoot, DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss-fff"));
+            var folder = Path.Combine(state.ChatRoot, "workspaces", DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss-fff"));
             if (Directory.Exists(folder)) throw new IOException(UiLanguage.T("已存在同名文件或文件夹"));
-            Directory.CreateDirectory(folder);
+            SessionFiles.CreatePrivateDirectory(folder);
             state.Roots.Insert(0, folder);
             Select(folder);
             if (active?.Root != folder) return false;

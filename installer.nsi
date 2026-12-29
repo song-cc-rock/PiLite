@@ -9,14 +9,14 @@ SetCompressor /SOLID lzma
 !include "WinVer.nsh"
 !include "FileFunc.nsh"
 
-!define VERSION "0.2.7"
+!define VERSION "0.2.8"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PiLite"
 !define MUI_ICON "assets\Pi.ico"
 !define MUI_UNICON "assets\Pi.ico"
 
 Name "PiLite"
 OutFile "dist\PiLite-${VERSION}-win-x64-setup.exe"
-InstallDir "$LOCALAPPDATA\Programs\PiLite"
+InstallDir "D:\PiLite"
 !ifndef PORTABLE_TEST
 Var PreviousDir
 Var Updating
@@ -66,6 +66,14 @@ Function .onInit
         Abort
     ${EndIf}
 !ifndef PORTABLE_TEST
+    ; 新装优先固定 D 盘。无可用 D 盘时回退到用户目录，不覆盖显式指定的其他路径。
+    ${If} $INSTDIR == "D:\PiLite"
+        System::Call 'kernel32::GetDriveTypeW(w "D:\") i .r0'
+        ${If} $0 != 3
+        ${OrIfNot} ${FileExists} "D:\*.*"
+            StrCpy $INSTDIR "$LOCALAPPDATA\Programs\PiLite"
+        ${EndIf}
+    ${EndIf}
     ; 仅在已有完整安装时锁定原位置。升级不重建用户移除的快捷方式。
     ReadRegStr $0 HKCU "${UNINSTALL_KEY}" "InstallLocation"
     ${If} $0 != ""
