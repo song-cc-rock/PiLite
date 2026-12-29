@@ -132,10 +132,59 @@ class AppearanceTest
         var tray = typeof(MainWindow).GetMethod("TrayMenu", flags) ?? throw new Exception("缺少托盘菜单");
         ContextMenu TrayMenu() => (ContextMenu)tray.Invoke(window, null)!;
         var active = typeof(MainWindow).GetField("active", flags)!;
+        var filesDivider = (GridSplitter)window.FindName("TreeDivider");
+        if (filesDivider == null || filesDivider.IsVisible) throw new Exception("无项目时不应显示文件区分隔条");
         var session = Activator.CreateInstance(active.FieldType)!;
         active.FieldType.GetProperty("Root")!.SetValue(session, @"D:\Projects\PiLite");
         active.FieldType.GetProperty("Title")!.SetValue(session, "检查工作区_01");
         active.SetValue(window, session);
+        MenuItem[] ChatMenu() => ((ContextMenu)typeof(MainWindow).GetMethod("SidebarMenu", flags)!
+            .Invoke(window, [project, @"D:\Projects\PiLite", session])!).Items.OfType<MenuItem>().ToArray();
+        if (string.Concat(ChatMenu().Select(item => item.InputGestureText)) != "PRFUAICD")
+            throw new Exception("会话操作或快捷键不正确");
+        busy.SetValue(window, true);
+        if (ChatMenu().Any(item => item.InputGestureText is "A" or "D" && item.IsEnabled))
+            throw new Exception("不能归档或删除运行中的会话");
+        busy.SetValue(window, false);
+        var state = typeof(MainWindow).GetField("state", flags)!.GetValue(window)!;
+        var filesTab = state.GetType().GetProperty("FilesTab")!;
+        var filesHeight = state.GetType().GetProperty("FilesHeight")!;
+        var originalTab = filesTab.GetValue(state);
+        var originalHeight = filesHeight.GetValue(state);
+        var tree = (UserControl)window.FindName("Tree");
+        var filesBody = (FrameworkElement)tree.FindName("Body");
+        var list = (FrameworkElement)window.FindName("ProjectList");
+        void ShowFiles(bool tabs, double? height)
+        {
+            filesTab.SetValue(state, tabs);
+            filesHeight.SetValue(state, height);
+            typeof(MainWindow).GetMethod("ShowSide", flags)!.Invoke(window, [true]);
+            window.UpdateLayout();
+        }
+        ShowFiles(false, null);
+        double initial = tree.ActualHeight;
+        if (!filesDivider.IsVisible || Math.Abs(initial - (initial + list.ActualHeight) * .45) > 1)
+            throw new Exception("文件区默认应占可用高度的 45%");
+        filesDivider.RaiseEvent(new DragStartedEventArgs(50, 3) { RoutedEvent = Thumb.DragStartedEvent });
+        filesDivider.RaiseEvent(new DragDeltaEventArgs(0, -40) { RoutedEvent = Thumb.DragDeltaEvent });
+        window.UpdateLayout();
+        if (Math.Abs(tree.ActualHeight - initial - 40) > 1) throw new Exception("向上拖动应实时增大文件区高度");
+        // 测试不写入本机的布局偏好。
+        filesDivider.RaiseEvent(new DragCompletedEventArgs(0, -40, true) { RoutedEvent = Thumb.DragCompletedEvent });
+        ShowFiles(false, 260);
+        filesBody.Visibility = Visibility.Collapsed;
+        window.UpdateLayout();
+        if (filesDivider.IsVisible || tree.ActualHeight > 31) throw new Exception("折叠文件区应仅保留标题");
+        filesBody.Visibility = Visibility.Visible;
+        window.UpdateLayout();
+        if (Math.Abs(tree.ActualHeight - 260) > 1) throw new Exception("展开文件区应恢复用户高度");
+        ShowFiles(false, 1500);
+        if (list.ActualHeight < 119 || (double?)filesHeight.GetValue(state) != 1500)
+            throw new Exception("小窗口应为会话区保留空间，不应覆盖用户高度");
+        ShowFiles(true, 260);
+        if (filesDivider.IsVisible || list.IsVisible || tree.ActualHeight <= 260)
+            throw new Exception("独立文件标签页应占满可用高度");
+        ShowFiles((bool)originalTab!, (double?)originalHeight);
         var approval = (Button)window.FindName("Approval");
         var shield = (FrameworkElement)window.FindName("FullAccessShield");
         foreach (string mode in new[] { "full", "auto" })
@@ -180,7 +229,6 @@ class AppearanceTest
             throw new Exception("中间步骤应收起，最终回答及用量应单独显示");
         var input = Children(messages).OfType<TextBlock>().Single(t => t.Text == "↑321");
         var cost = Children(messages).OfType<TextBlock>().Single(t => t.Text.StartsWith(" · $"));
-        var state = typeof(MainWindow).GetField("state", flags)!.GetValue(window)!;
         var display = typeof(MainWindow).GetMethod("ApplyUsageDisplay", flags)!;
         foreach (bool enabled in new[] { true, false })
         {

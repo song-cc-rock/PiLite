@@ -16,6 +16,10 @@ internal sealed class Session
     public string? Model { get; set; }
     public string? Effort { get; set; }
     public string Title { get; set; } = "新任务";
+    public bool Pinned { get; set; }
+    public bool Unread { get; set; }
+    public DateTime? ArchivedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
 }
 
 internal sealed record ModelInfo(string Id, string Name, int? ContextWindow);
@@ -55,6 +59,7 @@ internal sealed class Preferences
     public bool CompactionCost { get; set; }
     public bool DroppedReasoning { get; set; }
     public bool FilesTab { get; set; }
+    public double? FilesHeight { get; set; }
     public string[] Tools { get; set; } = ["read", "edit", "write", "bash"];
     public bool UsePowerShell { get; set; }
     public bool Notifications { get; set; }
@@ -66,6 +71,8 @@ internal sealed class Preferences
     public Dictionary<string, int> Windows { get; set; } = [];
     public List<Session> Sessions { get; set; } = [];
     public List<string> Roots { get; set; } = [];
+    public HashSet<string> PinnedRoots { get; set; } = [];
+    public Dictionary<string, string> ProjectNames { get; set; } = [];
 
     public static Preferences Load()
     {

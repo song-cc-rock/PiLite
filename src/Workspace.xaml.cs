@@ -14,6 +14,7 @@ internal sealed partial class Workspace : UserControl
 {
     public Action<string, bool>? OpenFile;
     public Action<string>? SwitchRoot;
+    public Action? RevealRequested;
     readonly HashSet<string> expanded = new(StringComparer.OrdinalIgnoreCase);
     readonly HashSet<string> collapsedChanges = new(StringComparer.OrdinalIgnoreCase);
     CancellationTokenSource loading = new(), listing = new();
@@ -320,7 +321,7 @@ internal sealed partial class Workspace : UserControl
         Branch.MaxWidth = e.NewSize.Width * .55;
     }
 
-    void SetOpen(bool open)
+    internal void SetOpen(bool open)
     {
         Body.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         Chevron.LayoutTransform = new RotateTransform(open ? 0 : -90);
@@ -393,7 +394,12 @@ internal sealed partial class Workspace : UserControl
         else if (FirstFile(Files) is { } first) OpenNode(first);
     }
 
-    void SelectTree(object sender, RoutedEventArgs e) => Branch.ContextMenu!.IsOpen = true;
+    public void SelectTree(object sender, RoutedEventArgs e)
+    {
+        if (Branch.ContextMenu is not { } menu) return;
+        menu.PlacementTarget = (Button)sender;
+        menu.IsOpen = true;
+    }
 
     void BindTrees(string root, string result)
     {
@@ -441,7 +447,12 @@ internal sealed partial class Workspace : UserControl
         BranchCount.Text = menu.Items.Count > 1 ? $"{menu.Items.Count} " : "";
         var create = new MenuItem { Icon = new Icon { Kind = "plus", Width = 13, Height = 13 } };
         create.SetResourceReference(HeaderedItemsControl.HeaderProperty, "新建分支和工作树…");
-        create.Click += (_, _) => { if (Location.Text == root) BeginEdit(Files, main: main); };
+        create.Click += (_, _) =>
+        {
+            if (Location.Text != root) return;
+            if (!IsVisible) RevealRequested?.Invoke();
+            BeginEdit(Files, main: main);
+        };
         menu.Items.Add(new Separator { Background = Theme.Line });
         menu.Items.Add(create);
         Branch.ContextMenu = menu;

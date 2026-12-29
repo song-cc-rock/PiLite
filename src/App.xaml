@@ -221,6 +221,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="InputGestureText" Value=""><Setter TargetName="Gesture" Property="Visibility" Value="Collapsed"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Row" Property="Opacity" Value=".45"/></Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="ItemIcon" Property="Visibility" Value="Hidden"/>
                                 <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>

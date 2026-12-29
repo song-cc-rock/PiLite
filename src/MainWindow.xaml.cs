@@ -73,6 +73,12 @@ public partial class MainWindow : Window
             Viewer.OpenTerminal(active.Root);
         };
         Tree.TryClosePath = Viewer.TryClosePath;
+        Tree.Body.IsVisibleChanged += (_, _) => FitFilesHeight();
+        TreeDivider.DragCompleted += (_, e) =>
+        {
+            if (!e.Canceled && e.VerticalChange != 0 && TreeRow.Height.IsAbsolute)
+                SaveFilesHeight(TreeRow.Height.Value);
+        };
         Viewer.Saved = () => _ = Tree.RefreshAsync();
         Tree.SwitchRoot = root => Select(root);
         Viewer.CloseRequested = () => CloseFile();
@@ -81,6 +87,7 @@ public partial class MainWindow : Window
         Tree.Mention = Viewer.Mention = path =>
         {
             if (active?.IsArchive == true) { Notify(UiLanguage.T("旧版对话 · 仅供查看")); return; }
+            if (!Input.IsEnabled) return;
             expanded = false;
             ArrangePanes();
             var space = Input.SelectionStart > 0 && !char.IsWhiteSpace(Input.Text[Input.SelectionStart - 1]) ? " " : "";
@@ -122,8 +129,28 @@ public partial class MainWindow : Window
 
     void OnResize(object sender, SizeChangedEventArgs e)
     {
-        Tree.MaxHeight = state.FilesTab ? double.PositiveInfinity : Layout.ActualHeight * .44;
+        if (e.HeightChanged) FitFilesHeight();
         LimitPanes();
+    }
+
+    void FitFilesHeight()
+    {
+        bool stacked = !state.FilesTab && Tree.Visibility == Visibility.Visible && Tree.Body.Visibility == Visibility.Visible;
+        TreeDivider.Visibility = stacked ? Visibility.Visible : Visibility.Collapsed;
+        double available = SideBody.ActualHeight;
+        TreeRow.MaxHeight = stacked ? Math.Clamp(available - 120, 30, 2000) : double.PositiveInfinity;
+        TreeRow.MinHeight = stacked ? Math.Min(220, TreeRow.MaxHeight) : 0;
+        // 仅限制实际显示高度，窗口放大时恢复用户上次拖到的位置。
+        TreeRow.Height = stacked ? new(Math.Clamp(state.FilesHeight ?? Math.Round(available * .45),
+            TreeRow.MinHeight, TreeRow.MaxHeight)) : GridLength.Auto;
+    }
+
+    void SaveFilesHeight(double? value)
+    {
+        if (state.FilesHeight == value) return;
+        state.FilesHeight = value;
+        FitFilesHeight();
+        SaveState();
     }
 
     void LimitPanes()
@@ -150,14 +177,31 @@ public partial class MainWindow : Window
 
     void ResetDivider(object sender, MouseButtonEventArgs e)
     {
-        if (sender == SideDivider) SideCol.Width = new(DefaultSideWidth);
+        if (sender == TreeDivider) SaveFilesHeight(null);
+        else if (sender == SideDivider) SideCol.Width = new(DefaultSideWidth);
         else FileCol.Width = new(DefaultFileWidth);
         e.Handled = true;
     }
 
     void DividerKey(object sender, KeyEventArgs e)
     {
-        ((GridSplitter)sender).KeyboardIncrement = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 32 : 12;
+        double step = ((GridSplitter)sender).KeyboardIncrement = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 32 : 12;
+        if (sender == TreeDivider)
+        {
+            if (e.Key == Key.Enter) SaveFilesHeight(null);
+            else if (e.Key is Key.Up or Key.Down or Key.Home or Key.End)
+            {
+                double height = e.Key switch
+                {
+                    Key.Up => TreeRow.ActualHeight + step, Key.Down => TreeRow.ActualHeight - step,
+                    Key.Home => TreeRow.MinHeight, _ => TreeRow.MaxHeight
+                };
+                SaveFilesHeight(Math.Clamp(height, TreeRow.MinHeight, TreeRow.MaxHeight));
+            }
+            else return;
+            e.Handled = true;
+            return;
+        }
         if (e.Key is not (Key.Enter or Key.Home or Key.End)) return;
         var column = sender == SideDivider ? SideCol : FileCol;
         var normal = sender == SideDivider ? DefaultSideWidth : DefaultFileWidth;
@@ -202,48 +246,32 @@ public partial class MainWindow : Window
         ArrangePanes();
     }
 
+    string ProjectName(string root) => state.ProjectNames.GetValueOrDefault(root) ?? new DirectoryInfo(root).Name;
+
+    string? archiveRoot;
+
     void RebuildList()
     {
         Projects.Children.Clear();
         string filter = Filter.Text.Trim();
-        foreach (string root in state.Roots)
+        if (archiveRoot != null)
         {
-            var rows = state.Sessions.Where(s => s.Root == root &&
-                (s.Title.Contains(filter, StringComparison.OrdinalIgnoreCase) || root.Contains(filter, StringComparison.OrdinalIgnoreCase))).ToList();
-            if (rows.Count == 0 && filter.Length > 0 && !root.Contains(filter, StringComparison.OrdinalIgnoreCase)) continue;
-            bool hidden = filter == "" && collapsed.Contains(root);
-            var row = new DockPanel();
-            var toggle = new Button { Width = 20, Background = Brushes.Transparent, Content = new Icon { Kind = hidden ? "chevRight" : "chevDown", Width = 12, Height = 12 },
-                Padding = new(2, 0, 0, 0), ToolTip = UiLanguage.T("展开或收起会话") };
-            toggle.Click += (_, _) =>
-            {
-                if (!collapsed.Add(root)) collapsed.Remove(root);
-                RebuildList();
-            };
-            row.Children.Add(toggle);
-            var name = new DirectoryInfo(root).Name;
-            var project = RowButton(name, root);
-            project.Background = Brushes.Transparent;
-            project.FontWeight = FontWeights.SemiBold;
-            ToolTipService.SetPlacement(project, System.Windows.Controls.Primitives.PlacementMode.Right);
-            ToolTipService.SetHorizontalOffset(project, 8);
-            project.Click += (_, _) => Select(root);
-            row.Children.Add(project);
-            Projects.Children.Add(new Border { Child = row, Style = (Style)FindResource("ProjectRow"),
-                Margin = new(0, Projects.Children.Count == 0 ? 0 : 8, 0, 0) });
-            if (hidden) continue;
-            foreach (var saved in rows)
-            {
-                var entry = RowButton(saved.Title, $"{saved.Engine} · {saved.Title}");
-                entry.Padding = new(20, 2, 10, 2);
-                if (saved == active)
-                {
-                    entry.Background = Theme.Selected;
-                    entry.FontWeight = FontWeights.Medium;
-                }
-                entry.Click += (_, _) => Select(root, saved);
-                Projects.Children.Add(entry);
-            }
+            var back = RowButton("‹  " + UiLanguage.T("已归档") + " · " + ProjectName(archiveRoot), UiLanguage.T("返回会话"));
+            back.FontWeight = FontWeights.SemiBold;
+            back.Click += (_, _) => { archiveRoot = null; RebuildList(); };
+            Projects.Children.Add(back);
+        }
+        foreach (string root in state.Roots.OrderByDescending(state.PinnedRoots.Contains))
+        {
+            if (archiveRoot != null && archiveRoot != root) continue;
+            bool match = root.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+                ProjectName(root).Contains(filter, StringComparison.OrdinalIgnoreCase);
+            var rows = state.Sessions.Where(s => s.Root == root && (s.ArchivedAt != null) == (archiveRoot != null) &&
+                (match || s.Title.Contains(filter, StringComparison.OrdinalIgnoreCase))).OrderByDescending(s => s.Pinned).ToList();
+            if (!match && rows.Count == 0) continue;
+            bool hidden = archiveRoot == null && filter == "" && collapsed.Contains(root);
+            if (archiveRoot == null) AddSidebarRow(root, null, hidden);
+            if (!hidden) foreach (var saved in rows) AddSidebarRow(root, saved, false);
         }
         OpenLabel.Text = UiLanguage.T(state.Roots.Count == 0 ? "打开项目…" : "打开其他项目…");
     }
@@ -267,8 +295,8 @@ public partial class MainWindow : Window
         FilesButton.Background = files ? Theme.Selected : Brushes.Transparent;
         SessionsButton.Background = files ? Brushes.Transparent : Theme.Selected;
         Grid.SetRow(Tree, tabs ? 0 : 1);
-        Tree.MaxHeight = tabs ? double.PositiveInfinity : Layout.ActualHeight * .44;
         Tree.Visibility = active != null && (!tabs || files) ? Visibility.Visible : Visibility.Collapsed;
+        FitFilesHeight();
     }
 
     void Find(object sender, RoutedEventArgs e)
@@ -330,10 +358,12 @@ public partial class MainWindow : Window
         if (changed && !CloseFile(switchingProject: true)) return;
         Disconnect();
         if (active != null && (Input.Text.Length != 0 || Pictures.Children.Count > 0))
-            drafts[(active.Root, state.Sessions.Contains(active) ? active.Id : null)] = (Input.Text, Images());
+            drafts[(active.Root, state.Sessions.Contains(active) ? active.Id : null)] = (Input.Text, Attachments());
         active = saved ?? new Session { Root = root, Model = pendingModel ?? state.DefaultModel,
             OutsideScope = pendingModel != null && state.Disabled.Contains(pendingModel) };
         if (saved == null) pendingModel = null;
+        else saved.Unread = false;
+        if (saved?.ArchivedAt == null) archiveRoot = null;
         if (!state.Roots.Contains(root)) state.Roots.Insert(0, root);
         collapsed.Remove(root);
         CloseSearch();
@@ -349,12 +379,11 @@ public partial class MainWindow : Window
         if (drafts.Remove((root, active.Id), out var draft))
         {
             Input.Text = draft.Text;
-            foreach (var path in draft.Images) AddImage(path);
+            foreach (var attachment in draft.Attachments) AddAttachment(attachment);
         }
         UpdateHeading();
-        Prompt.Text = UiLanguage.T("今天想完成什么？");
-        StartButton.Visibility = Visibility.Collapsed;
-        Welcome.Visibility = Visibility.Visible;
+        UpdateWelcomeProject();
+        Welcome.Visibility = saved == null ? Visibility.Visible : Visibility.Collapsed;
         Notify("");
         UpdateControls();
         Input.Focus();
@@ -370,7 +399,7 @@ public partial class MainWindow : Window
     void UpdateHeading()
     {
         if (active != null)
-            Heading.Text = new DirectoryInfo(active.Root).Name + "  /  " + (!state.Sessions.Contains(active) && active.Title == "新任务" ? UiLanguage.T("新任务") : active.Title);
+            Heading.Text = ProjectName(active.Root) + "  /  " + (!state.Sessions.Contains(active) && active.Title == "新任务" ? UiLanguage.T("新任务") : active.Title);
     }
 
     void SaveState()
@@ -404,7 +433,6 @@ public partial class MainWindow : Window
                 RebuildList();
                 UpdateHeading();
                 ShowSide(ProjectList.Visibility != Visibility.Visible);
-                if (active != null) Prompt.Text = UiLanguage.T("今天想完成什么？");
                 reconnect |= previous != EngineSettings() || settings.ModelPanel.Content != null;
                 if (reconnect && !busy && !connecting)
                 {
@@ -426,6 +454,7 @@ public partial class MainWindow : Window
 
     void Keys(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && Projects.IsKeyboardFocusWithin) return;
         if (ModelPopup.IsOpen || Suggestions.IsVisible && e.Key == Key.Escape) return;
         if (Overlay.Child is FolderPicker) return;
         if (Overlay.Child is Settings settings)

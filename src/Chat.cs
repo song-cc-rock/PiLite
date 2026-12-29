@@ -15,7 +15,9 @@ public partial class MainWindow
         (active is { OutsideScope: true } && active.Model == m.Id)).Select(m => m.Id);
     bool busy, connecting, sending, reconnect, follow = true;
     Markdown.Streaming? streaming;
-    readonly Dictionary<(string Root, string? Id), (string Text, string[] Images)> drafts = [];
+    sealed record Attachment(string Path, string? Quote = null, string? Title = null);
+    readonly Dictionary<(string Root, string? Id), (string Text, Attachment[] Attachments)> drafts = [];
+    readonly HashSet<Session> readingQuotes = [];
     readonly List<(string Kind, string Text, string? Detail)> historyBuffer = [];
 
     void Notify(string message, bool error = false)
@@ -138,7 +140,7 @@ public partial class MainWindow
                 UpdateControls();
                 break;
             case "meta": ReadMessageInfo(text); break;
-            case "user": AddUser(text, true); break;
+            case "user": AddUser(SessionFiles.CompactQuotes(text), true); break;
             case "delta":
                 if (streaming == null)
                 {
@@ -213,7 +215,7 @@ public partial class MainWindow
             Input.Focus();
         };
         popup.Items.Add(copy);
-        if (active?.IsArchive != true) popup.Items.Add(quote);
+        if (Input.IsEnabled) popup.Items.Add(quote);
         popup.IsOpen = true;
     }
 
@@ -298,7 +300,7 @@ public partial class MainWindow
         Stop.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         FollowUp.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         SendText.Text = UiLanguage.T(busy ? "引导" : "发送");
-        Input.IsEnabled = Attach.IsEnabled = active != null && !archived;
+        Input.IsEnabled = Attach.IsEnabled = Pictures.IsEnabled = active != null && !archived && !Input.IsReadOnly;
         Placeholder.Text = UiLanguage.T(active == null ? "先打开一个项目" : busy ? "输入补充指令…" : "输入消息…　/ 命令　@ 文件");
         Changed();
     }
@@ -306,24 +308,55 @@ public partial class MainWindow
     void Changed(object? sender = null, TextChangedEventArgs? e = null)
     {
         Placeholder.Visibility = Input.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
-        Send.IsEnabled = active is { IsArchive: false } && !sending && (!string.IsNullOrWhiteSpace(Input.Text) || Pictures.Children.Count > 0);
+        Send.IsEnabled = active is { IsArchive: false } && !sending && readingQuotes.Count == 0 &&
+            (!string.IsNullOrWhiteSpace(Input.Text) || Pictures.Children.Count > 0);
         if (e != null) Suggest(Input, e);
     }
 
-    string[] Images() => Pictures.Children.OfType<Button>().Select(b => (string)b.Tag).ToArray();
+    Attachment[] Attachments() => Pictures.Children.OfType<Button>().Select(b => (Attachment)b.Tag).ToArray();
 
     void AttachImage(object sender, RoutedEventArgs e)
     {
         var picker = new OpenFileDialog { Multiselect = true, Filter = "图片|*.png;*.jpg;*.jpeg;*.gif;*.webp" };
         if (picker.ShowDialog(this) != true) return;
-        foreach (var path in picker.FileNames) AddImage(path);
+        foreach (var path in picker.FileNames) AddAttachment(new(path));
     }
 
-    void AddImage(string path)
+    async void InsertSession(Session session)
     {
-        if (Images().Contains(path)) return;
-        var tag = new Button { Tag = path, ToolTip = "移除 " + path, Background = Theme.Selected,
-            Content = new TextBlock { Text = Path.GetFileName(path) + "   ×" }, Margin = new(1, 0, 4, 5) };
+        var target = active;
+        if (target is not { IsArchive: false } || sending || session.Id == null ||
+            Attachments().Any(a => a.Path == session.Id) || !readingQuotes.Add(session)) return;
+        Changed();
+        try
+        {
+            var quote = await Task.Run(() => SessionFiles.Quote(session));
+            if (active != target || !state.Sessions.Contains(session)) return;
+            var references = Attachments().Where(a => a.Quote != null).ToArray();
+            if (references.Length >= 8 || references.Sum(a => a.Quote!.Length + 2) + quote.Length > 60000)
+            {
+                Notify(UiLanguage.T("每条消息最多引用 8 个会话，共 6 万字。"), true);
+                return;
+            }
+            AddAttachment(new(session.Id, quote, session.Title));
+            Input.Focus();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (active == target) Notify(ex.Message, true);
+        }
+        finally { readingQuotes.Remove(session); Changed(); }
+    }
+
+    void AddAttachment(Attachment attachment)
+    {
+        if (Attachments().Any(a => a.Path == attachment.Path)) return;
+        string label = attachment.Title == null ? Path.GetFileName(attachment.Path) : UiLanguage.T("引用") + " · " + attachment.Title;
+        var content = new StackPanel { Orientation = Orientation.Horizontal };
+        content.Children.Add(new TextBlock { Text = label, MaxWidth = 180, TextTrimming = TextTrimming.CharacterEllipsis });
+        content.Children.Add(new TextBlock { Text = "  ×" });
+        var tag = new Button { Tag = attachment, ToolTip = UiLanguage.T("移除") + " " + (attachment.Title ?? attachment.Path),
+            Background = Theme.Selected, Content = content, Margin = new(1, 0, 4, 5) };
         tag.Click += (_, _) => { Pictures.Children.Remove(tag); Changed(); };
         Pictures.Children.Add(tag);
         Changed();
@@ -342,7 +375,7 @@ public partial class MainWindow
     {
         var session = active;
         var draft = Input.Text;
-        var images = Images();
+        var attachments = Attachments();
         sending = true;
         Changed();
         try
@@ -353,7 +386,7 @@ public partial class MainWindow
                 Disconnect();
                 sending = true;
             }
-            return await Connect() && active == session && Input.Text == draft && Images().SequenceEqual(images);
+            return await Connect() && active == session && Input.Text == draft && Attachments().SequenceEqual(attachments);
         }
         finally { sending = false; UpdateControls(); }
     }
@@ -366,7 +399,10 @@ public partial class MainWindow
         if (!await ConnectForInput() || agent == null || active == null) return;
         if (active.Model == null || !EnabledModels.Contains(active.Model)) { SelectModel(Model, e); return; }
         string text = Input.Text.Trim();
-        var pictures = Images();
+        var attachments = Attachments();
+        var pictures = attachments.Where(a => a.Quote == null).Select(a => a.Path).ToArray();
+        var quotes = attachments.Select(a => a.Quote).OfType<string>();
+        var prompt = string.Join("\n\n", quotes.Prepend(text)).Trim();
         bool steer = busy;
         bool queued = sender == FollowUp;
         var client = agent;
@@ -378,19 +414,26 @@ public partial class MainWindow
                 return;
             }
             busy = sending = follow = true;
+            // Pi 接收成功前保留完整草稿，防止发送失败时旧引用混入下一条消息。
+            Input.IsReadOnly = true;
             UpdateControls();
             Notify(UiLanguage.T(queued ? "正在排队…" : steer ? "正在补充指令…" : "正在处理…"));
-            string display = string.Join("\n", pictures.Select(path => "［图片］" + Path.GetFileName(path)).Append(text)).Trim();
+            string display = string.Join("\n", pictures.Select(path => "［图片］" + Path.GetFileName(path))
+                .Append(SessionFiles.CompactQuotes(prompt))).Trim();
+            AddUser(display);
+            await client.SendAsync(prompt, active.Model, active.Effort, pictures, steer, queued);
+            if (client != agent) return;
             Input.Clear();
             Pictures.Children.Clear();
-            AddUser(display);
-            await client.SendAsync(text, active.Model, active.Effort, pictures, steer, queued);
-            if (client != agent) return;
             if (!state.Sessions.Remove(active) && active.Title == "新任务")
             {
                 var title = display.ReplaceLineEndings(" ");
                 active.Title = title.Length > 48 ? title[..48] + "…" : title;
             }
+            active.UpdatedAt = DateTime.UtcNow;
+            active.Unread = false;
+            active.ArchivedAt = null;
+            archiveRoot = null;
             state.Sessions.Insert(0, active);
             UpdateHeading();
             RebuildList();
@@ -399,12 +442,10 @@ public partial class MainWindow
         catch (Exception ex)
         {
             if (client != agent) return;
-            if (Input.Text == "") Input.Text = text;
-            foreach (var path in pictures) AddImage(path);
             if (!steer) { busy = false; ClearTools(); }
             Notify(ex.Message, true);
         }
-        finally { sending = false; UpdateControls(); Input.Focus(); }
+        finally { Input.IsReadOnly = sending = false; UpdateControls(); Input.Focus(); }
     }
 
     async void Interrupt(object sender, RoutedEventArgs e)

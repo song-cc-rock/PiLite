@@ -128,11 +128,14 @@ internal static class WorkspaceFiles
             var iid = typeof(IShellItem).GUID;
             SHCreateItemFromParsingName(path, 0, iid, out var item);
             SHGetKnownFolderItem(new Guid("B7534046-3ECB-4C18-BE4E-64CD4CB7D6AC"), 0, 0, iid, out var bin);
-            item.BindToHandler(0, new Guid("D5E346A1-F753-4932-B403-4574800E2498"), typeof(ITransferSource).GUID, out var transfer);
+            // 由包含该条目的目录提供传输接口，普通文件自身不实现回收。
+            item.GetParent(out var parent);
+            parent.BindToHandler(0, new Guid("D5E346A1-F753-4932-B403-4574800E2498"), typeof(ITransferSource).GUID, out var transfer);
             transfer.RecycleItem(item, bin, 0, out _);
             if (Path.Exists(path)) throw new IOException("无法移入回收站");
         }
-        catch (COMException ex) { throw new IOException("无法移入回收站", ex); }
+        catch (Exception ex) when (ex is COMException or NotImplementedException or InvalidCastException)
+        { throw new IOException("无法移入回收站", ex); }
     }
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, PreserveSig = false)]
@@ -145,6 +148,7 @@ internal static class WorkspaceFiles
     interface IShellItem
     {
         void BindToHandler(nint context, in Guid handler, in Guid iid, out ITransferSource transfer);
+        void GetParent(out IShellItem parent);
     }
 
     [ComImport, Guid("00ADB003-BDE9-45C6-8E29-D09F9353E108"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

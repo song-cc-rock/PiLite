@@ -80,6 +80,15 @@ public sealed class Icon : Viewbox
     static readonly Dictionary<string, string> Symbols = new()
     {
         { "plus", "M5 12H19 M12 5V19" },
+        { "pin", "M6 3H18V5L16 7V12L20 15V17H4V15L8 12V7L6 5Z M12 17V22" },
+        { "unpin", "M3 3L21 21 M9 3H18V5L16 7V12 M8 9V12L4 15V17H14 M12 17V22" },
+        { "archive", "M3 4H21V9H3Z M5 9V20H19V9 M10 13H14" },
+        { "restore", "M3 4H21V9H3Z M5 9V20H19V9 M9 15L12 12L15 15 M12 12V18" },
+        { "chat", "M3 20V5Q3 3 5 3H19Q21 3 21 5V15Q21 17 19 17H7Z" },
+        { "fork", "M5 9A3 3 0 1 1 5 3A3 3 0 1 1 5 9 M19 9A3 3 0 1 1 19 3A3 3 0 1 1 19 9 M5 9Q5 13 12 13T19 9 M12 13V16 M12 22A3 3 0 1 1 12 16A3 3 0 1 1 12 22" },
+        { "chevUp", "M6 15L12 9L18 15" },
+        { "read", "M7 12A5 5 0 1 0 17 12A5 5 0 1 0 7 12Z" },
+        { "unread", "M8 12A4 4 0 1 0 16 12A4 4 0 1 0 8 12Z M10 12H14 M10 10H14 M10 14H14" },
         { "terminal", "M3 5L10 12L3 19 M12 19H21" },
         { "monitor", "M4 3H20Q22 3 22 5V15Q22 17 20 17H4Q2 17 2 15V5Q2 3 4 3Z M12 17V21 M8 21H16" },
         { "sun", "M16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12Z M12 2V4 M12 20V22 M2 12H4 M20 12H22 M5 5L6.5 6.5 M17.5 17.5L19 19 M5 19L6.5 17.5 M17.5 6.5L19 5" },
