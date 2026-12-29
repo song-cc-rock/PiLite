@@ -54,24 +54,37 @@ public partial class MainWindow : Window
             RemoveTray();
             SystemEvents.UserPreferenceChanged -= SystemThemeChanged;
         };
-        Tree.OpenFile = path =>
+        void ShowViewer()
         {
-            if (active == null) return;
-            Viewer.Open(active.Root, path);
             RestorePane.Visibility = Visibility.Collapsed;
             RightPanel.Visibility = Visibility.Visible;
             ArrangePanes();
+        }
+        Tree.OpenFile = (path, diff) =>
+        {
+            if (active == null) return;
+            ShowViewer();
+            Viewer.Open(active.Root, path, diff);
         };
+        Tree.Terminal = () =>
+        {
+            if (active == null) return;
+            ShowViewer();
+            Viewer.OpenTerminal(active.Root);
+        };
+        Tree.TryClosePath = Viewer.TryClosePath;
+        Viewer.Saved = () => _ = Tree.RefreshAsync();
         Tree.SwitchRoot = root => Select(root);
         Viewer.CloseRequested = () => CloseFile();
         Viewer.HidePane.Click += ToggleFilePane;
         Viewer.ExpandRequested = () => { expanded = !expanded; ArrangePanes(); };
-        Viewer.Mention = path =>
+        Tree.Mention = Viewer.Mention = path =>
         {
             if (active?.IsArchive == true) { Notify(UiLanguage.T("旧版对话 · 仅供查看")); return; }
             expanded = false;
             ArrangePanes();
-            Input.SelectedText = path.Contains(' ') ? $"@\"{path}\" " : $"@{path} ";
+            var space = Input.SelectionStart > 0 && !char.IsWhiteSpace(Input.Text[Input.SelectionStart - 1]) ? " " : "";
+            Input.SelectedText = space + (path.Contains(' ') ? $"@\"{path}\" " : $"@{path} ");
             Input.CaretIndex = Input.SelectionStart + Input.SelectionLength;
             Input.Focus();
         };
@@ -420,6 +433,7 @@ public partial class MainWindow : Window
             if (e.Key == Key.Escape) { settings.Close?.Invoke(false); e.Handled = true; }
             return;
         }
+        if (Keyboard.FocusedElement is Microsoft.Terminal.Wpf.TerminalControl || Tree.IsKeyboardFocusWithin && e.Key == Key.Escape) return;
         if (e.Key == Key.Escape && expanded) { expanded = false; ArrangePanes(); e.Handled = true; return; }
         if (e.Key == Key.Escape && Filter.IsVisible) { Find(sender, e); e.Handled = true; return; }
         if (Keyboard.Modifiers != ModifierKeys.Control) return;

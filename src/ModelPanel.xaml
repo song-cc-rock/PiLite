@@ -10,7 +10,7 @@
             <Setter Property="Padding" Value="8,0"/>
             <Setter Property="Height" Value="30"/>
         </Style>
-        <Style x:Key="Switch" TargetType="CheckBox">
+        <Style x:Key="Switch" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
             <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">

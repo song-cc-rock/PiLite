@@ -36,7 +36,8 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Grid x:Name="Tab" Background="Transparent">
+                        <Grid Background="Transparent">
+                            <Border x:Name="Tab" Margin="3,7" CornerRadius="7"/>
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             <Border x:Name="Mark" Background="{DynamicResource Accent}" Width="24" Height="2" CornerRadius="1" VerticalAlignment="Bottom" Visibility="Hidden"/>
                         </Grid>
@@ -103,6 +104,7 @@
                                 </Style>
                                 <Style TargetType="CheckBox" BasedOn="{StaticResource SettingSwitch}"/>
                                 <Style x:Key="Segment" TargetType="ToggleButton">
+                                    <Setter Property="FocusVisualStyle" Value="{StaticResource {x:Static SystemParameters.FocusVisualStyleKey}}"/>
                                     <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
                                     <Setter Property="Cursor" Value="Hand"/>
                                     <Setter Property="Template">
@@ -214,6 +216,7 @@
                             <StackPanel x:Name="Languages">
                                 <StackPanel.Resources>
                                     <Style TargetType="RadioButton">
+                                        <Setter Property="FocusVisualStyle" Value="{StaticResource {x:Static SystemParameters.FocusVisualStyleKey}}"/>
                                         <Setter Property="Cursor" Value="Hand"/>
                                         <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
                                         <Setter Property="Template">
@@ -255,15 +258,42 @@
                             <UniformGrid x:Name="ActivityOverview" Rows="1" Columns="5"/>
                         </Border>
                         <TextBlock x:Name="ActivitySummary" Foreground="{DynamicResource Muted}" Margin="0,0,0,16"/>
-                        <DockPanel Height="30">
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                <RadioButton x:Name="Daily" Width="Auto" Margin="8,0" Content="{DynamicResource '每天'}" IsChecked="True" Click="DrawActivity"/>
-                                <RadioButton x:Name="Weekly" Width="Auto" Margin="8,0" Content="{DynamicResource '每周'}" Click="DrawActivity"/>
-                                <RadioButton x:Name="Cumulative" Width="Auto" Margin="8,0,0,0" Content="{DynamicResource '累计总量'}" Click="DrawActivity"/>
-                            </StackPanel>
+                        <DockPanel>
+                            <Border DockPanel.Dock="Right" Background="{DynamicResource Paper}" Padding="3" CornerRadius="8" Height="32">
+                                <StackPanel Orientation="Horizontal">
+                                    <StackPanel.Resources>
+                                        <Style TargetType="RadioButton" BasedOn="{StaticResource ModeButton}">
+                                            <Setter Property="FontSize" Value="12"/>
+                                            <Setter Property="Padding" Value="13,0"/>
+                                        </Style>
+                                    </StackPanel.Resources>
+                                    <RadioButton x:Name="Daily" Content="{DynamicResource '每天'}" IsChecked="True" Click="DrawActivity"/>
+                                    <RadioButton x:Name="Weekly" Content="{DynamicResource '每周'}" Click="DrawActivity"/>
+                                    <RadioButton x:Name="Cumulative" Content="{DynamicResource '累计总量'}" Click="DrawActivity"/>
+                                </StackPanel>
+                            </Border>
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="{DynamicResource 'Token 活动'}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                <ComboBox x:Name="YearPicker" Margin="14,0,0,0" MinWidth="76" AutomationProperties.Name="{DynamicResource '年份'}" SelectionChanged="DrawActivity"/>
+                                <ComboBox x:Name="YearPicker" Margin="10,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="{DynamicResource '年份'}" SelectionChanged="DrawActivity">
+                                    <ComboBox.Style>
+                                        <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Items.Count, RelativeSource={RelativeSource Self}}" Value="1">
+                                                    <Setter Property="IsEnabled" Value="False"/>
+                                                    <Setter Property="Template">
+                                                        <Setter.Value>
+                                                            <ControlTemplate TargetType="ComboBox">
+                                                                <Border Background="{DynamicResource Paper}" CornerRadius="6" Padding="8,3" VerticalAlignment="Center">
+                                                                    <ContentPresenter Content="{TemplateBinding SelectedItem}" TextElement.Foreground="{DynamicResource Muted}"/>
+                                                                </Border>
+                                                            </ControlTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ComboBox.Style>
+                                </ComboBox>
                             </StackPanel>
                         </DockPanel>
                         <Viewbox Margin="0,16,0,0" Stretch="Uniform">

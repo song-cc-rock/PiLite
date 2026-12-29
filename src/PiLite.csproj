@@ -6,11 +6,14 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Version>0.1.4</Version>
+    <ConptyRequiresx64Host>true</ConptyRequiresx64Host>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\assets\PiTaskbar.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Markdig" Version="0.41.3" />
+    <PackageReference Include="EasyWindowsTerminalControl" Version="1.0.38" />
+    <PackageReference Include="Microsoft.Windows.Console.ConPTY" Version="1.24.260710001" />
     <Using Include="System.IO" />
     <Resource Include="..\assets\Pi.ico" Link="Pi.ico" />
     <Resource Include="..\assets\PiTaskbar.ico" Link="PiTaskbar.ico" />

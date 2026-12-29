@@ -174,6 +174,7 @@ public partial class MainWindow
             case "error":
             case "done":
                 ClearTools();
+                if (busy && active != null) _ = Tree.RefreshAsync();
                 if (kind == "done" && busy) Remind(false);
                 if (kind == "closed") Disconnect();
                 else _ = RefreshUsage();
@@ -298,7 +299,7 @@ public partial class MainWindow
         FollowUp.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         SendText.Text = UiLanguage.T(busy ? "引导" : "发送");
         Input.IsEnabled = Attach.IsEnabled = active != null && !archived;
-        Placeholder.Text = UiLanguage.T(active == null ? "先打开一个项目" : busy ? "输入补充指令…" : "消息…输入 / 使用命令，输入 @ 查找文件");
+        Placeholder.Text = UiLanguage.T(active == null ? "先打开一个项目" : busy ? "输入补充指令…" : "输入消息…　/ 命令　@ 文件");
         Changed();
     }
 
@@ -447,7 +448,7 @@ public partial class MainWindow
         {
             var labels = new StackPanel();
             var name = new TextBlock { Text = UiLanguage.T(title), FontWeight = FontWeights.Medium, FontSize = 13 };
-            if (mode == "full") name.Foreground = Theme.Danger;
+            if (mode == "full") name.Foreground = Theme.Warning;
             labels.Children.Add(name);
             labels.Children.Add(new TextBlock { Text = UiLanguage.T(detail), TextWrapping = TextWrapping.Wrap,
                 MaxWidth = 252, Margin = new(0,2,0,0), Foreground = Theme.Muted, FontSize = 11 });
@@ -463,9 +464,9 @@ public partial class MainWindow
             };
             menu.Items.Add(item);
         }
-        Add("ask", "请求批准", "每次调用工具前都询问");
-        Add("auto", "帮我批准", "项目内普通文件读取和目录浏览自动放行，其余操作询问");
-        Add("full", "完全访问权限", "允许已启用的工具直接执行，包括命令和文件写入");
+        Add("ask", "请求批准", "每次调用工具前询问");
+        Add("auto", "帮我批准", "项目内常规读取自动批准，其余询问");
+        Add("full", "完全访问", "所有工具免审批，包括执行命令和写入文件");
         menu.IsOpen = true;
     }
 

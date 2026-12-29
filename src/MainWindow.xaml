@@ -115,11 +115,10 @@
                     <DockPanel>
                         <Button x:Name="RestoreSide" Visibility="Collapsed" Width="28" Height="28" Margin="6,0,0,0" Click="ToggleSide"
                                 ToolTip="{DynamicResource '显示或隐藏侧栏 (Ctrl+B)'}" AutomationProperties.Name="{DynamicResource '切换侧栏'}"><p:Icon Kind="panel"/></Button>
-                        <Border x:Name="RestorePane" DockPanel.Dock="Right" Visibility="Collapsed" BorderBrush="{DynamicResource Line}" BorderThickness="1,0,0,0">
-                            <Button Width="35" Click="ToggleFilePane" ToolTip="{DynamicResource '切换文件面板'}" AutomationProperties.Name="{DynamicResource '切换文件面板'}">
-                                <p:Icon Kind="panelRight" Width="16" Height="16"/>
-                            </Button>
-                        </Border>
+                        <Button x:Name="RestorePane" DockPanel.Dock="Right" Visibility="Collapsed" Style="{StaticResource PanelAction}"
+                                Margin="0,0,6,0" Click="ToggleFilePane" ToolTip="{DynamicResource '切换文件面板'}">
+                            <p:Icon Kind="panelRight"/>
+                        </Button>
                         <Button DockPanel.Dock="Right" x:Name="Usage" Visibility="Collapsed" Click="ShowUsage" Padding="10,0" MaxWidth="302">
                             <TextBlock x:Name="UsageText" FontSize="11" TextTrimming="CharacterEllipsis"/>
                         </Button>
@@ -291,6 +290,7 @@
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
                             <ListBox.ItemContainerStyle>
                                 <Style TargetType="ListBoxItem">
+                                    <Setter Property="FocusVisualStyle" Value="{StaticResource {x:Static SystemParameters.FocusVisualStyleKey}}"/>
                                     <Setter Property="Template">
                                         <Setter.Value>
                                             <ControlTemplate TargetType="ListBoxItem">
@@ -298,8 +298,8 @@
                                                     <ContentPresenter/>
                                                 </Border>
                                                 <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Selected}"/></Trigger>
                                                     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+                                                    <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Selected}"/></Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
                                         </Setter.Value>

@@ -60,7 +60,12 @@ class AppearanceTest
         var page = (FrameworkElement)((Border)window.FindName("Overlay")).Child;
         var years = (ComboBox)page.FindName("YearPicker");
         var plot = (Canvas)page.FindName("ActivityPlot");
+        years.ItemsSource = new[] { 2026 };
+        years.SelectedIndex = 0;
+        if (years.IsEnabled || plot.Children.Count == 0)
+            throw new Exception("仅有一年时应显示当年图表，不应提供重复的下拉选项");
         years.ItemsSource = new[] { 2026, 2012 };
+        if (!years.IsEnabled) throw new Exception("有多个年份时应能切换");
         foreach (int year in years.Items)
         {
             years.SelectedItem = year;

@@ -61,7 +61,7 @@ internal partial class Dialog : Window
         dialog.Run();
     }
 
-    public static string? Ask(string message, string[]? choices = null)
+    public static string? Ask(string message, string[]? choices = null, string? initial = null, int? selectionLength = null)
     {
         Control input = choices is { Length: > 0 }
             ? new ComboBox { ItemsSource = choices, SelectedIndex = 0 } : new TextBox();
@@ -71,6 +71,11 @@ internal partial class Dialog : Window
         dialog.Field.Content = input;
         dialog.Field.Visibility = Visibility.Visible;
         dialog.Accept.IsDefault = true;
+        if (initial != null && input is TextBox field)
+        {
+            field.Text = initial;
+            field.Select(0, selectionLength ?? initial.Length);
+        }
         if (dialog.Run() != MessageBoxResult.Yes) return null;
         return input is TextBox box ? box.Text : ((ComboBox)input).Text;
     }

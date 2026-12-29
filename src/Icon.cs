@@ -10,6 +10,18 @@ public sealed class Icon : Viewbox
     static readonly Dictionary<string, string> Symbols = new()
     {
         { "plus", "M5 12H19 M12 5V19" },
+        { "terminal", "M3 5L10 12L3 19 M12 19H21" },
+        { "monitor", "M4 3H20Q22 3 22 5V15Q22 17 20 17H4Q2 17 2 15V5Q2 3 4 3Z M12 17V21 M8 21H16" },
+        { "sun", "M16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12Z M12 2V4 M12 20V22 M2 12H4 M20 12H22 M5 5L6.5 6.5 M17.5 17.5L19 19 M5 19L6.5 17.5 M17.5 6.5L19 5" },
+        { "moon", "M21 13A9 9 0 1 1 11 3A7 7 0 0 0 21 13Z" },
+        { "upload", "M12 15V3 M7 8L12 3L17 8 M3 15V19Q3 21 5 21H19Q21 21 21 19V15" },
+        { "eye", "M1 12Q12 -4 23 12Q12 28 1 12Z M15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12Z" },
+        { "changes", "M2 12H9 M15 12H22 M15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12Z" },
+        { "folderOpen", "M2 18V6Q2 4 4 4H9L12 7H19Q21 7 21 9 M4 20Q2 20 2 18L5 11H23L20 19Q19.5 20 18 20Z" },
+        { "more", "M4 12H5 M11.5 12H12.5 M19 12H20" },
+        { "mentionPath", "M10 12A3 3 0 1 1 4 12A3 3 0 1 1 10 12Z M10 9V13Q10 15 12 15Q14 15 14 12A6.5 6.5 0 1 0 10 18 M17 10H23 M17 14H21" },
+        { "trash", "M3 6H21 M9 6V3H15V6 M5 6L6 21H18L19 6 M10 10V17 M14 10V17" },
+        { "reveal", "M11 19H4Q2 19 2 17V6Q2 4 4 4H9L12 7H20Q22 7 22 9V14 M12 11L21 20 M15 20H21V14" },
         { "activity", "M3 3V21H21 M8 16V11 M13 16V5 M18 16V8" },
         { "search", "M18.5 10.5A8 8 0 1 1 2.5 10.5A8 8 0 1 1 18.5 10.5Z M16.2 16.2L21.5 21.5" },
         { "panel", "M5 3H19Q21 3 21 5V19Q21 21 19 21H5Q3 21 3 19V5Q3 3 5 3Z M9 3V21" },
@@ -57,6 +69,8 @@ public sealed class Icon : Viewbox
         Child = shape;
         VerticalAlignment = VerticalAlignment.Center;
     }
+
+    public Brush Stroke { get => shape.Stroke; set => shape.Stroke = value; }
 
     public string Kind
     {
