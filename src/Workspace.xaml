@@ -53,7 +53,7 @@
             <DockPanel DockPanel.Dock="Top" Height="26" Margin="9,1,10,2"
                        TextElement.FontFamily="{DynamicResource MonoFont}" TextElement.FontSize="11.5">
                 <Button x:Name="Branch" DockPanel.Dock="Right" Visibility="Collapsed" Padding="6,0"
-                        Margin="4,0,0,0" MaxWidth="148" Click="SelectTree" ToolTip="{DynamicResource '切换或新建工作树'}">
+                        Margin="4,0,0,0" MaxWidth="148" Click="SelectTree" AutomationProperties.Name="{DynamicResource '本地分支和工作树'}">
                     <DockPanel>
                         <local:Icon Kind="branch" Width="12" Height="12"/>
                         <local:Icon DockPanel.Dock="Right" Kind="chevDown" Width="10" Height="10"/>

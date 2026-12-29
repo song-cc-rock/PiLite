@@ -90,6 +90,7 @@ public partial class MainWindow : Window
         };
         Viewer.Saved = () => _ = Tree.RefreshAsync();
         Tree.SwitchRoot = root => Select(root);
+        Tree.CanSwitchBranch = () => !busy && !sending && !connecting && background.Count == 0;
         Viewer.CloseRequested = CloseFile;
         Viewer.HidePane.Click += ToggleFilePane;
         Viewer.ExpandRequested = () => { expanded = !expanded; ArrangePanes(); };

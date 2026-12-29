@@ -199,7 +199,7 @@
                             </DockPanel>
                         </Button>
                         <Button x:Name="WelcomeBranch" Click="ChooseWorktree" HorizontalAlignment="Left" MaxWidth="274" Margin="2,0,0,0"
-                                ToolTip="{DynamicResource '切换或新建工作树'}" AutomationProperties.Name="{DynamicResource '切换或新建工作树'}">
+                                ToolTip="{DynamicResource '本地分支和工作树'}" AutomationProperties.Name="{DynamicResource '本地分支和工作树'}">
                             <DockPanel>
                                 <p:Icon Kind="branch" Width="12" Height="12"/>
                                 <p:Icon DockPanel.Dock="Right" Kind="chevDown" Width="10" Height="10"/>

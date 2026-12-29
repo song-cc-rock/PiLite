@@ -86,8 +86,8 @@ internal sealed partial class Workspace : UserControl
     {
         try
         {
-            var result = await Git(root, "worktree", "list", "--porcelain", "-z");
-            if (!token.IsCancellationRequested) BindTrees(root, result);
+            var repo = await ReadBranches(root, tracking: false);
+            if (!token.IsCancellationRequested) ShowBranch(repo);
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
@@ -394,58 +394,8 @@ internal sealed partial class Workspace : UserControl
         else if (FirstFile(Files) is { } first) OpenNode(first);
     }
 
-    public void SelectTree(object sender, RoutedEventArgs e)
+    void AddCreateTree(ContextMenu menu, string root, string main)
     {
-        if (Branch.ContextMenu is not { } menu) return;
-        menu.PlacementTarget = (Button)sender;
-        menu.IsOpen = true;
-    }
-
-    void BindTrees(string root, string result)
-    {
-        var menu = new ContextMenu { PlacementTarget = Branch, Placement = PlacementMode.Bottom,
-            VerticalOffset = 4, MinWidth = 258, MaxWidth = 360, MaxHeight = 400 };
-        string? main = null, current = null;
-        foreach (var record in result.Split("\0\0", StringSplitOptions.RemoveEmptyEntries))
-        {
-            var fields = record.Split('\0');
-            var path = Path.GetFullPath(fields[0]["worktree ".Length..]);
-            if (fields.Contains("bare") || !Directory.Exists(path)) continue;
-            main ??= path;
-            const string prefix = "branch refs/heads/";
-            var branch = fields.FirstOrDefault(f => f.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..];
-            var head = fields.FirstOrDefault(f => f.StartsWith("HEAD ", StringComparison.Ordinal))?[5..];
-            var label = branch ?? (head is { Length: >= 8 } ? $"detached HEAD  {head[..8]}" : "detached HEAD");
-            // 长路径优先显示末尾的工作树目录，同一提交也能区分不同副本。
-            var folder = path;
-            if (path.Length > 34)
-            {
-                int start = path.Length - 33;
-                int separator = path.IndexOf(Path.DirectorySeparatorChar, start);
-                if (separator >= 0 && separator < path.LastIndexOf(Path.DirectorySeparatorChar)) start = separator;
-                folder = "…" + path[start..];
-            }
-            bool selected = Path.GetRelativePath(path, root) == ".";
-            var item = new MenuItem
-            {
-                Header = new StackPanel { Children = {
-                    new TextBlock { Text = label, FontFamily = Location.FontFamily, TextTrimming = TextTrimming.CharacterEllipsis },
-                    new TextBlock { Text = folder, FontSize = 11, Foreground = Theme.Muted,
-                        Margin = new(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis }
-                } },
-                Icon = selected ? null : new Icon { Kind = "branch" },
-                ToolTip = label + "\n" + path, IsChecked = selected, IsEnabled = !selected
-            };
-            ToolTipService.SetShowOnDisabled(item, true);
-            System.Windows.Automation.AutomationProperties.SetName(item, $"{label}  {path}");
-            item.Click += (_, _) => SwitchRoot?.Invoke(path);
-            menu.Items.Add(item);
-            if (selected || current == null && root.StartsWith(path + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                current = branch ?? "detached HEAD";
-        }
-        if (main == null || current == null) { Branch.Visibility = Visibility.Collapsed; return; }
-        BranchCount.Text = menu.Items.Count.ToString();
-        BranchBadge.Visibility = menu.Items.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         var create = new MenuItem { Icon = new Icon { Kind = "plus", Width = 13, Height = 13 } };
         create.SetResourceReference(HeaderedItemsControl.HeaderProperty, "新建分支和工作树…");
         create.Click += (_, _) =>
@@ -456,9 +406,6 @@ internal sealed partial class Workspace : UserControl
         };
         menu.Items.Add(new Separator { Background = Theme.Line });
         menu.Items.Add(create);
-        Branch.ContextMenu = menu;
-        BranchName.Text = current;
-        Branch.Visibility = Visibility.Visible;
     }
 
     async Task<string?> CreateTree(string root, string main, string name)
@@ -480,6 +427,7 @@ internal sealed partial class Workspace : UserControl
             RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
+        if (args[0] == "for-each-ref") info.Environment["LC_ALL"] = "C";
         foreach (var arg in args) info.ArgumentList.Add(arg);
         using var process = Process.Start(info)!;
         var output = process.StandardOutput.ReadToEndAsync();
