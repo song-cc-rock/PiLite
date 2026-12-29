@@ -31,7 +31,10 @@ internal sealed partial class FileDocument : UserControl, IDisposable
         file = path;
         relative = Path.GetRelativePath(root, file);
         Location.Text = relative.Replace('\\', '/');
-        Numbers.Editor = Editor;
+        Editor.Resources[SystemColors.ControlBrushKey] = FindResource("Surface");
+        // 行号背景跟随栏宽，去掉编辑器默认的虚线分隔。
+        ((FrameworkElement)Editor.TextArea.LeftMargins[0]).MinWidth = 24;
+        Editor.TextArea.LeftMargins[1] = new Border { Width = 14 };
         Modified.SetResourceReference(ToolTipProperty, "有未保存的修改");
         string ext = Path.GetExtension(path).ToLowerInvariant();
         try
@@ -55,6 +58,7 @@ internal sealed partial class FileDocument : UserControl, IDisposable
                 original = Utf8.GetString(snapshot, start, snapshot.Length - start);
                 if (original.Contains('\0')) throw new IOException("此文件不是可编辑的 UTF-8 文本。");
                 editable = true;
+                CodeHighlighting.Apply(Editor, ext);
                 Editor.Text = original;
                 Editor.ScrollToHome();
                 bool markdown = (ext is ".md" or ".markdown") && snapshot.Length <= 128 * 1024;
@@ -81,7 +85,7 @@ internal sealed partial class FileDocument : UserControl, IDisposable
     {
         string type = Path.GetExtension(file).TrimStart('.').ToLowerInvariant() switch
         {
-            "md" => "markdown", "cs" => "csharp", "ts" => "typescript", "js" => "javascript",
+            "md" => "markdown", "cs" => "csharp", "ts" => "typescript", "js" => "javascript", "yml" => "yaml",
             "" => "text", var extension => extension
         };
         int bytes = snapshot.Length;
@@ -270,10 +274,8 @@ internal sealed partial class FileDocument : UserControl, IDisposable
 
     void ToggleWrap(object sender, RoutedEventArgs e)
     {
-        bool wrap = Editor.TextWrapping == TextWrapping.NoWrap;
-        Editor.TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        Editor.HorizontalScrollBarVisibility = wrap ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
-        WrapButton.Background = wrap ? Theme.Selected : Brushes.Transparent;
+        Editor.WordWrap = !Editor.WordWrap;
+        WrapButton.Background = Editor.WordWrap ? Theme.Selected : Brushes.Transparent;
     }
 
     void Edit(object sender, RoutedEventArgs e)
@@ -285,10 +287,8 @@ internal sealed partial class FileDocument : UserControl, IDisposable
         Editor.Focus();
     }
 
-    void Changed(object? sender = null, TextChangedEventArgs? e = null)
+    void Changed(object? sender = null, EventArgs? e = null)
     {
-        Numbers.Width = Math.Max(40, 16 + 8 * (Editor.Text.AsSpan().Count('\n') + 1).ToString().Length);
-        Numbers.InvalidateVisual();
         bool dirty = Dirty;
         var mark = dirty ? Visibility.Visible : Visibility.Collapsed;
         if (Modified.Visibility == mark) return;
@@ -306,7 +306,6 @@ internal sealed partial class FileDocument : UserControl, IDisposable
         Save();
     }
 
-    void Scrolled(object sender, RoutedEventArgs e) => Numbers.InvalidateVisual();
     void Reference(object sender, RoutedEventArgs e) => pane.Mention?.Invoke(relative);
     void ShowSource(object sender, RoutedEventArgs e) => Show(null);
     void ShowPreview(object sender, RoutedEventArgs e) => Show(Markdown.Render(Editor.Text));

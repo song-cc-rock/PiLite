@@ -34,6 +34,24 @@ class AppearanceTest
         app.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
         app.InitializeComponent();
         var window = new MainWindow();
+        var editor = new ICSharpCode.AvalonEdit.TextEditor { IsReadOnly = true, Text = "required: true # 检查\nname: 'PiLite'" };
+        typeof(MainWindow).Assembly.GetType("PiLite.CodeHighlighting")!.GetMethod("Apply")!.Invoke(null, [editor, ".yml"]);
+        void CheckYaml()
+        {
+            var view = editor.TextArea.TextView;
+            view.Measure(new Size(400, 120));
+            view.Arrange(new Rect(0, 0, 400, 120));
+            view.EnsureVisualLines();
+            var colors = view.VisualLines.SelectMany(line => line.Elements)
+                .Select(token => (token.TextRunProperties.ForegroundBrush as SolidColorBrush)?.Color).ToArray();
+            foreach (string key in new[] { "Accent", "Warning", "Muted", "Danger" })
+                if (!colors.Contains(((SolidColorBrush)window.FindResource(key)).Color))
+                    throw new Exception($"YAML 高亮缺少 {key}");
+        }
+        CheckYaml();
+        editor.IsReadOnly = false;
+        editor.Text = editor.Text.Replace("true", "false");
+        CheckYaml();
         var icons = ((BitmapFrame)window.Icon).Decoder!.Frames;
         foreach (int size in new[] { 48, 64 })
         {

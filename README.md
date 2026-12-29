@@ -8,7 +8,7 @@ Chat about your code, inspect tool calls, edit files, and switch Git worktrees i
 
 [Download for Windows x64](https://github.com/song-cc-rock/PiLite/releases/latest) · [Report an issue](https://github.com/song-cc-rock/PiLite/issues)
 
-![PiLite showing Git commands, a summary of workspace changes, and a Markdown preview](assets/window.png)
+![PiLite showing the project tree, a workspace review, and a Markdown preview](assets/window.png)
 
 ## Get started
 
@@ -19,6 +19,21 @@ Chat about your code, inspect tool calls, edit files, and switch Git worktrees i
 PiLite saves chats locally and sends requests to your chosen model provider. Approved commands can access files outside the project.
 
 Before updating, right-click the tray icon and choose **Quit PiLite**. Updates keep your settings and chats.
+
+## Codex Desktop × PiLite
+
+GPT-6.3 Astra · `medium` · 1 run per client · 0 tool calls · [build.ps1](https://github.com/song-cc-rock/PiLite/blob/fab44da37e8d520e046bd627cd1fc6f8fb366e8e/build.ps1) · [单次实测与估算方法](README.zh-CN.md#同题实测)
+
+| Client | Uncached input | Cached input | Output | Total tokens | Est. USD |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Codex Desktop | 10,745 | 11,392 | 115 | 22,252 | $0.09512 |
+| PiLite | 1,551 | 0 | 121 | 1,672 | $0.01725 |
+
+Pi 1.12.0 · `USD ≈ (8 × uncached input + 0.40 × cached input + 40 × output) / 1,000,000`
+
+Subscription charge per request · unavailable
+
+![Codex Desktop × PiLite · 同题回答原文](assets/answers.png)
 
 ## Build from source
 
