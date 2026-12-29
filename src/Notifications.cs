@@ -109,7 +109,9 @@ public partial class MainWindow
     ContextMenu TrayMenu()
     {
         var menu = new ContextMenu { Placement = PlacementMode.MousePoint, MinWidth = 208, MaxWidth = 320 };
-        if (active is { IsArchive: false } session && (busy || sending))
+        IEnumerable<Session> sessions = background.Keys;
+        if (active is { IsArchive: false } current && (busy || sending)) sessions = sessions.Prepend(current);
+        foreach (var session in sessions)
         {
             var title = session.Title.ReplaceLineEndings(" ");
             var labels = new StackPanel();
@@ -120,12 +122,14 @@ public partial class MainWindow
             System.Windows.Automation.AutomationProperties.SetName(task, title);
             task.Click += (_, _) =>
             {
-                if (expanded) { expanded = false; ArrangePanes(); }
                 RestoreFromTray();
+                if (Overlay.Child != null || !IsWindowEnabled(tray.Window)) return;
+                if (session != active && state.Sessions.Contains(session)) Select(session.Root, session);
+                if (expanded) { expanded = false; ArrangePanes(); }
             };
             menu.Items.Add(task);
         }
-        else menu.Items.Add(new MenuItem { Header = UiLanguage.T("暂无进行中的对话"), IsEnabled = false, Foreground = Theme.Muted });
+        if (menu.Items.Count == 0) menu.Items.Add(new MenuItem { Header = UiLanguage.T("暂无进行中的对话"), IsEnabled = false, Foreground = Theme.Muted });
         menu.Items.Add(new Separator { Background = Theme.Line });
         var quit = new MenuItem { Header = UiLanguage.T("退出 PiLite"),
             Icon = new TextBlock { Text = "\uE7E8", FontFamily = new FontFamily("Segoe MDL2 Assets"), Foreground = Theme.Muted } };

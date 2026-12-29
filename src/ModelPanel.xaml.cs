@@ -66,7 +66,7 @@ internal sealed partial class ModelPanel : UserControl
         Vendors.Children.Clear();
         foreach (var (id, models) in catalog)
         {
-            string name = id == "openai" ? (Subscription ? "OpenAI (ChatGPT subscription)" : "OpenAI (API)")
+            string name = id == "openai" ? (Subscription ? UiLanguage.T("ChatGPT 订阅") : "OpenAI (API)")
                 : custom.Find(p => p.Id == id)?.Name ?? id;
             var badge = new TextBlock { Text = $"{models.Count(Enabled)}/{models.Length}", FontSize = 10,
                 Foreground = Theme.Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new(6,0,0,0) };

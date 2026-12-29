@@ -28,6 +28,8 @@ class AppearanceTest
     static void Main()
     {
         var app = new App();
+        // 测试手动推进消息循环，也要让模型目录等异步操作回到窗口线程。
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
         // 先处理启动事件，避免测试刷新消息时再由 StartupUri 打开第二个窗口。
         app.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
         app.InitializeComponent();
@@ -219,7 +221,24 @@ class AppearanceTest
         const string first = "## 检查结果\n\n**工作区";
         const string last = "干净**\n\n| 命令 | 状态 |\n|---|---|\n| git status | 正常 |\n";
         Emit("delta", first);
-        Emit("delta", last);
+        // 用未启动进程的客户端模拟流式回答中途切换，不连接模型或写入真实会话。
+        var agent = typeof(MainWindow).GetField("agent", flags)!;
+        var client = Activator.CreateInstance(agent.FieldType)!;
+        agent.SetValue(window, client);
+        Emit("started", "");
+        typeof(MainWindow).GetMethod("LeaveChat", flags)!.Invoke(window, null);
+        messages.Children.Clear();
+        active.SetValue(window, null);
+        var background = typeof(MainWindow).GetMethod("ReceiveBackground", flags)!;
+        background.Invoke(window, [session, client, "delta", last, null]);
+        if (messages.Children.Count != 0 || (bool)busy.GetValue(window)! ||
+            !TrayMenu().Items.OfType<MenuItem>().Any(item => item.ToolTip as string == "检查工作区_01") ||
+            ChatMenu().Any(item => item.InputGestureText is "A" or "D" && item.IsEnabled))
+            throw new Exception("后台对话应独立运行，不能串入当前对话、被归档或被删除");
+        active.SetValue(window, session);
+        typeof(MainWindow).GetMethod("ResumeChat", flags)!.Invoke(window, [session]);
+        if (agent.GetValue(window) != client || !(bool)busy.GetValue(window)!)
+            throw new Exception("切回时应继续使用原客户端");
         CheckMarkdown("生成中");
         Emit("meta", """{"role":"assistant","timestamp":1700000000000,"usage":{"input":321,"output":42}}""");
         Emit("assistant", first + last);
@@ -243,6 +262,13 @@ class AppearanceTest
         Children(steps).OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (!steps.IsVisible || !Children(steps).OfType<TextBox>().Any(t => t.IsVisible && t.Text == "clean"))
             throw new Exception("展开工具应显示执行输出");
+        typeof(MainWindow).GetMethod("LeaveChat", flags)!.Invoke(window, null);
+        active.SetValue(window, null);
+        background.Invoke(window, [session, client, "stopped", "", null]);
+        if (TrayMenu().Items.OfType<MenuItem>().Any(item => item.ToolTip != null) ||
+            (bool)active.FieldType.GetProperty("CompletedUnread")!.GetValue(session)!)
+            throw new Exception("后台停止不能显示完成绿点或继续占用托盘任务");
+        active.SetValue(window, session);
         busy.SetValue(window, true);
         window.Close();
         if (window.IsVisible || !(bool)busy.GetValue(window)!) throw new Exception("收进托盘不能中断任务");

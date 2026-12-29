@@ -18,6 +18,8 @@ internal sealed class Session
     public string Title { get; set; } = "新任务";
     public bool Pinned { get; set; }
     public bool Unread { get; set; }
+    public bool CompletedUnread { get; set; }
+    internal string? BackgroundError { get; set; }
     public DateTime? ArchivedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
 }

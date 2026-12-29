@@ -10,6 +10,43 @@ public partial class MainWindow
     string? SelectedModel => active == null ? pendingModel ?? state.DefaultModel : active.Model;
     bool showAll;
     ModelInfo[] matches = [];
+    Task<ModelInfo[]>? catalogRequest;
+
+    void ResetModelCatalog()
+    {
+        catalog = [];
+        catalogRequest = null;
+    }
+
+    void RefreshModelName()
+    {
+        if (SelectedModel is not { } id) { ModelName.Text = "Pi  ·  " + UiLanguage.T("选择模型"); return; }
+        var name = catalog.FirstOrDefault(m => m.Id == id)?.Name;
+        ModelName.Text = string.IsNullOrWhiteSpace(name) ? id[(id.IndexOf('/') + 1)..] : name;
+        if (catalog.Length == 0 && catalogRequest == null && agent == null &&
+            !state.Providers.Any(p => id.StartsWith(p.Id + "/", StringComparison.Ordinal)))
+            _ = LoadModelCatalog();
+    }
+
+    // 按钮和选择器共用一次本机只读查询，设置变更或会话目录已返回时丢弃旧结果。
+    async Task<string?> LoadModelCatalog()
+    {
+        var request = catalogRequest ??= Task.Run(async () =>
+        {
+            using var client = new PiAgent();
+            return await client.CatalogAsync();
+        });
+        ModelInfo[] local = [];
+        string? error = null;
+        try { local = await request; }
+        catch (Exception ex) { error = ex.Message; }
+        if (request == catalogRequest && catalog.Length == 0)
+        {
+            catalog = [.. local, .. state.Providers.SelectMany(p => p.Models.Select(id => new ModelInfo(p.Id + "/" + id, id, null)))];
+            RefreshModelName();
+        }
+        return error;
+    }
 
     async void SelectModel(object sender, RoutedEventArgs e)
     {
@@ -21,24 +58,15 @@ public partial class MainWindow
         ModelSearch.Focus();
         if (catalog.Length == 0)
         {
-            // 只读模型目录，未打开项目时也可以预选，不建立会话。
             ModelRows.ItemsSource = null;
             matches = [];
             ModelScope.Visibility = ManageModels.Visibility = Visibility.Collapsed;
             ModelNotice.Visibility = Visibility.Visible;
             ModelNotice.Text = UiLanguage.T("正在读取…");
             var session = active;
-            ModelInfo[] local = [];
-            string? error = null;
-            try
-            {
-                using var client = new PiAgent();
-                local = await client.CatalogAsync();
-            }
-            catch (Exception ex) { error = ex.Message; }
+            if (catalogRequest?.IsCompleted == true) catalogRequest = null;
+            var error = await LoadModelCatalog();
             if (!ModelPopup.IsOpen || session != active || agent != null) return;
-            catalog = [.. local, .. state.Providers.SelectMany(p => p.Models.Select(id => new ModelInfo(p.Id + "/" + id, id, null)))];
-            UpdateControls();
             if (catalog.Length == 0)
             {
                 ModelNotice.Text = error ?? UiLanguage.T("尚无可用模型。");

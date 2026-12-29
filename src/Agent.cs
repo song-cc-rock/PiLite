@@ -90,8 +90,14 @@ internal abstract class Agent : IDisposable
                 if (!pending.TryRemove(Field(message, "id") ?? "", out var request)) continue;
                 if (message.TryGetProperty("error", out var error) && error.ValueKind != JsonValueKind.Null)
                     request.TrySetException(new InvalidOperationException(Field(error, "message") ?? error.ToString()));
-                else request.TrySetResult(message.TryGetProperty("data", out var data)
-                    ? data.Clone() : default);
+                else
+                {
+                    var result = message.TryGetProperty("data", out var data) ? data.Clone() : default;
+                    // 发送跟进消息时上一轮可能刚好结束，按接收顺序通知界面新一轮已开始。
+                    if (Field(message, "command") == "prompt" && Field(result, "disposition") == "started")
+                        Emit("started");
+                    request.TrySetResult(result);
+                }
             }
         }
         catch (Exception e) when (e is IOException or InvalidOperationException or JsonException) { }
@@ -140,17 +146,26 @@ internal abstract class Agent : IDisposable
     protected void Emit(string kind, string text = "", string? detail = null) =>
         Application.Current?.Dispatcher.InvokeAsync(() => Received?.Invoke(kind, text, detail));
 
-    protected Task<bool> ApproveAsync(string question)
+    public string PromptSource { get; set; } = "";
+    static readonly SemaphoreSlim prompts = new(1, 1);
+
+    // 多个会话同时需要操作时逐个询问，避免模态窗口叠加。
+    async Task<T> PromptAsync<T>(Func<T> show)
     {
-        Emit("input");
-        return Application.Current.Dispatcher.InvokeAsync(() => !disposed && Dialog.Confirm(question)).Task;
+        await prompts.WaitAsync();
+        try
+        {
+            Emit("input");
+            return await Application.Current.Dispatcher.InvokeAsync(show);
+        }
+        finally { prompts.Release(); }
     }
 
-    protected Task<string?> AskAsync(string title, string[]? choices = null)
-    {
-        Emit("input");
-        return Application.Current.Dispatcher.InvokeAsync(() => disposed ? null : Dialog.Ask(title, choices)).Task;
-    }
+    protected Task<bool> ApproveAsync(string question) =>
+        PromptAsync(() => !disposed && Dialog.Confirm(PromptSource + question));
+
+    protected Task<string?> AskAsync(string title, string[]? choices = null) =>
+        PromptAsync(() => disposed ? null : Dialog.Ask(PromptSource + title, choices));
 
     public void Dispose()
     {

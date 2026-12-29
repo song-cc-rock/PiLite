@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -13,6 +14,7 @@ internal sealed partial class FilePane : UserControl
     sealed class Tab(string path, string kind, UIElement view, int number = 1)
     {
         public string Path => path;
+        public string Root => (view as FileDocument)?.Root ?? path;
         public int Number => number;
         public string Title { get; } = (System.IO.Path.GetFileName(path) is { Length: > 0 } name ? name : path)
             + (number > 1 ? $" ({number})" : "");
@@ -21,13 +23,46 @@ internal sealed partial class FilePane : UserControl
         public TextBlock? Mark => (view as FileDocument)?.Modified;
     }
 
-    public FilePane() => InitializeComponent();
+    sealed class ProjectTabs(string root) : ObservableCollection<Tab>
+    {
+        public string Root => root;
+        public Tab? Selected;
+        public bool Hidden, Expanded;
+    }
+
+    readonly Dictionary<string, ProjectTabs> projects = new(StringComparer.OrdinalIgnoreCase);
+    ProjectTabs current = new("");
+
+    public FilePane()
+    {
+        InitializeComponent();
+        Tabs.ItemsSource = current;
+    }
+
+    public (bool HasTabs, bool Hidden, bool Expanded) SwitchProject(string root, bool hidden, bool expanded)
+    {
+        // 只切换标签栏，页面始终挂在原来的可视树上，保留原生终端和编辑器状态。
+        current.Selected = Tabs.SelectedItem as Tab;
+        current.Hidden = hidden;
+        current.Expanded = expanded;
+        root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        current = projects.GetValueOrDefault(root) ?? new(root);
+        Tabs.ItemsSource = current;
+        Tabs.SelectedItem = current.Selected;
+        return (current.Count > 0, current.Hidden, current.Expanded);
+    }
+
+    string SelectRoot(string root)
+    {
+        if (!current.Root.Equals(root, StringComparison.OrdinalIgnoreCase)) SwitchProject(root, false, false);
+        return current.Root;
+    }
 
     public void Open(string root, string path, bool diff = false)
     {
-        root = Path.GetFullPath(root);
+        root = SelectRoot(root);
         path = Path.GetFullPath(path, root);
-        var tab = Tabs.Items.Cast<Tab>().FirstOrDefault(t => t.View is FileDocument && t.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+        var tab = current.FirstOrDefault(t => t.View is FileDocument && t.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
         if (tab == null)
         {
             var document = new FileDocument(root, path, this, diff);
@@ -40,15 +75,16 @@ internal sealed partial class FilePane : UserControl
 
     public void OpenTerminal(string root, bool createNew = false)
     {
-        root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
-        var terminals = Tabs.Items.Cast<Tab>().Where(t => t.View is not FileDocument && t.Path.Equals(root, StringComparison.OrdinalIgnoreCase));
+        root = SelectRoot(root);
+        var terminals = current.Where(t => t.View is not FileDocument && t.Path.Equals(root, StringComparison.OrdinalIgnoreCase));
         if (!createNew && terminals.FirstOrDefault() is { } tab) Tabs.SelectedItem = tab;
         else Add(new(root, "terminal", new TerminalPane(root, () => OpenTerminal(root, true)), (terminals.LastOrDefault()?.Number ?? 0) + 1));
     }
 
     void Add(Tab tab)
     {
-        Tabs.Items.Add(tab);
+        if (current.Count == 0) projects[tab.Root] = current;
+        current.Add(tab);
         Pages.Children.Add(tab.View);
         Tabs.SelectedItem = tab;
     }
@@ -75,14 +111,11 @@ internal sealed partial class FilePane : UserControl
         e.Handled = true;
     }
 
-    public bool TryClose(bool switchingProject = false)
-    {
-        if (switchingProject && Pages.Children.OfType<TerminalPane>().Any(t => t.Running) &&
-            !Dialog.Confirm(UiLanguage.T("切换项目会结束当前项目的所有终端进程，继续吗？"), "确定")) return false;
-        return CloseTabs(Tabs.Items.Cast<Tab>().ToArray(), notify: false);
-    }
+    IEnumerable<Tab> AllTabs => projects.Values.SelectMany(tabs => tabs);
 
-    public bool TryClosePath(string path) => CloseTabs(Tabs.Items.Cast<Tab>().Where(tab =>
+    public bool TryClose() => CloseTabs(AllTabs.ToArray(), notify: false);
+
+    public bool TryClosePath(string path) => CloseTabs(AllTabs.Where(tab =>
     {
         if (tab.View is not FileDocument doc) return false;
         string relative = Path.GetRelativePath(Path.GetFullPath(path, doc.Root), tab.Path);
@@ -97,12 +130,15 @@ internal sealed partial class FilePane : UserControl
         int index = Tabs.SelectedIndex;
         foreach (var tab in tabs)
         {
-            Tabs.Items.Remove(tab);
+            var group = projects[tab.Root];
+            group.Remove(tab);
+            if (group.Selected == tab) group.Selected = group.FirstOrDefault();
+            if (group.Count == 0) projects.Remove(tab.Root);
             Pages.Children.Remove(tab.View);
             (tab.View as IDisposable)?.Dispose();
         }
-        if (Tabs.Items.Count > 0 && Tabs.SelectedIndex < 0) Tabs.SelectedIndex = Math.Min(index, Tabs.Items.Count - 1);
-        if (notify && tabs.Length > 0 && Tabs.Items.Count == 0) CloseRequested?.Invoke();
+        if (current.Count > 0 && Tabs.SelectedIndex < 0) Tabs.SelectedIndex = Math.Clamp(index, 0, current.Count - 1);
+        if (notify && index >= 0 && current.Count == 0) CloseRequested?.Invoke();
         return true;
     }
 

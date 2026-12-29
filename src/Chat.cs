@@ -71,7 +71,11 @@ public partial class MainWindow
         bool replay = Messages.Children.Count == 0 && historyBuffer.Count == 0;
         client.Received = (kind, text, detail) =>
         {
-            if (client != agent) return;
+            if (client != agent)
+            {
+                ReceiveBackground(current, client, kind, text, detail);
+                return;
+            }
             if (connecting && kind is "user" or "assistant" or "tool" or "thinking" or "meta")
             {
                 if (replay) historyBuffer.Add((kind, text, detail));
@@ -129,6 +133,10 @@ public partial class MainWindow
         if (active == null) return;
         switch (kind)
         {
+            case "started" when !busy:
+                busy = true;
+                UpdateControls();
+                break;
             case "session": active.Id = text; break;
             case "effort":
                 if (!connecting) { active.Effort = text; UpdateControls(); }
@@ -177,7 +185,7 @@ public partial class MainWindow
             case "done":
                 ClearTools();
                 if (busy && active != null) _ = Tree.RefreshAsync();
-                if (kind == "done" && busy) Remind(false);
+                if (kind == "done" && busy && active != null) CompleteChat(active);
                 if (kind == "closed") Disconnect();
                 else _ = RefreshUsage();
                 busy = false;
@@ -285,7 +293,7 @@ public partial class MainWindow
         ArchiveBar.Visibility = archived ? Visibility.Visible : Visibility.Collapsed;
         Composer.Visibility = ComposerTools.Visibility = archived ? Visibility.Collapsed : Visibility.Visible;
         var id = SelectedModel;
-        ModelName.Text = catalog.FirstOrDefault(m => m.Id == id)?.Name ?? id ?? "Pi  ·  " + UiLanguage.T("选择模型");
+        RefreshModelName();
         Model.ToolTip = id ?? UiLanguage.T("切换模型");
         Level.Text = active?.Effort ?? UiLanguage.T("默认");
         Effort.Visibility = active?.Model != null && !active.Model.StartsWith("pilite") ? Visibility.Visible : Visibility.Collapsed;
@@ -303,6 +311,9 @@ public partial class MainWindow
         Input.IsEnabled = Attach.IsEnabled = Pictures.IsEnabled = active != null && !archived && !Input.IsReadOnly;
         Placeholder.Text = UiLanguage.T(active == null ? "先打开一个项目" : busy ? "输入补充指令…" : "输入消息…　/ 命令　@ 文件");
         Changed();
+        RefreshSessionIndicators();
+        if (pendingSelection != null && !sending && !connecting)
+            Dispatcher.InvokeAsync(() => pendingSelection?.Invoke(), System.Windows.Threading.DispatcherPriority.Background);
     }
 
     void Changed(object? sender = null, TextChangedEventArgs? e = null)
@@ -431,7 +442,7 @@ public partial class MainWindow
                 active.Title = title.Length > 48 ? title[..48] + "…" : title;
             }
             active.UpdatedAt = DateTime.UtcNow;
-            active.Unread = false;
+            active.Unread = active.CompletedUnread = false;
             active.ArchivedAt = null;
             archiveRoot = null;
             state.Sessions.Insert(0, active);
@@ -450,11 +461,19 @@ public partial class MainWindow
 
     async void Interrupt(object sender, RoutedEventArgs e)
     {
-        if (!busy || agent == null) return;
+        if (!busy || agent == null || active == null) return;
+        var client = agent;
+        var session = active;
         ClearTools();
         Notify(UiLanguage.T("正在停止…"));
-        try { await agent.StopAsync(); }
-        catch (Exception ex) { Disconnect(); UpdateControls(); Notify(ex.Message, true); }
+        try { await client.StopAsync(); }
+        catch (Exception ex)
+        {
+            if (client != agent) { ReceiveBackground(session, client, "error", ex.Message, null); return; }
+            Disconnect();
+            UpdateControls();
+            Notify(ex.Message, true);
+        }
     }
 
     async void Compress(object sender, RoutedEventArgs e)
@@ -470,8 +489,16 @@ public partial class MainWindow
         busy = true;
         Notify(UiLanguage.T("正在压缩上下文…"));
         UpdateControls();
-        try { await agent.CompactAsync(active.Model, string.IsNullOrEmpty(command) ? null : command); }
-        catch (Exception ex) { busy = false; UpdateControls(); Notify(ex.Message, true); }
+        var client = agent;
+        var session = active;
+        try { await client.CompactAsync(session.Model, string.IsNullOrEmpty(command) ? null : command); }
+        catch (Exception ex)
+        {
+            if (client != agent) { ReceiveBackground(session, client, "error", ex.Message, null); return; }
+            busy = false;
+            UpdateControls();
+            Notify(ex.Message, true);
+        }
     }
 
     void SelectEffort(object sender, RoutedEventArgs e)

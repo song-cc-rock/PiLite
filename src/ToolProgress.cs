@@ -8,11 +8,21 @@ public partial class MainWindow
     readonly Dictionary<string, (string Name, string Input, long Start)> runningTools = [];
     DispatcherTimer? toolTimer;
 
+    static (string Name, string Input, long Start) ToolInfo(string detail)
+    {
+        var parts = detail.Split('\n', 2);
+        return (parts[0], parts[1], Stopwatch.GetTimestamp());
+    }
+
     void StartTool(string id, string detail)
     {
         if (!busy || Status.Text == UiLanguage.T("正在停止…")) return;
-        var parts = detail.Split('\n', 2);
-        runningTools[id] = (parts[0], parts[1], Stopwatch.GetTimestamp());
+        runningTools[id] = ToolInfo(detail);
+        StartToolTimer();
+    }
+
+    void StartToolTimer()
+    {
         toolTimer ??= new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background,
             (_, _) => ShowToolProgress(), Dispatcher);
         ShowToolProgress();

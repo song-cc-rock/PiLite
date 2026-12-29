@@ -48,7 +48,7 @@ public partial class MainWindow : Window
         StateChanged += (_, _) => FitMaximizedWindow();
         DpiChanged += (_, _) => FitMaximizedWindow();
         SourceInitialized += (_, _) => InitializeTray();
-        Activated += (_, _) => ClearReminder();
+        Activated += (_, _) => { ClearReminder(); ReadCompletion(); };
         Closed += (_, _) =>
         {
             RemoveTray();
@@ -81,7 +81,7 @@ public partial class MainWindow : Window
         };
         Viewer.Saved = () => _ = Tree.RefreshAsync();
         Tree.SwitchRoot = root => Select(root);
-        Viewer.CloseRequested = () => CloseFile();
+        Viewer.CloseRequested = CloseFile;
         Viewer.HidePane.Click += ToggleFilePane;
         Viewer.ExpandRequested = () => { expanded = !expanded; ArrangePanes(); };
         Tree.Mention = Viewer.Mention = path =>
@@ -227,16 +227,15 @@ public partial class MainWindow : Window
         if (fileWidth == 0 && files) fileWidth = DefaultFileWidth;
         FileCol.Width = expanded ? new(1, GridUnitType.Star) : new(files ? fileWidth : 0);
         Viewer.IsExpanded = expanded;
+        ReadCompletion();
     }
 
-    bool CloseFile(bool switchingProject = false)
+    void CloseFile()
     {
-        if (!Viewer.TryClose(switchingProject)) return false;
         expanded = false;
         RestorePane.Visibility = Visibility.Collapsed;
         RightPanel.Visibility = Visibility.Collapsed;
         ArrangePanes();
-        return true;
     }
 
     void ToggleSide(object sender, RoutedEventArgs e)
@@ -348,21 +347,38 @@ public partial class MainWindow : Window
         else Select(active.Root);
     }
 
+    Action? pendingSelection;
+
     async void Select(string root, Session? saved = null, string sidePrompt = "")
     {
-        if (busy || connecting || sending) { Notify("请等待当前任务结束，或先停止任务。"); return; }
+        // 首次发送要等 Pi 确认接收并登记会话。只保留最后一次切换，不等模型回答。
+        if (connecting || sending)
+        {
+            pendingSelection = () => Select(root, saved, sidePrompt);
+            return;
+        }
+        pendingSelection = null;
+        if (saved != null && !state.Sessions.Contains(saved)) return;
+        if (saved != null && saved == active && busy) { CloseSearch(); Input.Focus(); return; }
         if (!Directory.Exists(root)) { Notify("找不到该项目目录。", true); return; }
         root = state.Roots.Find(p => p.Equals(root, StringComparison.OrdinalIgnoreCase)) ?? root;
         if (!state.Roots.Contains(root) && !Dialog.Trust(root)) return;
         bool changed = root != active?.Root;
-        if (changed && !CloseFile(switchingProject: true)) return;
-        Disconnect();
+        if (changed)
+        {
+            var pane = Viewer.SwitchProject(root, RestorePane.Visibility == Visibility.Visible, expanded);
+            expanded = pane.Expanded;
+            RightPanel.Visibility = pane.HasTabs && !pane.Hidden ? Visibility.Visible : Visibility.Collapsed;
+            RestorePane.Visibility = pane.Hidden ? Visibility.Visible : Visibility.Collapsed;
+            ArrangePanes();
+        }
+        LeaveChat();
         if (active != null && (Input.Text.Length != 0 || Pictures.Children.Count > 0))
             drafts[(active.Root, state.Sessions.Contains(active) ? active.Id : null)] = (Input.Text, Attachments());
         active = saved ?? new Session { Root = root, Model = pendingModel ?? state.DefaultModel,
             OutsideScope = pendingModel != null && state.Disabled.Contains(pendingModel) };
         if (saved == null) pendingModel = null;
-        else saved.Unread = false;
+        else saved.Unread = saved.CompletedUnread = false;
         if (saved?.ArchivedAt == null) archiveRoot = null;
         if (!state.Roots.Contains(root)) state.Roots.Insert(0, root);
         collapsed.Remove(root);
@@ -385,14 +401,20 @@ public partial class MainWindow : Window
         UpdateWelcomeProject();
         Welcome.Visibility = saved == null ? Visibility.Visible : Visibility.Collapsed;
         Notify("");
+        ResumeChat(active);
         UpdateControls();
         Input.Focus();
         if (active.IsArchive) await ShowArchive(active);
-        else if (saved != null)
+        else if (saved != null && !busy)
         {
             if (sidePrompt != "") Input.Text = sidePrompt;
-            if (await Connect() && active == saved && sidePrompt != "" && Input.Text == sidePrompt)
-                Submit(Send, new());
+            if (!await Connect() || active != saved) return;
+            if (saved.BackgroundError is { } error)
+            {
+                saved.BackgroundError = null;
+                Notify(error, true);
+            }
+            if (sidePrompt != "" && Input.Text == sidePrompt) Submit(Send, new());
         }
     }
 
@@ -414,6 +436,7 @@ public partial class MainWindow : Window
         Overlay.Child = panel;
         Overlay.Visibility = panel == null ? Visibility.Collapsed : Visibility.Visible;
         Layout.IsEnabled = panel == null;
+        ReadCompletion();
         panel?.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
     }
 
@@ -423,7 +446,7 @@ public partial class MainWindow : Window
         var previous = EngineSettings();
         settings.Close = saved =>
         {
-            if (settings.ModelPanel.Content != null && (agent == null || saved)) catalog = [];
+            if (settings.ModelPanel.Content != null && (agent == null || saved)) ResetModelCatalog();
             if (!saved) Theme.Apply(state.ThemeName);
             SetOverlay(null);
             if (saved)
@@ -434,6 +457,7 @@ public partial class MainWindow : Window
                 UpdateHeading();
                 ShowSide(ProjectList.Visibility != Visibility.Visible);
                 reconnect |= previous != EngineSettings() || settings.ModelPanel.Content != null;
+                if (reconnect) foreach (var chat in background.Values) chat.Reconnect = true;
                 if (reconnect && !busy && !connecting)
                 {
                     Disconnect();
@@ -485,9 +509,12 @@ public partial class MainWindow : Window
             Hide();
             return;
         }
-        if ((busy && !Dialog.Confirm(UiLanguage.T("仍有任务在运行，停止任务并退出？"), "停止并退出")) ||
+        if (((busy || sending || background.Count > 0) && !Dialog.Confirm(UiLanguage.T("仍有任务在运行，停止任务并退出？"), "停止并退出")) ||
             ((Input.Text.Length != 0 || Pictures.Children.Count > 0 || drafts.Count != 0) && !Dialog.Confirm(UiLanguage.T("仍有未发送的消息，放弃草稿并退出？"), "放弃并退出")) ||
             !Viewer.TryClose()) { e.Cancel = true; return; }
+        pendingSelection = null;
+        foreach (var chat in background.Values) chat.Client.Dispose();
+        background.Clear();
         Disconnect();
     }
 }

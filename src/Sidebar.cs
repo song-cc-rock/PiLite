@@ -6,6 +6,8 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using Ellipse = System.Windows.Shapes.Ellipse;
 using static PiLite.UiLanguage;
 
 namespace PiLite;
@@ -31,6 +33,34 @@ public partial class MainWindow
         return string.Format(T("{0}天前"), age.Days);
     }
 
+    enum SessionSignal { None, Unread, Completed, Running }
+
+    SessionSignal Signal(Session session) => IsRunning(session) ? SessionSignal.Running :
+        session.CompletedUnread ? SessionSignal.Completed : session.Unread ? SessionSignal.Unread : SessionSignal.None;
+
+    static Grid RunningRing()
+    {
+        var turn = new RotateTransform();
+        var arc = new Ellipse { Stroke = Theme.Muted, StrokeThickness = 1.4, StrokeDashArray = [9, 22],
+            StrokeDashCap = PenLineCap.Round, RenderTransformOrigin = new(.5, .5), RenderTransform = turn };
+        // 跟随系统动画设置，行不可见时也停止动画时钟。
+        arc.SetResourceReference(IsEnabledProperty, SystemParameters.ClientAreaAnimationKey);
+        void Animate(object sender, DependencyPropertyChangedEventArgs e) =>
+            turn.BeginAnimation(RotateTransform.AngleProperty, arc.IsVisible && arc.IsEnabled
+                ? new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1)) { RepeatBehavior = RepeatBehavior.Forever } : null);
+        arc.IsVisibleChanged += Animate;
+        arc.IsEnabledChanged += Animate;
+        return new Grid { Width = 11, Height = 11, UseLayoutRounding = false,
+            Children = { new Ellipse { Stroke = Theme.Muted, StrokeThickness = 1.4, Opacity = .22 }, arc } };
+    }
+
+    void RefreshSessionIndicators()
+    {
+        // 行内改名和删除确认已替换行内容，刷新状态时保留输入和焦点。
+        foreach (var row in Projects.Children)
+            if (row is Border { Child: DockPanel { Tag: Action refresh } }) refresh();
+    }
+
     void AddSidebarRow(string root, Session? saved, bool hidden)
     {
         bool project = saved == null;
@@ -39,16 +69,21 @@ public partial class MainWindow
         var row = new Border { Child = line, Style = (Style)FindResource("ProjectRow"),
             Margin = new(0, project && Projects.Children.Count > 0 ? 8 : 0, 0, 0) };
         Projects.Children.Add(row);
+        var status = new Border { Width = 24, Background = Brushes.Transparent, Visibility = Visibility.Collapsed };
+        DockPanel.SetDock(status, Dock.Right);
+        line.Children.Add(status);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Visibility = Visibility.Collapsed };
         DockPanel.SetDock(actions, Dock.Right);
         line.Children.Add(actions);
-        var age = new TextBlock { Text = saved == null ? "" : Age(saved), FontSize = 11, Margin = new(4, 0, 5, 0),
+        var age = new TextBlock { FontSize = 11, Margin = new(4, 0, 5, 0),
             Foreground = Theme.Muted, VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(age, Dock.Right);
         line.Children.Add(age);
 
         Button ActionButton(string kind, string tip) => new() { Style = (Style)FindResource("PanelAction"),
             Width = 24, Height = 24, Content = new Icon { Kind = kind, Width = 13, Height = 13 }, ToolTip = T(tip) };
+        Border? mark = null;
+        Button? archive = null;
         if (saved == null)
         {
             var toggle = ActionButton(hidden ? "chevRight" : "chevDown", "展开或收起会话");
@@ -65,11 +100,10 @@ public partial class MainWindow
         }
         else
         {
-            var mark = new Grid { Width = 20 };
-            if (saved.Unread) mark.Children.Add(new System.Windows.Shapes.Ellipse { Width = 6, Height = 6, Fill = Theme.Accent });
+            mark = new Border { Width = 20 };
             line.Children.Add(mark);
             bool archived = saved.ArchivedAt != null;
-            var archive = ActionButton(archived ? "restore" : "archive", archived ? "取消归档" : "归档");
+            archive = ActionButton(archived ? "restore" : "archive", archived ? "取消归档" : "归档");
             archive.Click += (_, _) => ArchiveSessions([saved], !archived);
             actions.Children.Add(archive);
             if (saved == active) row.Background = Theme.Selected;
@@ -77,8 +111,7 @@ public partial class MainWindow
         if (pinned) line.Children.Add(new Icon { Kind = "pin", Width = 12, Height = 12, Margin = new(0, 0, 4, 0) });
         var entry = RowButton(saved?.Title ?? ProjectName(root), saved == null ? root : $"{saved.Engine} · {saved.Title}");
         entry.Background = Brushes.Transparent;
-        if (saved == null || saved.Unread) entry.FontWeight = FontWeights.SemiBold;
-        else if (saved == active) entry.FontWeight = FontWeights.Medium;
+        if (project) entry.FontWeight = FontWeights.SemiBold;
         ToolTipService.SetPlacement(entry, PlacementMode.Right);
         ToolTipService.SetHorizontalOffset(entry, 8);
         entry.Click += (_, _) => Select(root, saved);
@@ -91,7 +124,40 @@ public partial class MainWindow
         {
             bool show = row.IsMouseOver || row.IsKeyboardFocusWithin || menu?.IsOpen == true;
             actions.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            age.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+            age.Visibility = show || status.Child != null ? Visibility.Collapsed : Visibility.Visible;
+        }
+        if (saved != null || hidden)
+        {
+            SessionSignal? shown = null;
+            void Refresh()
+            {
+                var next = saved != null ? Signal(saved) : state.Sessions.Where(s => s.Root == root && s.ArchivedAt == null)
+                    .Select(Signal).DefaultIfEmpty().Max();
+                if (next == shown) return;
+                shown = next;
+                string label = next switch
+                {
+                    SessionSignal.Running => T("任务运行中"), SessionSignal.Completed => T("任务已完成"),
+                    SessionSignal.Unread => T("未读"), _ => ""
+                };
+                AutomationProperties.SetItemStatus(entry, label);
+                bool running = next == SessionSignal.Running, completed = next == SessionSignal.Completed;
+                var dot = completed || next == SessionSignal.Unread
+                    ? new Ellipse { Width = 6, Height = 6, Fill = completed ? Theme.Success : Theme.Accent, ToolTip = label } : null;
+                status.Child = running ? RunningRing() : completed || hidden ? dot : null;
+                status.Visibility = status.Child == null ? Visibility.Collapsed : Visibility.Visible;
+                status.ToolTip = label;
+                if (saved != null)
+                {
+                    mark!.Child = next == SessionSignal.Unread ? dot : null;
+                    archive!.IsEnabled = !running;
+                    entry.FontWeight = IsUnread(saved) ? FontWeights.SemiBold : saved == active ? FontWeights.Medium : FontWeights.Normal;
+                    age.Text = Age(saved);
+                }
+                Hover();
+            }
+            line.Tag = (Action)Refresh;
+            Refresh();
         }
         void OpenMenu(bool cursor)
         {
@@ -154,22 +220,26 @@ public partial class MainWindow
         Dispatcher.InvokeAsync(() => { input.Focus(); input.SelectAll(); }, System.Windows.Threading.DispatcherPriority.Input);
     }
 
-    bool Running(Session session) => session == active && (busy || connecting || sending);
+    static bool IsUnread(Session session) => session.Unread || session.CompletedUnread;
 
     bool HasDraft(Session session) => session == active
         ? Input.Text.Length != 0 || Pictures.Children.Count != 0
         : drafts.ContainsKey((session.Root, session.Id));
 
-    bool CanDelete(Session session) => !Running(session) && !HasDraft(session) &&
-        (session != active || Directory.Exists(session.Root));
+    bool CanDelete(Session session) => !IsRunning(session) && !HasDraft(session) &&
+        (session != active || !connecting && !sending && Directory.Exists(session.Root));
 
-    void ArchiveSessions(Session[] sessions, bool archive)
+    bool CanBatchArchive(Session session) => session != active && session.ArchivedAt == null &&
+        !session.Pinned && !IsUnread(session) && !IsRunning(session);
+
+    void ArchiveSessions(Session[] sessions, bool archive, bool batch = false)
     {
         foreach (var session in sessions)
         {
-            if (Running(session)) { Notify(T("请等待当前任务结束，或先停止任务。")); continue; }
+            if (batch && !CanBatchArchive(session)) continue;
+            if (IsRunning(session)) { Notify(T("请等待当前任务结束，或先停止任务。")); continue; }
             session.ArchivedAt = archive ? DateTime.UtcNow : null;
-            session.Pinned = session.Unread = false;
+            session.Pinned = session.Unread = session.CompletedUnread = false;
         }
         SaveSidebar();
     }
@@ -200,7 +270,7 @@ public partial class MainWindow
         if (saved != null)
         {
             bool archived = saved.ArchivedAt != null;
-            if (archived) Add("取消归档", "restore", () => ArchiveSessions([saved], false), Key.A);
+            if (archived) Add("取消归档", "restore", () => ArchiveSessions([saved], false), Key.A, !IsRunning(saved));
             Add(saved.Pinned ? "取消置顶" : "置顶", saved.Pinned ? "unpin" : "pin", () =>
             {
                 saved.ArchivedAt = null;
@@ -208,12 +278,13 @@ public partial class MainWindow
                 SaveSidebar();
             }, Key.P);
             Add("重命名", "edit", () => RenameRow(row, root, saved), Key.R);
-            Add("分支", "fork", () => ForkSession(saved), Key.F, !saved.IsArchive && !saved.IsSide && !busy && !connecting && !sending);
+            Add("分支", "fork", () => ForkSession(saved), Key.F, !saved.IsArchive && !saved.IsSide && !IsRunning(saved) && !busy && !connecting && !sending);
             if (!archived)
             {
-                Add(saved.Unread ? "标为已读" : "标为未读", saved.Unread ? "read" : "unread",
-                    () => { saved.Unread = !saved.Unread; SaveSidebar(); }, Key.U);
-                Add("归档", "archive", () => ArchiveSessions([saved], true), Key.A, !Running(saved));
+                bool unread = IsUnread(saved);
+                Add(unread ? "标为已读" : "标为未读", unread ? "read" : "unread",
+                    () => { saved.Unread = !unread; saved.CompletedUnread = false; SaveSidebar(); }, Key.U);
+                Add("归档", "archive", () => ArchiveSessions([saved], true), Key.A, !IsRunning(saved));
             }
             Add("插入到对话", "chat", () =>
             {
@@ -271,12 +342,12 @@ public partial class MainWindow
 
         menu.Items.Add(new Separator());
         var all = state.Sessions.Where(s => s.Root == root).ToArray();
-        var ready = all.Where(s => s.ArchivedAt == null && !s.Pinned && !s.Unread && s != active).ToArray();
+        var ready = all.Where(CanBatchArchive).ToArray();
         var cutoff = DateTime.UtcNow.AddDays(-7);
         var older = ready.Where(s => Modified(s) < cutoff).ToArray();
         var deletable = all.Where(CanDelete).ToArray();
-        Add("归档 7 天前的会话", "archive", () => ArchiveSessions(older, true), count: older.Length);
-        Add("归档全部会话", "archive", () => ArchiveSessions(ready, true), count: ready.Length);
+        Add("归档 7 天前的会话", "archive", () => ArchiveSessions(older, true, batch: true), count: older.Length);
+        Add("归档全部会话", "archive", () => ArchiveSessions(ready, true, batch: true), count: ready.Length);
         Add("查看已归档", "archive", () => { archiveRoot = root; CloseSearch(); RebuildList(); }, count: all.Count(s => s.ArchivedAt != null));
         Add("删除全部会话…", "trash", () => AskDelete(row, root, deletable, true), count: deletable.Length, danger: true);
         return menu;
@@ -284,7 +355,7 @@ public partial class MainWindow
 
     async void ForkSession(Session source)
     {
-        if (busy || connecting || sending) { Notify(T("请等待当前任务结束，或先停止任务。")); return; }
+        if (IsRunning(source) || busy || connecting || sending) { Notify(T("请等待当前任务结束，或先停止任务。")); return; }
         if (!Directory.Exists(source.Root)) { Notify(T("找不到该项目目录。"), true); return; }
         var title = source.Title + " · " + T("分支");
         string path;
