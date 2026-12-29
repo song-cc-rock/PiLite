@@ -14,7 +14,7 @@ internal abstract class Agent : IDisposable
     public Action<string, string, string?>? Received;
     public Preferences Options = new();
     public string Approval { get; init; } = "ask";
-    public abstract Task OpenAsync(string cwd, string? sessionId);
+    public abstract Task OpenAsync(string cwd, string? sessionId, bool replay);
     public abstract Task SendAsync(string text, string model, string? effort, string[] images, bool steer, bool followUp = false);
     public abstract Task StopAsync();
     public abstract Task CompactAsync(string model, string? instructions = null);
@@ -40,6 +40,8 @@ internal abstract class Agent : IDisposable
         };
         start.Environment["PI_CODING_AGENT_SESSION_DIR"] = Preferences.SessionsPath;
         start.Environment["PILITE_APPROVAL"] = Approval;
+        // 长驻会话让 V8 优先节省内存，不硬性限制大上下文的堆大小。
+        start.ArgumentList.Add("--optimize-for-size");
         start.ArgumentList.Add(Path.Combine(Runtime, "session.mjs"));
         start.ArgumentList.Add("--no-extensions");
         foreach (var flag in Skills.Arguments(cwd)) start.ArgumentList.Add(flag);
@@ -80,22 +82,51 @@ internal abstract class Agent : IDisposable
         }
     }
 
+    // 按 RPC 行分帧，避免把整份历史转成 UTF-16，也避免每次收到分片都重新解析未完成的大字段。
+    static async IAsyncEnumerable<JsonElement> ReadMessages(Stream stream)
+    {
+        byte[] buffer = new byte[16 * 1024];
+        using var pendingLine = new MemoryStream();
+        int count;
+        while ((count = await stream.ReadAsync(buffer).ConfigureAwait(false)) > 0)
+        {
+            int start = 0;
+            while (start < count)
+            {
+                int end = Array.IndexOf(buffer, (byte)'\n', start, count - start);
+                if (end < 0)
+                {
+                    pendingLine.Write(buffer, start, count - start);
+                    break;
+                }
+                if (pendingLine.Length > 0)
+                {
+                    pendingLine.Write(buffer, start, end - start);
+                    var message = JsonElement.Parse(pendingLine.GetBuffer().AsSpan(0, (int)pendingLine.Length));
+                    pendingLine.SetLength(0);
+                    if (pendingLine.Capacity > 65536) pendingLine.Capacity = 0;
+                    yield return message;
+                }
+                else if (end > start) yield return JsonElement.Parse(buffer.AsSpan(start, end - start));
+                start = end + 1;
+            }
+        }
+        if (pendingLine.Length > 0) yield return JsonElement.Parse(pendingLine.GetBuffer().AsSpan(0, (int)pendingLine.Length));
+    }
+
     async Task ReadAsync()
     {
         try
         {
-            while (await process.StandardOutput.ReadLineAsync().ConfigureAwait(false) is { } line)
+            await foreach (var message in ReadMessages(process.StandardOutput.BaseStream).ConfigureAwait(false))
             {
-                if (line.Length == 0) continue;
-                using var doc = JsonDocument.Parse(line);
-                var message = doc.RootElement;
-                if (Field(message, "type") != "response") { _ = DispatchAsync(message.Clone()); continue; }
+                if (Field(message, "type") != "response") { _ = DispatchAsync(message); continue; }
                 if (!pending.TryRemove(Field(message, "id") ?? "", out var request)) continue;
                 if (message.TryGetProperty("error", out var error) && error.ValueKind != JsonValueKind.Null)
                     request.TrySetException(new InvalidOperationException(Field(error, "message") ?? error.ToString()));
                 else
                 {
-                    var result = message.TryGetProperty("data", out var data) ? data.Clone() : default;
+                    var result = message.TryGetProperty("data", out var data) ? data : default;
                     // 发送跟进消息时上一轮可能刚好结束，按接收顺序通知界面新一轮已开始。
                     if (Field(message, "command") == "prompt" && Field(result, "disposition") == "started")
                         Emit("started");
@@ -135,13 +166,18 @@ internal abstract class Agent : IDisposable
         finally { pending.TryRemove(id.ToString(), out _); }
     }
 
+    static readonly byte[] LineFeed = [(byte)'\n'];
+
     protected async Task WriteAsync(object payload)
     {
         await writer.WaitAsync();
         try
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(payload));
+            var input = process.StandardInput.BaseStream;
+            await JsonSerializer.SerializeAsync(input, payload).ConfigureAwait(false);
+            await input.WriteAsync(LineFeed).ConfigureAwait(false);
+            await input.FlushAsync().ConfigureAwait(false);
         }
         finally { writer.Release(); }
     }

@@ -86,7 +86,7 @@ public partial class MainWindow
         try
         {
             var sessionId = state.Sessions.Contains(current) ? current.Id : null;
-            await Task.Run(() => client.OpenAsync(current.Root, sessionId));
+            await Task.Run(() => client.OpenAsync(current.Root, sessionId, replay));
             if (state.AutoCompaction is bool enabled && enabled != client.AutoCompaction)
                 await client.SetAutoCompactionAsync(enabled);
             // 等待已排队的初始化事件，防止默认模型覆盖用户随后选中的模型。

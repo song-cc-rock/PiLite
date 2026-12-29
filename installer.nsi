@@ -9,7 +9,7 @@ SetCompressor /SOLID lzma
 !include "WinVer.nsh"
 !include "FileFunc.nsh"
 
-!define VERSION "0.2.5"
+!define VERSION "0.2.6"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PiLite"
 !define MUI_ICON "assets\Pi.ico"
 !define MUI_UNICON "assets\Pi.ico"
@@ -119,7 +119,10 @@ Section
     !if ! /FileExists "dist\PiLite\PiLite.exe"
         !error "请先构建 dist\PiLite\PiLite.exe"
     !endif
-    File /r "dist\PiLite\*.*"
+    ; 不分发终端调试符号、源码映射和 TypeScript 开发文件。保留运行代码、资源和许可证。
+    File /r /x *.pdb /x *.map /x *.ts /x *.mts /x *.cts /x *.tsbuildinfo "dist\PiLite\*.*"
+    ; 旧版升级时移除曾随终端组件安装的调试符号。
+    Delete "$INSTDIR\app\Microsoft.Terminal.Control.pdb"
     File "assets\PiDesktop.ico"
     WriteUninstaller "$INSTDIR\Uninstall-PiLite.exe"
 !ifndef PORTABLE_TEST

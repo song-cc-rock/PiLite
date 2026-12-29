@@ -53,7 +53,7 @@ internal sealed class PiAgent : Agent
         return JsonSerializer.Deserialize<T>(await output)!;
     }
 
-    public override async Task OpenAsync(string cwd, string? sessionId)
+    public override async Task OpenAsync(string cwd, string? sessionId, bool replay)
     {
         if (sessionId != null && (!Path.IsPathFullyQualified(sessionId) || !sessionId.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException("Pi 会话必须是本地会话文件的完整路径。");
@@ -78,7 +78,8 @@ internal sealed class PiAgent : Agent
             }),
             Options.Providers.Where(p => p.Custom).Select(p => p.Id));
         if (Models.Any(m => m.Id == currentModel) && currentModel != null) Emit("model", currentModel, currentEffort);
-        if (sessionId == null) return;
+        // 切换审批模式等操作只重连 Agent，已有消息无需再传输整份历史。
+        if (sessionId == null || !replay) return;
 
         // get_messages 会省略压缩前的历史，只沿当前分支回溯，避免混入已放弃的分支。
         var history = await RequestAsync("get_entries");
@@ -86,7 +87,8 @@ internal sealed class PiAgent : Agent
         var branch = new Stack<JsonElement>();
         foreach (var entry in history.GetProperty("entries").EnumerateArray().Reverse())
         {
-            if (leaf == null || Field(entry, "id") != leaf) continue;
+            if (leaf == null) break;
+            if (Field(entry, "id") != leaf) continue;
             if (entry.TryGetProperty("message", out var message)) branch.Push(message);
             leaf = Field(entry, "parentId");
         }

@@ -58,9 +58,9 @@
                         <local:Icon Kind="branch" Width="12" Height="12"/>
                         <local:Icon DockPanel.Dock="Right" Kind="chevDown" Width="10" Height="10"/>
                         <Border x:Name="BranchBadge" DockPanel.Dock="Right" Visibility="Collapsed" VerticalAlignment="Center"
-                                Background="{DynamicResource Accent}" CornerRadius="8" MinWidth="16" Height="16" Padding="4,0" Margin="0,0,5,0">
+                                Background="#203B82F6" CornerRadius="6.5" MinWidth="13" Height="13" Padding="3,0" Margin="0,0,4,0">
                             <TextBlock x:Name="BranchCount" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource OnAccent}"/>
+                                       FontSize="9" FontWeight="Medium" Foreground="{DynamicResource Accent}"/>
                         </Border>
                         <TextBlock x:Name="BranchName" Margin="5,0" VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Ink}"/>

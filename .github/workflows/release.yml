@@ -22,6 +22,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
+          cache: npm
+          cache-dependency-path: runtime/package-lock.json
 
       - name: 安装 NSIS
         run: |
@@ -46,6 +48,7 @@ jobs:
           foreach ($file in $setup, (Get-Item dist/PiLite/PiLite.exe)) {
             if ($file.VersionInfo.FileVersion -notin $version, "$version.0") { throw "$file 版本号不符" }
           }
+          "安装包大小：$([math]::Round($setup.Length / 1MB, 2)) MiB" >> $env:GITHUB_STEP_SUMMARY
           $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $($setup.Name)" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
 
