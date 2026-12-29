@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="350" height="54" viewBox="0 0 350 54" role="img" aria-label="song-cc-rock.github.io/PiLite">
+  <rect x="5" y="5" width="345" height="49" rx="3" fill="#242538"/>
+  <rect x="1" y="1" width="344" height="48" rx="3" fill="#5154c9" stroke="#242538" stroke-width="2"/>
+  <g transform="translate(16 11) scale(1.75)" fill="white">
+    <path fill-rule="evenodd" d="M0 1H9V2H10V3H11V9H10V10H9V11H3V15H0ZM3 4H7V5H8V7H7V8H3ZM13 6H16V15H13Z"/>
+    <path fill="#ff865c" d="M13 1H16V4H13Z"/>
+  </g>
+  <text x="56" y="31" fill="white" font-family="Arial, sans-serif" font-weight="700" font-size="18" textLength="237" lengthAdjust="spacingAndGlyphs">song-cc-rock.github.io/PiLite</text>
+  <path d="M308 25h20m-8-8 8 8-8 8" fill="none" stroke="white" stroke-width="2.5"/>
+</svg>

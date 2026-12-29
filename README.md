@@ -8,6 +8,8 @@ Chat about your code, inspect tool calls, edit files, and switch Git worktrees i
 
 [Download for Windows x64](https://github.com/song-cc-rock/PiLite/releases/latest) · [Report an issue](https://github.com/song-cc-rock/PiLite/issues) · [MIT License](LICENSE)
 
+[![PiLite website](assets/website.svg)](https://song-cc-rock.github.io/PiLite/?lang=en)
+
 ![PiLite showing the project tree, a workspace review, and a Markdown preview](assets/window.png)
 
 ## Get started
