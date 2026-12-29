@@ -12,9 +12,10 @@ internal sealed class Session
     public bool IsSide { get; init; }
     public bool Independent { get; set; }
     internal bool IsArchive => Engine == "Codex";
-    // 新建时显式选用完全访问，重开历史会话不自动提权。
+    // 旧会话未记录审批模式，不能按新会话的默认值自动提权。
     internal const string NewApproval = "full";
-    internal string Approval { get; set; } = "auto";
+    [System.Text.Json.Serialization.JsonInclude]
+    internal string Approval { get; set => field = value is "full" or "ask" or "auto" ? value : "ask"; } = "auto";
     internal bool OutsideScope { get; set; }
     public string? Id { get; set; }
     public string? Model { get; set; }

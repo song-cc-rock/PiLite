@@ -52,14 +52,16 @@
         <DockPanel x:Name="Body">
             <DockPanel DockPanel.Dock="Top" Height="26" Margin="9,1,10,5"
                        TextElement.FontFamily="{DynamicResource MonoFont}" TextElement.FontSize="11.5">
-                <Button x:Name="Branch" DockPanel.Dock="Right" Visibility="Collapsed" Padding="8,0"
-                        Margin="6,0,0,0" MaxWidth="148" Click="SelectTree" Background="{DynamicResource Hover}"
-                        BorderBrush="{DynamicResource Line}" BorderThickness="1" ToolTip="{DynamicResource '切换或新建工作树'}">
+                <Button x:Name="Branch" DockPanel.Dock="Right" Visibility="Collapsed" Padding="6,0"
+                        Margin="4,0,0,0" MaxWidth="148" Click="SelectTree" ToolTip="{DynamicResource '切换或新建工作树'}">
                     <DockPanel>
                         <local:Icon Kind="branch" Width="12" Height="12"/>
                         <local:Icon DockPanel.Dock="Right" Kind="chevDown" Width="10" Height="10"/>
-                        <TextBlock x:Name="BranchCount" DockPanel.Dock="Right" VerticalAlignment="Center"
-                                   FontSize="10" Foreground="{DynamicResource Muted}"/>
+                        <Border x:Name="BranchBadge" DockPanel.Dock="Right" Visibility="Collapsed" VerticalAlignment="Center"
+                                Background="{DynamicResource Accent}" CornerRadius="8" MinWidth="16" Height="16" Padding="4,0" Margin="0,0,5,0">
+                            <TextBlock x:Name="BranchCount" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource OnAccent}"/>
+                        </Border>
                         <TextBlock x:Name="BranchName" Margin="5,0" VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Ink}"/>
                     </DockPanel>

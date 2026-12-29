@@ -545,9 +545,14 @@ public partial class MainWindow
             item.Click += (_, _) =>
             {
                 if (active != session || busy || sending || connecting || SelectedApproval == mode) return;
-                if (mode == "full" && !Dialog.Confirm(UiLanguage.T("此对话中的工具将不再请求批准，命令可访问项目外文件和网络。仅在信任此任务时开启。"), "完全访问")) return;
+                if (mode == "full" && !Dialog.Confirm(UiLanguage.T("此对话中的工具将不再请求批准，命令可访问项目外文件和网络。重新打开此对话时仍然生效。仅在信任此任务时开启。"), "完全访问")) return;
                 if (session == null) pendingApproval = mode;
-                else { session.Approval = mode; Disconnect(); }
+                else
+                {
+                    session.Approval = mode;
+                    Disconnect();
+                    if (state.Sessions.Contains(session)) SaveState();
+                }
                 UpdateControls();
             };
             menu.Items.Add(item);

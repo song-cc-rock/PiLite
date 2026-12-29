@@ -358,9 +358,14 @@ class AppearanceTest
         ShowFiles((bool)originalTab!, (double?)originalHeight);
         var approval = (Button)window.FindName("Approval");
         var shield = (FrameworkElement)window.FindName("FullAccessShield");
-        foreach (string mode in new[] { "full", "auto" })
+        var approvalMode = active.FieldType.GetProperty("Approval", flags)!;
+        var legacySession = JsonSerializer.Deserialize("{\"Root\":\"test\"}", active.FieldType);
+        if (!Equals(approvalMode.GetValue(legacySession), "auto")) throw new Exception("旧会话不能自动提权");
+        foreach (string mode in new[] { "full", "ask", "auto" })
         {
-            active.FieldType.GetProperty("Approval", flags)!.SetValue(session, mode);
+            approvalMode.SetValue(session, mode);
+            var reopened = JsonSerializer.Deserialize(JsonSerializer.Serialize(session), active.FieldType);
+            if (!Equals(approvalMode.GetValue(reopened), mode)) throw new Exception("重开会话应保留审批模式");
             typeof(MainWindow).GetMethod("UpdateControls", flags)!.Invoke(window, null);
             window.UpdateLayout();
             if (shield.IsVisible != (mode == "full") || approval.Background is not SolidColorBrush { Color.A: 0 })

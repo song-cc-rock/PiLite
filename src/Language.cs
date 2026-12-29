@@ -438,7 +438,7 @@ internal static class UiLanguage
         ["每次调用工具前询问"] = ("每次呼叫工具前詢問", "Ask before each tool call"),
         ["自动批准项目内常规读取和常用 Git 查询，其余询问"] = ("自動核准專案內一般讀取和常用 Git 查詢，其餘詢問", "Allow routine project reads and common Git queries. Ask otherwise."),
         ["所有工具免审批，包括执行命令和写入文件"] = ("所有工具免核准，包含執行指令和寫入檔案", "Allow all tools, including commands and file writes"),
-        ["此对话中的工具将不再请求批准，命令可访问项目外文件和网络。仅在信任此任务时开启。"] = ("此對話中的工具將不再請求核准，命令可存取專案外檔案和網路。僅在信任此工作時開啟。", "Tools in this chat will run without approval. Commands can access files outside the project and use the network. Enable only for trusted tasks."),
+        ["此对话中的工具将不再请求批准，命令可访问项目外文件和网络。重新打开此对话时仍然生效。仅在信任此任务时开启。"] = ("此對話中的工具將不再請求核准，命令可存取專案外檔案和網路。重新開啟此對話時仍然生效。僅在信任此工作時開啟。", "Tools in this chat will run without approval. Commands can access files outside the project and use the network. This setting persists when you reopen the chat. Enable only for trusted tasks."),
         ["新建对话"] = ("新增對話", "New chat"),
         ["旧版对话 · 仅供查看"] = ("舊版對話 · 僅供檢視", "Previous chat · Read only"),
         ["未找到旧版对话内容。"] = ("找不到舊版對話內容。", "Previous chat content is unavailable."),

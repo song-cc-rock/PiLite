@@ -444,7 +444,8 @@ internal sealed partial class Workspace : UserControl
                 current = branch ?? "detached HEAD";
         }
         if (main == null || current == null) { Branch.Visibility = Visibility.Collapsed; return; }
-        BranchCount.Text = menu.Items.Count > 1 ? $"{menu.Items.Count} " : "";
+        BranchCount.Text = menu.Items.Count.ToString();
+        BranchBadge.Visibility = menu.Items.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         var create = new MenuItem { Icon = new Icon { Kind = "plus", Width = 13, Height = 13 } };
         create.SetResourceReference(HeaderedItemsControl.HeaderProperty, "新建分支和工作树…");
         create.Click += (_, _) =>
