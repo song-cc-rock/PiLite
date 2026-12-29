@@ -6,7 +6,7 @@
 
 在同一个窗口里讨论代码、查看工具调用、编辑文件和切换 Git 工作树。
 
-[下载 Windows x64 安装包](https://github.com/song-cc-rock/PiLite/releases/latest) · [反馈问题](https://github.com/song-cc-rock/PiLite/issues)
+[下载 Windows x64 安装包](https://github.com/song-cc-rock/PiLite/releases/latest) · [反馈问题](https://github.com/song-cc-rock/PiLite/issues) · [MIT 许可证](LICENSE)
 
 ![PiLite 三栏界面，左侧是会话和文件，中间是工作区改动分析，右侧是 Markdown 预览](assets/window.png)
 

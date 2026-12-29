@@ -6,7 +6,7 @@ A minimalist AI coding client for Windows, built on [pi-agent-core](https://gith
 
 Chat about your code, inspect tool calls, edit files, and switch Git worktrees in one window.
 
-[Download for Windows x64](https://github.com/song-cc-rock/PiLite/releases/latest) · [Report an issue](https://github.com/song-cc-rock/PiLite/issues)
+[Download for Windows x64](https://github.com/song-cc-rock/PiLite/releases/latest) · [Report an issue](https://github.com/song-cc-rock/PiLite/issues) · [MIT License](LICENSE)
 
 ![PiLite showing the project tree, a workspace review, and a Markdown preview](assets/window.png)
 
