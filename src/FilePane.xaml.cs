@@ -45,7 +45,7 @@ internal sealed partial class FilePane : UserControl
         current.Selected = Tabs.SelectedItem as Tab;
         current.Hidden = hidden;
         current.Expanded = expanded;
-        root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        if (root.Length > 0) root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         current = projects.GetValueOrDefault(root) ?? new(root);
         Tabs.ItemsSource = current;
         Tabs.SelectedItem = current.Selected;

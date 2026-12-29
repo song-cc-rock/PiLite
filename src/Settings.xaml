@@ -166,6 +166,26 @@
                                 </Border>
                                 <TextBlock Text="{DynamicResource '后续消息 · Pi'}" VerticalAlignment="Center"/>
                             </DockPanel>
+                            <DockPanel Margin="0,24,0,6">
+                                <Button x:Name="ResetChatPath" DockPanel.Dock="Right" Click="ResetChatDirectory"
+                                        Content="{DynamicResource '恢复默认'}" Padding="8,4"/>
+                                <TextBlock Text="{DynamicResource '对话工作目录'}" Style="{StaticResource Section}"
+                                           VerticalAlignment="Center" Margin="0"/>
+                            </DockPanel>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Click="ChooseChatDirectory" Style="{StaticResource QuietAction}"
+                                        Height="36" Margin="8,0,0,0" VerticalAlignment="Top" AutomationProperties.Name="{DynamicResource '选择文件夹'}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <p:Icon Kind="folderOpen" Margin="0,0,6,0"/>
+                                        <TextBlock Text="{DynamicResource '选择文件夹'}"/>
+                                    </StackPanel>
+                                </Button>
+                                <TextBox x:Name="ChatPath" IsReadOnly="True" TextWrapping="Wrap" MinHeight="36" Padding="10,7"
+                                         VerticalContentAlignment="Center" Background="{DynamicResource Paper}" FontFamily="{StaticResource MonoFont}"
+                                         AutomationProperties.Name="{DynamicResource '对话工作目录'}"/>
+                            </DockPanel>
+                            <TextBlock Text="{DynamicResource '无需选择项目即可发送消息。每个新对话使用独立子目录，已有项目路径不变。'}"
+                                       FontSize="11" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                             <TextBlock Text="{DynamicResource '提示'}" Style="{StaticResource Section}"/>
                             <CheckBox x:Name="CacheMiss" Content="{DynamicResource '缓存未命中'}" IsChecked="{Binding CacheMiss, Mode=OneTime}"/>
                             <CheckBox x:Name="CacheWarm" Content="{DynamicResource '缓存预热'}" IsChecked="{Binding CacheWarm, Mode=OneTime}"/>

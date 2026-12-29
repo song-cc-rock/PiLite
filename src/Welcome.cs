@@ -11,6 +11,8 @@ public partial class MainWindow
     void LoadWelcome(object sender, RoutedEventArgs e)
     {
         Welcome.Loaded -= LoadWelcome;
+        UpdateWelcomeProject();
+        Input.Focus();
         WelcomeBranch.SetBinding(VisibilityProperty, new Binding(nameof(Visibility)) { Source = Tree.Branch });
         WelcomeBranchName.SetBinding(TextBlock.TextProperty, new Binding(nameof(TextBlock.Text)) { Source = Tree.BranchName });
         Tree.RevealRequested = () =>
@@ -36,9 +38,28 @@ public partial class MainWindow
 
     void UpdateWelcomeProject()
     {
-        if (active == null) return;
-        WelcomeProject.Text = ProjectName(active.Root);
-        StartButton.ToolTip = active.Root;
+        WelcomeProject.Text = active == null ? UiLanguage.T("独立工作区") : ProjectName(active.Root);
+        StartButton.ToolTip = active?.Root ?? state.ChatRoot;
+    }
+
+    bool StartWorkspace()
+    {
+        try
+        {
+            var folder = Path.Combine(state.ChatRoot, DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss-fff"));
+            if (Directory.Exists(folder)) throw new IOException(UiLanguage.T("已存在同名文件或文件夹"));
+            Directory.CreateDirectory(folder);
+            state.Roots.Insert(0, folder);
+            Select(folder);
+            if (active?.Root != folder) return false;
+            active.Independent = true;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            Notify(UiLanguage.T("无法创建工作区，请检查对话工作目录。") + " " + ex.Message, true);
+            return false;
+        }
     }
 
     void ChooseProject(object sender, RoutedEventArgs e)
@@ -46,6 +67,11 @@ public partial class MainWindow
         if (state.Roots.Count == 0) { Pick(sender, e); return; }
         var menu = new ContextMenu { PlacementTarget = StartButton, Placement = PlacementMode.Bottom,
             VerticalOffset = 4, MinWidth = 258, MaxWidth = 360, MaxHeight = 400 };
+        var independent = new MenuItem { Header = UiLanguage.T("独立工作区"), ToolTip = state.ChatRoot,
+            IsChecked = active == null, IsEnabled = active != null, Icon = active == null ? null : new Icon { Kind = "plus" } };
+        independent.Click += (_, _) => Select("");
+        menu.Items.Add(independent);
+        menu.Items.Add(new Separator());
         foreach (var root in state.Roots.OrderByDescending(state.PinnedRoots.Contains))
         {
             bool selected = root == active?.Root;

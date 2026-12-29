@@ -10,7 +10,10 @@ internal sealed class Session
     public required string Root { get; init; }
     public string Engine { get; init; } = "Pi";
     public bool IsSide { get; init; }
+    public bool Independent { get; set; }
     internal bool IsArchive => Engine == "Codex";
+    // 新建时显式选用完全访问，重开历史会话不自动提权。
+    internal const string NewApproval = "full";
     internal string Approval { get; set; } = "auto";
     internal bool OutsideScope { get; set; }
     public string? Id { get; set; }
@@ -27,6 +30,8 @@ internal sealed class Session
 
 internal sealed record ModelInfo(string Id, string Name, int? ContextWindow)
 {
+    internal bool SupportsImages { get; init; } = true;
+
     internal static ModelInfo[] ForDisplay(IEnumerable<ModelInfo> models, IEnumerable<string>? custom = null)
     {
         static (string Family, (int, int, int, DateOnly) Order) Release(string id)
@@ -74,6 +79,10 @@ internal sealed class Preferences
     static readonly string Location = Path.Combine(DirectoryPath, "state.json");
     internal static readonly string SessionsPath = Path.Combine(DirectoryPath, "sessions");
     internal static readonly string CatalogPath = Path.Combine(DirectoryPath, "models-store.json");
+    public string ChatDirectory { get; set; } = "";
+    internal static string DefaultChatDirectory => Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) is { Length: > 0 } docs
+        ? Path.Combine(docs, "PiLite") : Path.Combine(DirectoryPath, "workspaces");
+    internal string ChatRoot => string.IsNullOrWhiteSpace(ChatDirectory) ? DefaultChatDirectory : ChatDirectory;
     public string DefaultProvider { get; set; } = "";
     public bool ImportPi { get; set; }
     internal bool HasProviders => ImportPi || Providers.Count != 0;

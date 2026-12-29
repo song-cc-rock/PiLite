@@ -343,8 +343,8 @@ public partial class MainWindow : Window
 
     void NewTask(object sender, RoutedEventArgs e)
     {
-        if (active == null) Pick(sender, e);
-        else Select(active.Root);
+        if (active == null) Input.Focus();
+        else Select(active.Independent ? "" : active.Root);
     }
 
     Action? pendingSelection;
@@ -360,9 +360,12 @@ public partial class MainWindow : Window
         pendingSelection = null;
         if (saved != null && !state.Sessions.Contains(saved)) return;
         if (saved != null && saved == active && busy) { CloseSearch(); Input.Focus(); return; }
-        if (!Directory.Exists(root)) { Notify("找不到该项目目录。", true); return; }
-        root = state.Roots.Find(p => p.Equals(root, StringComparison.OrdinalIgnoreCase)) ?? root;
-        if (!state.Roots.Contains(root) && !Dialog.Trust(root)) return;
+        if (root.Length > 0)
+        {
+            if (!Directory.Exists(root)) { Notify("找不到该项目目录。", true); return; }
+            root = state.Roots.Find(p => p.Equals(root, StringComparison.OrdinalIgnoreCase)) ?? root;
+            if (!state.Roots.Contains(root) && !Dialog.Trust(root)) return;
+        }
         bool changed = root != active?.Root;
         if (changed)
         {
@@ -373,14 +376,19 @@ public partial class MainWindow : Window
             ArrangePanes();
         }
         LeaveChat();
-        if (active != null && (Input.Text.Length != 0 || Pictures.Children.Count > 0))
-            drafts[(active.Root, state.Sessions.Contains(active) ? active.Id : null)] = (Input.Text, Attachments());
-        active = saved ?? new Session { Root = root, Model = pendingModel ?? state.DefaultModel,
+        if (Input.Text.Length != 0 || Pictures.Children.Count > 0)
+        {
+            // 首页先输入再选择目录时带上草稿，不覆盖已有项目的草稿。
+            string from = active?.Root ?? (saved == null && !drafts.ContainsKey((root, null)) ? root : "");
+            drafts[(from, active != null && state.Sessions.Contains(active) ? active.Id : null)] = (Input.Text, Attachments(), SelectedApproval);
+        }
+        active = root.Length == 0 ? null : saved ?? new Session { Root = root, Model = pendingModel ?? state.DefaultModel, Approval = pendingApproval,
             OutsideScope = pendingModel != null && state.Disabled.Contains(pendingModel) };
-        if (saved == null) pendingModel = null;
-        else saved.Unread = saved.CompletedUnread = false;
+        pendingApproval = Session.NewApproval;
+        if (saved != null) saved.Unread = saved.CompletedUnread = false;
+        else if (active != null) pendingModel = null;
         if (saved?.ArchivedAt == null) archiveRoot = null;
-        if (!state.Roots.Contains(root)) state.Roots.Insert(0, root);
+        if (root.Length > 0 && !state.Roots.Contains(root)) state.Roots.Insert(0, root);
         collapsed.Remove(root);
         CloseSearch();
         RebuildList();
@@ -392,8 +400,10 @@ public partial class MainWindow : Window
         Pictures.Children.Clear();
         follow = true;
         Input.Clear();
-        if (drafts.Remove((root, active.Id), out var draft))
+        if (drafts.Remove((root, active?.Id), out var draft))
         {
+            if (active == null) pendingApproval = draft.Approval;
+            else active.Approval = draft.Approval;
             Input.Text = draft.Text;
             foreach (var attachment in draft.Attachments) AddAttachment(attachment);
         }
@@ -401,9 +411,10 @@ public partial class MainWindow : Window
         UpdateWelcomeProject();
         Welcome.Visibility = saved == null ? Visibility.Visible : Visibility.Collapsed;
         Notify("");
-        ResumeChat(active);
+        if (active != null) ResumeChat(active);
         UpdateControls();
         Input.Focus();
+        if (active == null) return;
         if (active.IsArchive) await ShowArchive(active);
         else if (saved != null && !busy)
         {
@@ -420,8 +431,8 @@ public partial class MainWindow : Window
 
     void UpdateHeading()
     {
-        if (active != null)
-            Heading.Text = ProjectName(active.Root) + "  /  " + (!state.Sessions.Contains(active) && active.Title == "新任务" ? UiLanguage.T("新任务") : active.Title);
+        Heading.Text = active == null ? "" : ProjectName(active.Root) + "  /  " +
+            (!state.Sessions.Contains(active) && active.Title == "新任务" ? UiLanguage.T("新任务") : active.Title);
     }
 
     void SaveState()
@@ -455,6 +466,7 @@ public partial class MainWindow : Window
                     !state.Providers.Any(p => id.StartsWith(p.Id + "/", StringComparison.Ordinal))) pendingModel = null;
                 if (!state.Notifications) ClearReminder();
                 UiLanguage.Apply(this, state.Language);
+                UpdateWelcomeProject();
                 RebuildList();
                 UpdateHeading();
                 ShowSide(ProjectList.Visibility != Visibility.Visible);
@@ -464,7 +476,7 @@ public partial class MainWindow : Window
                 {
                     Disconnect();
                     if (active != null && !state.Sessions.Contains(active))
-                        active = new Session { Root = active.Root, Approval = active.Approval, Model = state.DefaultModel };
+                        active = new Session { Root = active.Root, Independent = active.Independent, Approval = active.Approval, Model = state.DefaultModel };
                     Notify("");
                 }
                 ApplyUsageDisplay();
@@ -523,5 +535,6 @@ public partial class MainWindow : Window
         foreach (var chat in background.Values) chat.Client.Dispose();
         background.Clear();
         Disconnect();
+        foreach (var file in Attachments().Concat(drafts.Values.SelectMany(d => d.Attachments))) DeleteScreenshot(file);
     }
 }

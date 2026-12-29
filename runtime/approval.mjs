@@ -7,6 +7,33 @@ import { readCandidates } from "./node_modules/@earendil-works/pi-coding-agent/d
 const mode = process.env.PILITE_APPROVAL
 delete process.env.PILITE_APPROVAL
 
+const gitOptions = new Map([
+  ["status", /^(?:-s|-b|-sb|-bs|--short|--branch|--porcelain(?:=v[12])?)$/],
+  ["diff", /^(?:HEAD|--(?:cached|staged|stat|shortstat|numstat|name-only|name-status|check))$/],
+  ["remote", /^(?:-v|--verbose)$/],
+  ["log", /^(?:-[1-9]\d{0,2}|--(?:oneline|stat|name-only|name-status|graph|decorate))$/]
+])
+
+// 不尝试解析完整的 Shell 语法。仅允许简单命令串，每条命令的参数和文件都要通过检查。
+async function readOnlyGit(command, cwd) {
+  if (typeof command !== "string") return false
+  for (const part of command.split(/;|&&/)) {
+    if (/[^\p{L}\p{N}_.=/ \t-]/u.test(part)) return false
+    const [exe, subcommand, ...args] = part.trim().split(/[ \t]+/)
+    const allowed = gitOptions.get(subcommand)
+    if (exe !== "git" || !allowed) return false
+    const separator = args.indexOf("--")
+    if (separator !== -1) {
+      if (subcommand === "remote" || separator === args.length - 1) return false
+      for (const path of args.splice(separator).slice(1)) {
+        if (/^[/-]/.test(path) || !await projectRead({ toolName: "read", input: { path } }, cwd)) return false
+      }
+    }
+    if (!args.every(arg => allowed.test(arg))) return false
+  }
+  return true
+}
+
 // Pi 会尝试多种文件名拼写。只自动批准目标唯一的普通源码、文档和非递归目录列表。
 async function projectRead({ toolName, input }, cwd) {
   if (toolName !== "read" && toolName !== "ls") return false
@@ -46,7 +73,7 @@ export default function (pi, cacheMiss = false, providers = []) {
       name, api, baseUrl, apiKey: key ? "$" + key : "local",
       headers: headers ? Object.fromEntries(Object.entries(JSON.parse(headers)).map(([k, v]) => [k, literal(v)])) : undefined,
       models: models.map(id => ({
-        id, name: id, type: "chat", input: ["text"], reasoning: false,
+        id, name: id, type: "chat", input: ["text", "image"], reasoning: false,
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
         contextWindow: windowFor(provider, id) ?? 128000, maxTokens: 8192
       }))
@@ -74,9 +101,10 @@ export default function (pi, cacheMiss = false, providers = []) {
       ctx.ui.setStatus("pilite-cache-miss", `缓存未命中，约 ${miss.missedTokens} 个输入令牌未复用。`)
   })
   pi.on("tool_call", async (event, ctx) => {
-    if (mode === "full" || (mode === "auto" && await projectRead(event, ctx.cwd))) return
     const { toolName, input } = event
-    let target = toolName === "bash" || toolName === "powershell" ? input.command : input.path ?? "."
+    const shell = toolName === "bash" || toolName === "powershell"
+    if (mode === "full" || mode === "auto" && await (shell ? readOnlyGit(input.command, ctx.cwd) : projectRead(event, ctx.cwd))) return
+    let target = shell ? input.command : input.path ?? "."
     if (toolName === "grep" || toolName === "find") target += "\n" + input.pattern
     if (ctx.hasUI && await ctx.ui.confirm("允许执行 " + event.toolName + "？", ctx.cwd + "\n" + target)) return
     return { block: true, reason: "未获用户授权" }

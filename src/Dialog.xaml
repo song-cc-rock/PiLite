@@ -18,9 +18,24 @@
                         <Path Data="M12,2 Q16,5 21,5 L21,11 Q21,18 12,22 Q3,18 3,11 L3,5 Q8,5 12,2 Z M8,12 L11,15 16,9"
                               Stroke="{DynamicResource Accent}" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                     </Viewbox>
-                    <TextBlock x:Name="Heading" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    <Grid x:Name="UpdateIcon" Visibility="Collapsed" Width="48" Height="48" Margin="0,0,14,0">
+                        <Image Source="PiTaskbar.ico" Width="44" Height="44" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                        <Border x:Name="Badge" Background="{DynamicResource Success}" BorderBrush="{DynamicResource Surface}" BorderThickness="2"
+                                Width="21" Height="21" CornerRadius="11" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                            <Path x:Name="Mark" Width="12" Height="12" Stroke="{DynamicResource Surface}" StrokeThickness="1.8"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M2 6L5 9L10 3.5"/>
+                        </Border>
+                    </Grid>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="Heading" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="UpdateVersion" Visibility="Collapsed" Foreground="{DynamicResource Muted}" Margin="0,3,0,0"
+                                   FontFamily="{StaticResource MonoFont}" FontSize="12" TextWrapping="Wrap"/>
+                    </StackPanel>
                 </DockPanel>
-                <ScrollViewer Margin="0,14,0,0" MaxHeight="280" VerticalScrollBarVisibility="Auto" Focusable="False">
+                <ProgressBar x:Name="Progress" Visibility="Collapsed" Height="4" Margin="0,17,0,0" IsIndeterminate="True"
+                             Background="{DynamicResource Selected}" Foreground="{DynamicResource Accent}" BorderThickness="0"
+                             AutomationProperties.LabeledBy="{Binding ElementName=Heading}"/>
+                <ScrollViewer x:Name="Details" Margin="0,14,0,0" MaxHeight="280" VerticalScrollBarVisibility="Auto" Focusable="False">
                     <StackPanel>
                         <Border x:Name="Project" Visibility="Collapsed" CornerRadius="8" Background="{DynamicResource Paper}"
                                 BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="13,11" Margin="0,0,0,13">

@@ -373,7 +373,8 @@ public partial class MainWindow
         finally { sending = false; UpdateControls(); }
 
         var copy = new Session { Root = source.Root, Model = source.Model, Effort = source.Effort,
-            OutsideScope = source.OutsideScope, Id = path, Title = title, UpdatedAt = DateTime.UtcNow };
+            OutsideScope = source.OutsideScope, Independent = source.Independent, Approval = Session.NewApproval,
+            Id = path, Title = title, UpdatedAt = DateTime.UtcNow };
         state.Sessions.Insert(0, copy);
         archiveRoot = null;
         SaveSidebar();

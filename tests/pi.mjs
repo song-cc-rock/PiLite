@@ -14,6 +14,9 @@ const target = join(cwd, "禁止写入.txt")
 const settings = join(cwd, "agent", "settings.json")
 const sessions = join(cwd, "PiLite", "sessions")
 const skill = join(cwd, "pilite-test", "SKILL.md")
+// 用 1×1 PNG 验证 Pi 实际发出了图片，而非不支持图片时的占位文本。
+const image = { type: "image", mimeType: "image/png", data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOI0EkGAAHHAOjf8EfzAAAAAElFTkSuQmCC" }
+const imagePart = { type: "image_url", image_url: { url: "data:image/png;base64," + image.data } }
 const hasGitBash = process.platform === "win32" && (process.env.PATH ?? "").split(";").some(dir =>
   existsSync(join(dir, "git.exe")) && existsSync(join(dir, "../bin/bash.exe")))
 let calls = 0, failure
@@ -23,7 +26,7 @@ async function checkApprovals() {
   for (const dir of ["src", ".pi", "links"]) mkdirSync(join(root, dir), { recursive: true })
   mkdirSync(outside)
   const file = "src/示例.cs"
-  for (const path of [file, ".pi/配置.md", ".env", "settings.json", "../项目外/外部.md"])
+  for (const path of [file, "src/Workspace.xaml", ".pi/配置.md", ".env", "settings.json", "../项目外/外部.md"])
     writeFileSync(join(root, path), "测试")
   linkSync(join(outside, "外部.md"), join(root, "links/硬链接.md"))
   symlinkSync(outside, join(root, "links/目录"), "junction")
@@ -54,6 +57,19 @@ async function checkApprovals() {
     for (const name of ["write", "edit", "grep", "find", "custom"]) await check(name, { path: file, pattern: "." })
     await check("bash", { command: "pwd" })
     await check("powershell", { command: "Get-Location" })
+    for (const shell of ["bash", "powershell"]) {
+      for (const command of [
+        "git status -sb; git diff -- src/Workspace.xaml; git remote -v; git log -1 --oneline",
+        "git status --short && git diff --cached --stat", "git diff -- src/示例.cs src/Workspace.xaml"
+      ]) await check(shell, { command }, true)
+      for (const command of [
+        "git status; git add .", "git remote set-url origin other", "git diff --ext-diff",
+        "git log --output=log.txt", "git -c core.pager=other log", "git status > out", "git status | other",
+        "git status\nother", "git status && other", "git diff -- $(other)", "git diff -- src/`other`.cs",
+        "git diff --no-index -- a b", "git diff -- .env", "git diff -- ../项目外/外部.md",
+        "git diff -- C:/外部.md", "git diff -- links/目录/外部.md", "git diff -- links/硬链接.md"
+      ]) await check(shell, { command })
+    }
   }
 }
 
@@ -75,6 +91,7 @@ const server = createServer(async (req, res) => {
     }) + "\n\n")
     res.setHeader("Content-Type", "text/event-stream")
     if (++calls === 1) {
+      assert.deepEqual(data.messages.at(-1).content, [imagePart])
       assert.deepEqual(data.tools.map(t => t.function.name).sort(), ["powershell", "read", "write"])
       const actions = [["write", { path: target, content: "测试" }], ["powershell", { command: "Write-Output '禁止执行'" }],
         ["powershell", { command: "if ($env:PILITE_API_KEY_0) { throw '凭据未隔离' }; Write-Output 'pilite-ok'" }]]
@@ -93,6 +110,8 @@ const server = createServer(async (req, res) => {
     } else {
       assert.equal(calls, 3)
       assert(raw.includes("后续消息一") && raw.includes("后续消息二"))
+      const mixed = data.messages.find(m => m.content?.some?.(part => part.text === "后续消息一"))
+      assert.deepEqual(mixed.content, [{ type: "text", text: "后续消息一" }, imagePart])
       chunk({ role: "assistant", content: "已处理后续消息。" })
       chunk({}, "stop")
     }
@@ -154,7 +173,7 @@ try {
           console.log("Git Bash 环境验证通过", event.data.output)
           send(catalog)
         } else if (event.command === "get_available_models") {
-          assert(ready && event.data.models.some(m => m.provider === "pilite" && m.id === "mock"))
+          assert(ready && event.data.models.some(m => m.provider === "pilite" && m.id === "mock" && m.input.includes("image")))
           send({ type: "set_model", id: "2", provider: "pilite", modelId: "mock" })
         } else if (event.command === "set_model") send({ type: "get_commands" })
         else if (event.command === "get_commands") {
@@ -167,7 +186,7 @@ try {
           assert.equal(dirname(saved), sessions)
           assert.equal(event.data.steeringMode, "all")
           assert.equal(event.data.followUpMode, "all")
-          send({ type: "prompt", id: "3", message: "测试工具审批" })
+          send({ type: "prompt", id: "3", message: "", images: [image] })
         }
       } else if (event.type === "extension_ui_request") {
         if (event.statusKey === "pilite-approval") ready = event.statusText === "ready"
@@ -176,7 +195,7 @@ try {
           if (event.title.includes("powershell") && event.message.endsWith("if ($env:PILITE_API_KEY_0) { throw '凭据未隔离' }; Write-Output 'pilite-ok'")) {
             approved = event.id
             send({ type: "prompt", message: "立即引导", streamingBehavior: "steer" })
-            send({ type: "prompt", message: "后续消息一", streamingBehavior: "followUp" })
+            send({ type: "prompt", message: "后续消息一", images: [image], streamingBehavior: "followUp" })
             send({ type: "prompt", message: "后续消息二", streamingBehavior: "followUp" })
           } else {
             assert(event.message.includes(target) || event.message.includes("禁止执行"))
@@ -208,7 +227,10 @@ try {
       }
     }
     try {
-      assert((await request("get_entries")).entries.some(entry => entry.message?.content?.some?.(part => part.text === "已处理后续消息。")))
+      const { entries } = await request("get_entries")
+      assert(entries.some(entry => entry.message?.content?.some?.(part => part.text === "已处理后续消息。")))
+      const parts = entries.filter(e => e.message?.role === "user").flatMap(e => e.message.content)
+      assert.deepEqual(parts.filter(part => part.type === "image"), [image, image])
       assert.equal((await request("get_last_assistant_text")).text, "已处理后续消息。")
       const stats = await request("get_session_stats")
       assert(stats.userMessages > 0 && stats.assistantMessages > 0 && stats.tokens.total > 0 && stats.toolCalls === 3)
@@ -228,7 +250,7 @@ try {
     assert.equal(readFileSync(settings, "utf8"), "{}")
     assert.deepEqual(readFileSync(saved), before)
     assert.equal(calls, 3)
-    console.log("Pi 离线验证通过。覆盖独立会话存储与恢复、三档工具审批、项目边界、自定义模型、技能、PowerShell、消息队列、流式响应、缓存提示和配置隔离。")
+    console.log("Pi 离线验证通过。覆盖独立会话存储与恢复、纯图与图文、三档工具审批、项目边界、自定义模型、技能、PowerShell、消息队列、流式响应、缓存提示和配置隔离。")
   } finally {
     clearTimeout(timer)
     if (pi.exitCode == null) pi.kill()

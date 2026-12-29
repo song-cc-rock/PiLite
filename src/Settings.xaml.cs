@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using Microsoft.Win32;
 
 namespace PiLite;
 
@@ -17,6 +18,7 @@ internal sealed partial class Settings : UserControl
         InitializeComponent();
         Basics.DataContext = options;
         UsageOptions.DataContext = options;
+        SetChatDirectory(options.ChatRoot);
         foreach (ToggleButton tool in Tools.Children)
             tool.IsChecked = options.Tools.Contains((string)tool.Content);
         foreach (RadioButton choice in Languages.Children)
@@ -61,6 +63,30 @@ internal sealed partial class Settings : UserControl
 
     void Cancel(object sender, RoutedEventArgs e) => Close?.Invoke(false);
 
+    string SelectedChatDirectory => ChatPath.Text.Equals(Preferences.DefaultChatDirectory, StringComparison.OrdinalIgnoreCase) ? "" : ChatPath.Text;
+
+    void SetChatDirectory(string path)
+    {
+        ChatPath.Text = path;
+        ResetChatPath.IsEnabled = SelectedChatDirectory.Length != 0;
+        if (Hint.Text == UiLanguage.T("只支持本地路径")) SelectTab(General, new());
+    }
+
+    void ResetChatDirectory(object sender, RoutedEventArgs e) => SetChatDirectory(Preferences.DefaultChatDirectory);
+
+    void ChooseChatDirectory(object sender, RoutedEventArgs e)
+    {
+        var picker = new OpenFolderDialog { Title = UiLanguage.T("对话工作目录") };
+        if (Directory.Exists(ChatPath.Text)) picker.InitialDirectory = ChatPath.Text;
+        if (picker.ShowDialog(Window.GetWindow(this)) != true) return;
+        if (picker.FolderName.StartsWith(@"\\"))
+        {
+            Hint.Text = UiLanguage.T("只支持本地路径");
+            return;
+        }
+        SetChatDirectory(picker.FolderName);
+    }
+
     void Save(object sender, RoutedEventArgs e)
     {
         try
@@ -102,7 +128,10 @@ internal sealed partial class Settings : UserControl
             options.ProxyUrl = proxy;
             options.Tools = Tools.Children.Cast<ToggleButton>().Where(b => b.IsChecked == true).Select(b => (string)b.Content).ToArray();
             options.Language = (string)Languages.Children.Cast<RadioButton>().Single(b => b.IsChecked == true).Tag;
-            options.Save(Theme.Current);
+            var previous = options.ChatDirectory;
+            options.ChatDirectory = SelectedChatDirectory;
+            try { options.Save(Theme.Current); }
+            catch { options.ChatDirectory = previous; throw; }
             Close?.Invoke(true);
         }
         catch (Exception ex) { Hint.Text = ex.Message; }

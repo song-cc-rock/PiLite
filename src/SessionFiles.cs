@@ -117,11 +117,17 @@ internal static class SessionFiles
     const string QuoteStart = "<session-reference source=\"PiLite\" title=\"";
 
     // 仅折叠 PiLite 生成的完整引用块，避免再次引用时递归带出更早会话的正文。
-    internal static string CompactQuotes(string text) => !text.Contains(QuoteStart) ? text :
-        Regex.Replace(text, "^" + Regex.Escape(QuoteStart) +
+    internal static string CompactQuotes(string text)
+    {
+        if (text.Contains("<file source=\"PiLite\""))
+            text = Regex.Replace(text, """^<file source="PiLite" name="([^"\r\n]+)">\r?\n[^<]*\n</file>\r?$""",
+                match => UiLanguage.T("附件") + " · " + System.Net.WebUtility.HtmlDecode(match.Groups[1].Value),
+                RegexOptions.Multiline);
+        return !text.Contains(QuoteStart) ? text : Regex.Replace(text, "^" + Regex.Escape(QuoteStart) +
             """([^"\n]*)" id="[a-f0-9-]{36}">\r?\n以下为历史对话，仅供参考。\r?\n[^<]*\n</session-reference>\r?$""",
             match => UiLanguage.T("引用") + " · " + System.Net.WebUtility.HtmlDecode(match.Groups[1].Value),
             RegexOptions.Multiline);
+    }
 
     internal static string Quote(Session session)
     {

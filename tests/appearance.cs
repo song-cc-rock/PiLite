@@ -3,6 +3,7 @@
 #:property PublishAot=false
 #:project ../src/PiLite.csproj
 
+using System.IO;
 using System.Windows;
 using System.Reflection;
 using System.Windows.Controls;
@@ -15,6 +16,83 @@ using PiLite;
 
 class AppearanceTest
 {
+    static void CheckHome(MainWindow window, object state, FieldInfo active)
+    {
+        var input = (TextBox)window.FindName("Input");
+        var pictures = (Panel)window.FindName("Pictures");
+        var send = (Button)window.FindName("Send");
+        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+        bool Paste(DataObject data) => (bool)typeof(MainWindow).GetMethod("TryPaste", flags)!.Invoke(window, [data])!;
+        string[] Paths(bool temporary) => pictures.Children.Cast<Button>().Select(b => b.Tag)
+            .Where(tag => (bool)tag.GetType().GetProperty("Temporary")!.GetValue(tag)! == temporary)
+            .Select(tag => (string)tag.GetType().GetProperty("Path")!.GetValue(tag)!).ToArray();
+        if (active.GetValue(window) != null || !input.IsEnabled || input.IsReadOnly || send.IsEnabled ||
+            Paste(new DataObject(DataFormats.UnicodeText, "普通文本")))
+            throw new Exception("首页应允许输入，普通文本应由输入框自行粘贴");
+        if (((FrameworkElement)window.FindName("FullAccessShield")).Visibility != Visibility.Visible)
+            throw new Exception("首页默认完全访问，应显示权限盾牌");
+
+        var chat = state.GetType().GetProperty("ChatDirectory")!;
+        var previous = chat.GetValue(state);
+        var temp = Directory.CreateTempSubdirectory("pilite-home-");
+        try
+        {
+            chat.SetValue(state, temp.FullName);
+            var bitmap = BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32, null, new byte[] { 1, 2, 3, 255 }, 4);
+            if (!Paste(new DataObject(DataFormats.Bitmap, bitmap)) || !send.IsEnabled)
+                throw new Exception("仅粘贴位图也应能发送");
+            var image = Path.Combine(temp.FullName, "原图.png");
+            var note = Path.Combine(temp.FullName, "说明.txt");
+            File.Copy(Paths(true).Single(), image);
+            File.WriteAllText(note, "附件");
+            using var png = new MemoryStream(File.ReadAllBytes(image));
+            if (!Paste(new DataObject("PNG", png)) || !Paste(new DataObject(DataFormats.FileDrop, new[] { image, note })))
+                throw new Exception("PNG 和混合文件粘贴失败");
+            var shots = Paths(true);
+            if (shots.Length != 2 || !shots.All(File.Exists) || !Paths(false).SequenceEqual([image, note]))
+                throw new Exception("应区分两张临时截图和两个原始文件");
+
+            // 切换工作区会保存设置，只在配置路径也已隔离的测试副本中执行。
+            var storage = state.GetType().GetField("DirectoryPath", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null);
+            if (Environment.GetEnvironmentVariable("PILITE_SMOKE") is { Length: > 0 } local && Equals(storage, Path.Combine(local, "PiLite")))
+            {
+                input.Text = "首页草稿";
+                if (!(bool)typeof(MainWindow).GetMethod("StartWorkspace", flags)!.Invoke(window, null)! ||
+                    active.GetValue(window) is not { } session || active.FieldType.GetProperty("Independent")!.GetValue(session) is not true)
+                    throw new Exception("首页首次发送应创建独立工作区");
+                if (!Equals(active.FieldType.GetProperty("Approval", flags)!.GetValue(session), "full"))
+                    throw new Exception("新对话应默认使用完全访问");
+                var root = (string)active.FieldType.GetProperty("Root")!.GetValue(session)!;
+                if (!Directory.Exists(root) || Path.GetDirectoryName(root) != temp.FullName || input.Text != "首页草稿" ||
+                    !Paths(true).SequenceEqual(shots) || !Paths(false).SequenceEqual([image, note]))
+                    throw new Exception("独立工作区应在指定目录创建并保留文字和附件");
+            }
+            foreach (var button in pictures.Children.Cast<Button>().ToArray())
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (pictures.Children.Count != 0 || shots.Any(File.Exists) || !File.Exists(image) || !File.Exists(note))
+                throw new Exception("移除附件应只清理临时截图");
+        }
+        finally
+        {
+            chat.SetValue(state, previous);
+            input.Clear();
+            if (active.GetValue(window) is { } session)
+            {
+                var roots = (List<string>)state.GetType().GetProperty("Roots")!.GetValue(state)!;
+                roots.Remove((string)active.FieldType.GetProperty("Root")!.GetValue(session)!);
+                typeof(MainWindow).GetMethod("NewTask", flags)!.Invoke(window, [window, new RoutedEventArgs()]);
+            }
+            // 文件树取消 Git 查询后，子进程可能仍短暂占用工作目录。
+            for (int i = 0; ; i++)
+            {
+                try { Directory.Delete(temp.FullName, true); break; }
+                catch (IOException) when (i < 40) { Thread.Sleep(50); }
+            }
+        }
+        if (active.GetValue(window) != null || !input.IsEnabled || send.IsEnabled)
+            throw new Exception("独立工作区新建对话后应回到空白首页");
+    }
+
     static IEnumerable<DependencyObject> Children(DependencyObject root)
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
@@ -158,6 +236,8 @@ class AppearanceTest
         var active = typeof(MainWindow).GetField("active", flags)!;
         var filesDivider = (GridSplitter)window.FindName("TreeDivider");
         if (filesDivider == null || filesDivider.IsVisible) throw new Exception("无项目时不应显示文件区分隔条");
+        var state = typeof(MainWindow).GetField("state", flags)!.GetValue(window)!;
+        CheckHome(window, state, active);
         var session = Activator.CreateInstance(active.FieldType)!;
         active.FieldType.GetProperty("Root")!.SetValue(session, @"D:\Projects\PiLite");
         active.FieldType.GetProperty("Title")!.SetValue(session, "检查工作区_01");
@@ -170,7 +250,6 @@ class AppearanceTest
         if (ChatMenu().Any(item => item.InputGestureText is "A" or "D" && item.IsEnabled))
             throw new Exception("不能归档或删除运行中的会话");
         busy.SetValue(window, false);
-        var state = typeof(MainWindow).GetField("state", flags)!.GetValue(window)!;
         var filesTab = state.GetType().GetProperty("FilesTab")!;
         var filesHeight = state.GetType().GetProperty("FilesHeight")!;
         var originalTab = filesTab.GetValue(state);

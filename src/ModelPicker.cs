@@ -170,6 +170,6 @@ public partial class MainWindow
         Notify("");
         if (pin || active != null && state.Sessions.Contains(active)) SaveState();
         UpdateControls();
-        if (active != null) Input.Focus();
+        Input.Focus();
     }
 }

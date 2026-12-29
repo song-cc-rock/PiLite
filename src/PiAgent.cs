@@ -71,7 +71,11 @@ internal sealed class PiAgent : Agent
         var models = (await RequestAsync("get_available_models")).GetProperty("models");
         Models = ModelInfo.ForDisplay(models.EnumerateArray()
             .Where(m => Options.ImportPi || Options.Providers.Any(p => p.Id == Field(m, "provider")))
-            .Select(m => new ModelInfo(ModelId(m), Field(m, "name") ?? Field(m, "id")!, null)),
+            .Select(m => new ModelInfo(ModelId(m), Field(m, "name") ?? Field(m, "id")!, null)
+            {
+                SupportsImages = !m.TryGetProperty("input", out var input) || input.ValueKind != JsonValueKind.Array ||
+                    input.EnumerateArray().Any(i => i.ValueEquals("image"))
+            }),
             Options.Providers.Where(p => p.Custom).Select(p => p.Id));
         if (Models.Any(m => m.Id == currentModel) && currentModel != null) Emit("model", currentModel, currentEffort);
         if (sessionId == null) return;
@@ -142,6 +146,12 @@ internal sealed class PiAgent : Agent
         }
     }
 
+    internal static string? ImageMime(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".jpg" or ".jpeg" => "image/jpeg", ".png" => "image/png",
+        ".gif" => "image/gif", ".webp" => "image/webp", _ => null
+    };
+
     public override async Task SendAsync(string text, string model, string? effort, string[] images, bool steer, bool followUp = false)
     {
         var version = Volatile.Read(ref stopVersion);
@@ -156,13 +166,7 @@ internal sealed class PiAgent : Agent
         var attachments = new List<object>();
         foreach (var path in images)
         {
-            var mimeType = Path.GetExtension(path).ToLowerInvariant() switch
-            {
-                ".jpg" or ".jpeg" => "image/jpeg", ".png" => "image/png",
-                ".gif" => "image/gif", ".webp" => "image/webp",
-                _ => throw new ArgumentException("Pi 支持 PNG、JPEG、GIF 和 WebP 图片。")
-            };
-            attachments.Add(new { type = "image", mimeType, data = await File.ReadAllBytesAsync(path) });
+            attachments.Add(new { type = "image", mimeType = ImageMime(path), data = await File.ReadAllBytesAsync(path) });
             CheckStopped(version);
         }
         // 由 Pi 在收到消息时决定立即运行还是排队，避免任务恰好结束时消息留在空闲队列。
@@ -309,7 +313,7 @@ internal sealed class PiAgent : Agent
         var text = content.ValueKind == JsonValueKind.String ? content.GetString()! :
             string.Join('\n', content.EnumerateArray().Select(part => Field(part, "type") switch
             {
-                "text" => Field(part, "text"), "image" => "［图片］", _ => null
+                "text" => Field(part, "text"), "image" when role != "user" => "［图片］", _ => null
             }).OfType<string>());
         // 只传递界面所需字段，不转发原始消息、签名或工具内部数据。
         JsonElement? Value(string key) => message.TryGetProperty(key, out var value) ? value : null;
@@ -335,7 +339,14 @@ internal sealed class PiAgent : Agent
             usage = Value("usage"), toolCalls = content.ValueKind == JsonValueKind.Array ?
                 content.EnumerateArray().Count(block => Field(block, "type") == "toolCall") : 0
         }));
-        if (!history && role == "user") return;
+        if (role == "user")
+        {
+            if (!history) return;
+            var images = content.ValueKind != JsonValueKind.Array ? "" : string.Join('\n', content.EnumerateArray()
+                .Where(part => Field(part, "type") == "image").Select(part => Field(part, "data")).OfType<string>());
+            if (text.Length > 0 || images.Length > 0) Emit(role, text, images);
+            return;
+        }
         if (role == "assistant" && content.ValueKind == JsonValueKind.Array) ShowReasoning(message, content, history);
         if (text.Length > 0) Emit(role, text);
         if (role != "assistant") return;

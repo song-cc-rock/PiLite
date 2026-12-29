@@ -15,7 +15,7 @@ public partial class MainWindow
         if (Pictures.Children.Count != 0 || busy && command is not ("session" or "copy"))
         {
             Notify(UiLanguage.T(busy ? "请等待当前任务结束，或先停止任务。" :
-                Attachments().Any(a => a.Quote != null) ? "内置命令不支持会话引用。" : "内置命令不支持图片。"), true);
+                Attachments().Any(a => a.Quote != null) ? "内置命令不支持会话引用。" : "内置命令不支持附件。"), true);
             return true;
         }
         if (command is "clone" or "side" or "compact" && !state.Sessions.Contains(active))
@@ -78,7 +78,8 @@ public partial class MainWindow
                     var path = await client.CloneAsync();
                     if (agent != client || active != session) return true;
                     var copy = new Session { Root = session.Root, Id = path, Model = session.Model, Effort = session.Effort,
-                        OutsideScope = session.OutsideScope, IsSide = command == "side", UpdatedAt = DateTime.UtcNow,
+                        OutsideScope = session.OutsideScope, Independent = session.Independent, Approval = Session.NewApproval,
+                        IsSide = command == "side", UpdatedAt = DateTime.UtcNow,
                         Title = UiLanguage.T(command == "side" ? "侧聊" : "副本") + " · " + session.Title };
                     state.Sessions.Insert(0, copy);
                     archiveRoot = null;

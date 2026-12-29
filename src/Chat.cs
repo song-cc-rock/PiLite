@@ -3,7 +3,6 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
-using Microsoft.Win32;
 
 namespace PiLite;
 
@@ -15,8 +14,9 @@ public partial class MainWindow
         (active is { OutsideScope: true } && active.Model == m.Id)).Select(m => m.Id);
     bool busy, connecting, sending, reconnect, follow = true;
     Markdown.Streaming? streaming;
-    sealed record Attachment(string Path, string? Quote = null, string? Title = null);
-    readonly Dictionary<(string Root, string? Id), (string Text, Attachment[] Attachments)> drafts = [];
+    string pendingApproval = Session.NewApproval;
+    string SelectedApproval => active?.Approval ?? pendingApproval;
+    readonly Dictionary<(string Root, string? Id), (string Text, Attachment[] Attachments, string Approval)> drafts = [];
     readonly HashSet<Session> readingQuotes = [];
     readonly List<(string Kind, string Text, string? Detail)> historyBuffer = [];
 
@@ -148,7 +148,7 @@ public partial class MainWindow
                 UpdateControls();
                 break;
             case "meta": ReadMessageInfo(text); break;
-            case "user": AddUser(SessionFiles.CompactQuotes(text), true); break;
+            case "user": AddUser(SessionFiles.CompactQuotes(text), true, detail?.Split('\n', StringSplitOptions.RemoveEmptyEntries)); break;
             case "delta":
                 if (streaming == null)
                 {
@@ -227,14 +227,36 @@ public partial class MainWindow
         popup.IsOpen = true;
     }
 
-    void AddUser(string text, bool history = false)
+    void AddUser(string text, bool history = false, string[]? pictures = null)
     {
         if (!history) turn = new() { Started = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
+        var body = new StackPanel();
+        if (pictures is { Length: > 0 })
+        {
+            var images = new WrapPanel { MaxWidth = 640, Margin = new(0, 0, 0, text.Length == 0 ? 0 : 5) };
+            foreach (var picture in pictures)
+            {
+                try
+                {
+                    if (history && picture.Length > ImageLimit * 4 / 3 + 4) throw new FormatException();
+                    using Stream stream = history ? new MemoryStream(Convert.FromBase64String(picture)) : File.OpenRead(picture);
+                    var image = Thumbnail(stream, 160);
+                    image.Margin = new(2);
+                    images.Children.Add(image);
+                }
+                catch (Exception ex) when (AttachmentError(ex))
+                {
+                    images.Children.Add(new TextBlock { Text = "［" + UiLanguage.T("图片") + "］" });
+                }
+            }
+            body.Children.Add(images);
+        }
+        if (text.Length > 0) body.Children.Add(new TextBox { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 14,
+            BorderThickness = new(0), Background = Brushes.Transparent, IsReadOnly = true, IsUndoEnabled = false });
         Messages.Children.Add(new Border { HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 690,
             Background = Theme.Paper, CornerRadius = new(12),
             Padding = new(13, 10, 13, 10), BorderThickness = new(1), BorderBrush = Theme.Line,
-            Margin = new(24, 5, 0, turn.Started == null ? 21 : 6), Child = new TextBox { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 14,
-                BorderThickness = new(0), Background = Brushes.Transparent, IsReadOnly = true, IsUndoEnabled = false } });
+            Margin = new(24, 5, 0, turn.Started == null ? 21 : 6), Child = body });
         if (turn.Started is long timestamp) Messages.Children.Add(MessageTime(timestamp));
         Welcome.Visibility = Visibility.Collapsed;
     }
@@ -299,17 +321,16 @@ public partial class MainWindow
         Effort.Visibility = active?.Model != null && !active.Model.StartsWith("pilite") ? Visibility.Visible : Visibility.Collapsed;
         Compact.Visibility = active != null && state.Sessions.Contains(active) ? Visibility.Visible : Visibility.Collapsed;
         Model.IsEnabled = Effort.IsEnabled = Compact.IsEnabled = !busy && !connecting && !sending && !archived;
-        Approval.Visibility = active != null ? Visibility.Visible : Visibility.Collapsed;
         Approval.IsEnabled = Model.IsEnabled;
-        ApprovalLabel.Text = UiLanguage.T(active?.Approval switch { "full" => "完全访问", "auto" => "帮我批准", _ => "请求批准" });
-        bool full = active?.Approval == "full";
+        ApprovalLabel.Text = UiLanguage.T(SelectedApproval switch { "full" => "完全访问", "auto" => "帮我批准", _ => "请求批准" });
+        bool full = SelectedApproval == "full";
         FullAccessShield.Visibility = full ? Visibility.Visible : Visibility.Collapsed;
         Approval.Foreground = full ? Theme.Warning : Theme.Muted;
         Stop.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         FollowUp.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         SendText.Text = UiLanguage.T(busy ? "引导" : "发送");
-        Input.IsEnabled = Attach.IsEnabled = Pictures.IsEnabled = active != null && !archived && !Input.IsReadOnly;
-        Placeholder.Text = UiLanguage.T(active == null ? "先打开一个项目" : busy ? "输入补充指令…" : "输入消息…　/ 命令　@ 文件");
+        Input.IsEnabled = Attach.IsEnabled = Pictures.IsEnabled = !archived && !Input.IsReadOnly;
+        Placeholder.Text = UiLanguage.T(active == null ? "输入消息，发送时自动创建工作区…" : busy ? "输入补充指令…" : "输入消息…　/ 命令　@ 文件");
         Changed();
         RefreshSessionIndicators();
         if (pendingSelection != null && !sending && !connecting)
@@ -319,19 +340,12 @@ public partial class MainWindow
     void Changed(object? sender = null, TextChangedEventArgs? e = null)
     {
         Placeholder.Visibility = Input.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
-        Send.IsEnabled = active is { IsArchive: false } && !sending && readingQuotes.Count == 0 &&
+        Send.IsEnabled = active?.IsArchive != true && !sending && readingQuotes.Count == 0 &&
             (!string.IsNullOrWhiteSpace(Input.Text) || Pictures.Children.Count > 0);
         if (e != null) Suggest(Input, e);
     }
 
     Attachment[] Attachments() => Pictures.Children.OfType<Button>().Select(b => (Attachment)b.Tag).ToArray();
-
-    void AttachImage(object sender, RoutedEventArgs e)
-    {
-        var picker = new OpenFileDialog { Multiselect = true, Filter = "图片|*.png;*.jpg;*.jpeg;*.gif;*.webp" };
-        if (picker.ShowDialog(this) != true) return;
-        foreach (var path in picker.FileNames) AddAttachment(new(path));
-    }
 
     async void InsertSession(Session session)
     {
@@ -359,22 +373,14 @@ public partial class MainWindow
         finally { readingQuotes.Remove(session); Changed(); }
     }
 
-    void AddAttachment(Attachment attachment)
-    {
-        if (Attachments().Any(a => a.Path == attachment.Path)) return;
-        string label = attachment.Title == null ? Path.GetFileName(attachment.Path) : UiLanguage.T("引用") + " · " + attachment.Title;
-        var content = new StackPanel { Orientation = Orientation.Horizontal };
-        content.Children.Add(new TextBlock { Text = label, MaxWidth = 180, TextTrimming = TextTrimming.CharacterEllipsis });
-        content.Children.Add(new TextBlock { Text = "  ×" });
-        var tag = new Button { Tag = attachment, ToolTip = UiLanguage.T("移除") + " " + (attachment.Title ?? attachment.Path),
-            Background = Theme.Selected, Content = content, Margin = new(1, 0, 4, 5) };
-        tag.Click += (_, _) => { Pictures.Children.Remove(tag); Changed(); };
-        Pictures.Children.Add(tag);
-        Changed();
-    }
-
     void InputKey(object sender, KeyEventArgs e)
     {
+        if ((e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control ||
+             e.Key == Key.Insert && Keyboard.Modifiers == ModifierKeys.Shift) && PasteClipboard())
+        {
+            e.Handled = true;
+            return;
+        }
         if (SuggestionKey(e.Key)) { e.Handled = true; return; }
         if (e.Key != Key.Enter || Keyboard.Modifiers != (state.CtrlEnter ? ModifierKeys.Control : ModifierKeys.None)) return;
         e.Handled = true;
@@ -404,7 +410,12 @@ public partial class MainWindow
 
     async void Submit(object sender, RoutedEventArgs e)
     {
-        if (!Send.IsEnabled || active == null) return;
+        if (!Send.IsEnabled) return;
+        if (active == null)
+        {
+            if (!state.HasProviders) { ShowSettings(Model, e); return; }
+            if (!StartWorkspace()) return;
+        }
         DismissSuggestions();
         if (await RunCommand()) return;
         if (!state.HasProviders) { ShowSettings(Model, e); return; }
@@ -412,17 +423,22 @@ public partial class MainWindow
         if (active.Model == null || !EnabledModels.Contains(active.Model)) { SelectModel(Model, e); return; }
         string text = Input.Text.Trim();
         var attachments = Attachments();
-        var pictures = attachments.Where(a => a.Quote == null).Select(a => a.Path).ToArray();
-        var quotes = attachments.Select(a => a.Quote).OfType<string>();
+        var pictures = attachments.Where(a => a.Image).Select(a => a.Path).ToArray();
+        var quotes = attachments.Where(a => !a.Image).Select(a => a.Prompt);
         var prompt = string.Join("\n\n", quotes.Prepend(text)).Trim();
         bool steer = busy;
         bool queued = sender == FollowUp;
         var client = agent;
         try
         {
-            if (pictures.Sum(path => new FileInfo(path).Length) > 20 * 1024 * 1024)
+            if (pictures.Length != 0 && client.Models.Any(m => m.Id == active.Model && !m.SupportsImages))
             {
-                Notify("每次发送的图片合计不能超过 20 MB。", true);
+                Notify(UiLanguage.T("当前模型不支持图片，请切换模型。"), true);
+                return;
+            }
+            if (pictures.Sum(path => new FileInfo(path).Length) > ImageLimit)
+            {
+                Notify(UiLanguage.T("每次发送的图片合计不能超过 20 MB。"), true);
                 return;
             }
             busy = sending = follow = true;
@@ -430,16 +446,16 @@ public partial class MainWindow
             Input.IsReadOnly = true;
             UpdateControls();
             Notify(UiLanguage.T(queued ? "正在排队…" : steer ? "正在补充指令…" : "正在处理…"));
-            string display = string.Join("\n", pictures.Select(path => "［图片］" + Path.GetFileName(path))
-                .Append(SessionFiles.CompactQuotes(prompt))).Trim();
-            AddUser(display);
+            string display = SessionFiles.CompactQuotes(prompt);
+            AddUser(display, pictures: pictures);
             await client.SendAsync(prompt, active.Model, active.Effort, pictures, steer, queued);
             if (client != agent) return;
             Input.Clear();
             Pictures.Children.Clear();
+            foreach (var attachment in attachments) DeleteScreenshot(attachment);
             if (!state.Sessions.Remove(active) && active.Title == "新任务")
             {
-                var title = display.ReplaceLineEndings(" ");
+                var title = display.Length > 0 ? display.ReplaceLineEndings(" ") : attachments[0].Label;
                 active.Title = title.Length > 48 ? title[..48] + "…" : title;
             }
             active.UpdatedAt = DateTime.UtcNow;
@@ -511,7 +527,8 @@ public partial class MainWindow
 
     void SelectApproval(object sender, RoutedEventArgs e)
     {
-        if (active is not { IsArchive: false } session) return;
+        var session = active;
+        if (session?.IsArchive == true) return;
         var menu = new ContextMenu { PlacementTarget = Approval, Placement = PlacementMode.Top, Width = 310 };
         void Add(string mode, string title, string detail)
         {
@@ -521,20 +538,20 @@ public partial class MainWindow
             labels.Children.Add(name);
             labels.Children.Add(new TextBlock { Text = UiLanguage.T(detail), TextWrapping = TextWrapping.Wrap,
                 MaxWidth = 252, Margin = new(0,2,0,0), Foreground = Theme.Muted, FontSize = 11 });
-            var item = new MenuItem { Header = labels, IsChecked = session.Approval == mode };
+            var item = new MenuItem { Header = labels, IsChecked = SelectedApproval == mode };
             System.Windows.Automation.AutomationProperties.SetName(item, UiLanguage.T(title));
             item.Click += (_, _) =>
             {
-                if (active != session || busy || sending || connecting || session.Approval == mode) return;
+                if (active != session || busy || sending || connecting || SelectedApproval == mode) return;
                 if (mode == "full" && !Dialog.Confirm(UiLanguage.T("此对话中的工具将不再请求批准，命令可访问项目外文件和网络。仅在信任此任务时开启。"), "完全访问")) return;
-                session.Approval = mode;
-                Disconnect();
+                if (session == null) pendingApproval = mode;
+                else { session.Approval = mode; Disconnect(); }
                 UpdateControls();
             };
             menu.Items.Add(item);
         }
         Add("ask", "请求批准", "每次调用工具前询问");
-        Add("auto", "帮我批准", "项目内常规读取自动批准，其余询问");
+        Add("auto", "帮我批准", "自动批准项目内常规读取和常用 Git 查询，其余询问");
         Add("full", "完全访问", "所有工具免审批，包括执行命令和写入文件");
         menu.IsOpen = true;
     }

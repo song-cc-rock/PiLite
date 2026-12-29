@@ -37,7 +37,7 @@ internal sealed record AppUpdate(Version Number, string Digest = "")
         return dir;
     }
 
-    public async Task Download(HttpClient client, Action<string> status, CancellationToken token)
+    public async Task Download(HttpClient client, Action<int> status, CancellationToken token)
     {
         using var response = await client.GetAsync(DownloadUrl, HttpCompletionOption.ResponseHeadersRead, token);
         response.EnsureSuccessStatusCode();
@@ -54,7 +54,7 @@ internal sealed record AppUpdate(Version Number, string Digest = "")
             if (response.Content.Headers.ContentLength is long total && total > 0)
             {
                 int percent = (int)(output.Position * 100 / total);
-                if (percent != last) status($"{UiLanguage.T("正在下载")} {percent}%");
+                if (percent != last) status(percent);
                 last = percent;
             }
         }
@@ -102,10 +102,15 @@ public partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
+    TaskCompletionSource<bool>? pendingUpdate;
+
     async void CheckUpdate(object sender, RoutedEventArgs e)
     {
+        if (!IsLoaded || !MoreButton.IsEnabled) return;
+        if (pendingUpdate != null) { pendingUpdate.TrySetResult(true); return; }
         MoreButton.IsEnabled = false;
-        UpdateStatus.Text = UiLanguage.T("正在检查…");
+        var dialog = Dialog.CheckUpdate();
+        UpdateStatus.Text = dialog.Heading.Text;
         var handler = new HttpClientHandler { UseProxy = state.SystemProxy };
         if (state.SystemProxy && Uri.TryCreate(state.ProxyUrl, UriKind.Absolute, out var proxy))
             handler.Proxy = new System.Net.WebProxy(proxy);
@@ -114,33 +119,58 @@ public partial class MainWindow
         string? package = null;
         bool closed = false;
         void ClosedForUpdate(object? sender, EventArgs e) => closed = true;
+        void Report(string stage, int? percent = null)
+        {
+            UpdateStatus.Text = percent == null ? stage : $"{stage} {percent}%";
+            dialog.UpdateProgress(UpdateStatus.Text, percent);
+        }
+
+        // 收起后的结果留在底栏，等用户主动打开，避免打断输入。
+        async Task<bool> Review(string heading)
+        {
+            UpdateStatus.Text = "";
+            if (!IsLoaded) return false;
+            if (dialog.IsVisible && dialog.IsActive) return true;
+            dialog.Hide();
+            var request = pendingUpdate = new();
+            void StopReview(object? sender, EventArgs e) => request.TrySetResult(false);
+            Closed += StopReview;
+            ReviewUpdate.Content = UiLanguage.T(heading);
+            ReviewUpdate.Visibility = Visibility.Visible;
+            MoreButton.IsEnabled = true;
+            bool open = await request.Task;
+            MoreButton.IsEnabled = false;
+            ReviewUpdate.Visibility = Visibility.Collapsed;
+            Closed -= StopReview;
+            pendingUpdate = null;
+            return open;
+        }
         try
         {
             var update = AppUpdate.Parse(await client.GetStringAsync(AppUpdate.Latest));
-            UpdateStatus.Text = "";
             if (!IsLoaded) return;
             if (update == null)
             {
-                Dialog.Error("检查更新", $"PiLite v{AppUpdate.Current.Number}\n{UiLanguage.T("当前已是最新版本。")}");
+                if (await Review("已是最新版本")) dialog.UpdateResult();
                 return;
             }
+            dialog.UpdateVersion.Text += $"  →  v{update.Number}";
             string? dir = AppUpdate.InstallDirectory();
             if (dir == null)
             {
-                Dialog.Error("检查更新", $"PiLite v{update.Number}\n{UiLanguage.T("请从已登记的安装目录启动 PiLite 后再更新。")}");
+                if (await Review("更新失败")) dialog.UpdateResult(UiLanguage.T("请从已登记的安装目录启动 PiLite 后再更新。"));
                 return;
             }
             package = update.Package;
-            UpdateStatus.Text = UiLanguage.T("正在下载");
+            var downloading = UiLanguage.T("正在下载");
+            Report(downloading);
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
-            await update.Download(client, text => UpdateStatus.Text = text, timeout.Token);
-            UpdateStatus.Text = UiLanguage.T("正在校验…");
+            await update.Download(client, percent => Report(downloading, percent), timeout.Token);
+            Report(UiLanguage.T("正在校验…"));
             // 校验实际下载的文件，保持只读锁直到启动安装程序。
             using var file = File.OpenRead(package);
             await update.Verify(file);
-            if (!IsLoaded) return;
-            UpdateStatus.Text = "";
-            if (!Dialog.InstallUpdate(update.Number, dir)) return;
+            if (!await Review("更新已就绪") || !dialog.InstallUpdate(dir)) return;
             // 沿用托盘退出逻辑。取消任务、草稿或文件提示时，不启动安装程序。
             Closed += ClosedForUpdate;
             quitting = true;
@@ -155,7 +185,6 @@ public partial class MainWindow
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or InvalidDataException
             or UnauthorizedAccessException or InvalidOperationException or Win32Exception)
         {
-            UpdateStatus.Text = "";
             var message = ex switch
             {
                 HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound } => UiLanguage.T("未找到对应的安装包或校验文件。"),
@@ -164,7 +193,8 @@ public partial class MainWindow
                 _ => ex.Message
             };
             if (closed) MessageBox.Show(message, UiLanguage.T("更新失败"));
-            else if (IsLoaded) Dialog.Error("更新失败", message);
+            else if (await Review("更新失败") && dialog.UpdateResult(message, retry: true))
+                _ = Dispatcher.InvokeAsync(() => CheckUpdate(sender, e));
         }
         finally
         {

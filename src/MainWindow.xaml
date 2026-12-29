@@ -105,6 +105,8 @@
                         </Button>
                         <TextBlock x:Name="UpdateStatus" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" FontSize="11" VerticalAlignment="Center"
                                    TextAlignment="Right" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                        <Button x:Name="ReviewUpdate" DockPanel.Dock="Right" Visibility="Collapsed" Click="CheckUpdate" Foreground="{DynamicResource Accent}"
+                                FontSize="11" Height="28" AutomationProperties.LiveSetting="Polite"/>
                         <Button Click="ShowSettings" HorizontalContentAlignment="Left" Padding="8,0"
                                 ToolTipService.Placement="Top" ToolTipService.VerticalOffset="-5" ToolTip="{DynamicResource '设置 (Ctrl+,)'}">
                             <StackPanel Orientation="Horizontal"><p:Icon Kind="settings" Width="16" Height="16" Margin="0,0,7,0"/><TextBlock Text="{DynamicResource '设置'}" VerticalAlignment="Center"/></StackPanel>
@@ -192,7 +194,7 @@
                             <DockPanel>
                                 <p:Icon Kind="folder" Width="12" Height="12"/>
                                 <p:Icon DockPanel.Dock="Right" Kind="chevDown" Width="10" Height="10"/>
-                                <TextBlock x:Name="WelcomeProject" Text="{DynamicResource '选择文件夹'}" VerticalAlignment="Center"
+                                <TextBlock x:Name="WelcomeProject" Text="{DynamicResource '独立工作区'}" VerticalAlignment="Center"
                                            Margin="4,0" Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis"/>
                             </DockPanel>
                         </Button>
@@ -256,7 +258,9 @@
                             </Border>
                             <Border CornerRadius="14" BorderBrush="{DynamicResource Line}" BorderThickness="1"/>
                             <DockPanel Margin="13,10,11,10">
-                                <WrapPanel x:Name="Pictures" DockPanel.Dock="Top"/>
+                                <ScrollViewer DockPanel.Dock="Top" MaxHeight="110" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <WrapPanel x:Name="Pictures"/>
+                                </ScrollViewer>
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
                                     <Button x:Name="Send" Click="Submit" FontSize="13" FontWeight="SemiBold" MinWidth="74" Height="34" IsEnabled="False">
                                         <Button.Style>
@@ -307,7 +311,7 @@
                             </DockPanel>
                         </Grid>
                         <DockPanel x:Name="ComposerTools" Height="31" Margin="2,6,2,0">
-                            <Button x:Name="Attach" Click="AttachImage" ToolTip="{DynamicResource '添加图片'}" AutomationProperties.Name="{DynamicResource '添加图片'}" Width="30"><p:Icon Kind="paperclip"/></Button>
+                            <Button x:Name="Attach" Click="AttachFiles" ToolTip="{DynamicResource '添加图片或文件'}" AutomationProperties.Name="{DynamicResource '添加图片或文件'}" Width="30"><p:Icon Kind="paperclip"/></Button>
                             <Button DockPanel.Dock="Right" x:Name="Compact" Click="Compress" ToolTip="{DynamicResource '压缩上下文'}" Visibility="Collapsed">
                                 <StackPanel Orientation="Horizontal"><p:Icon Kind="compress" Width="11" Height="11" Margin="5,0"/><TextBlock Text="{DynamicResource '压缩'}"/></StackPanel>
                             </Button>
