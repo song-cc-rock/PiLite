@@ -40,7 +40,7 @@
                         <local:Icon Kind="search" Width="13" Height="13"/>
                     </Button>
                 </UniformGrid>
-                <Button Click="Toggle" Padding="5,0,2,0" HorizontalAlignment="Left" Height="24" FontSize="11">
+                <Button Click="Toggle" Padding="5,0,7,0" HorizontalAlignment="Left" Height="22" FontSize="11">
                     <DockPanel>
                         <local:Icon x:Name="Chevron" Kind="chevDown" Width="12" Height="12"/>
                         <TextBlock Text="{DynamicResource '文件'}" Margin="3,0,0,0" FontWeight="SemiBold"/>
