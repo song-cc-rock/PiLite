@@ -1,0 +1,57 @@
+name: 发布 PiLite
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.event.created
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: 安装 NSIS
+        run: |
+          choco install nsis --yes --no-progress
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Join-Path ${env:ProgramFiles(x86)} NSIS >> $env:GITHUB_PATH
+
+      - name: 按标签构建安装包
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          # 仅修改运行器中的构建副本，版本号以标签为准。
+          $old = ([xml](Get-Content src/PiLite.csproj -Raw)).Project.PropertyGroup.Version
+          foreach ($file in 'src/PiLite.csproj', 'src/app.manifest', 'installer.nsi') {
+            $text = Get-Content $file -Raw
+            if (!$text.Contains($old)) { throw "$file 中的版本号与项目不一致" }
+            $text.Replace($old, $version) | Set-Content $file -NoNewline
+          }
+          npm.cmd --prefix runtime version $version --no-git-tag-version --allow-same-version --ignore-scripts
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\build.ps1 -Installer
+          $setup = Get-Item "dist/PiLite-$version-win-x64-setup.exe"
+          foreach ($file in $setup, (Get-Item dist/PiLite/PiLite.exe)) {
+            if ($file.VersionInfo.FileVersion -notin $version, "$version.0") { throw "$file 版本号不符" }
+          }
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($setup.Name)" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+
+      - name: 发布安装包和校验文件
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          gh release create $tag --verify-tag --title "PiLite $tag" --generate-notes "dist/PiLite-$($tag.Substring(1))-win-x64-setup.exe" dist/SHA256SUMS.txt
