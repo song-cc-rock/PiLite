@@ -25,6 +25,8 @@ internal sealed class Session
     public bool Unread { get; set; }
     public bool CompletedUnread { get; set; }
     internal string? BackgroundError { get; set; }
+    internal bool Compacting { get; set; }
+    internal CompactionNotice? Compaction { get; set; }
     public DateTime? ArchivedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
 }

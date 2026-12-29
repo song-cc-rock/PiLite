@@ -9,7 +9,7 @@ SetCompressor /SOLID lzma
 !include "WinVer.nsh"
 !include "FileFunc.nsh"
 
-!define VERSION "0.2.8"
+!define VERSION "0.2.9"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PiLite"
 !define MUI_ICON "assets\Pi.ico"
 !define MUI_UNICON "assets\Pi.ico"

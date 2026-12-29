@@ -6,7 +6,7 @@
     <SatelliteResourceLanguages>zh-Hans;zh-Hant</SatelliteResourceLanguages>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.2.8</Version>
+    <Version>0.2.9</Version>
     <ConptyRequiresx64Host>true</ConptyRequiresx64Host>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\assets\PiTaskbar.ico</ApplicationIcon>

@@ -193,13 +193,16 @@ internal sealed class PiAgent : Agent
         await RequestAsync("abort");
     }
 
-    public override async Task CompactAsync(string model, string? instructions = null)
+    volatile bool compactionAborted;
+
+    public override async Task<JsonElement> CompactAsync(string model, string? instructions = null)
     {
         var version = Volatile.Read(ref stopVersion);
         await SelectModelAsync(model);
         CheckStopped(version);
-        await RequestAsync("compact", new { customInstructions = instructions }, timeoutSeconds: 600);
-        Emit("done");
+        compactionAborted = false;
+        try { return await RequestAsync("compact", new { customInstructions = instructions }, timeoutSeconds: 600); }
+        catch (InvalidOperationException) when (compactionAborted) { throw new OperationCanceledException(); }
     }
 
     protected override async Task OnEventAsync(JsonElement message)
@@ -238,10 +241,15 @@ internal sealed class PiAgent : Agent
                 if (count > 0) Emit("status", $"已排队 {count} 条消息");
                 break;
             case "compaction_start":
-                Emit("status", "正在压缩上下文…");
+                if (Field(message, "reason") != "manual") Emit("status", UiLanguage.T("正在压缩上下文…"));
                 break;
             case "compaction_end":
-                Emit("status", Field(message, "errorMessage") ?? (message.TryGetProperty("result", out _) ? "已压缩上下文" : "压缩已取消"));
+                // 手动压缩以 RPC 结果为准，不让事件和请求完成通知互相覆盖。
+                if (Field(message, "reason") == "manual")
+                    compactionAborted = message.TryGetProperty("aborted", out var cancelled) && cancelled.ValueKind == JsonValueKind.True;
+                else Emit("status", message.TryGetProperty("result", out var summary) && summary.ValueKind == JsonValueKind.Object
+                        ? CompactionNotice.Completed(summary).Text
+                        : CompactionNotice.Failed(Field(message, "errorMessage") ?? "Compaction cancelled").Text);
                 if (Options.CompactionCost && message.TryGetProperty("result", out var result) &&
                     result.ValueKind == JsonValueKind.Object && result.TryGetProperty("usage", out var usage) &&
                     usage.TryGetProperty("cost", out var cost) && cost.TryGetProperty("total", out var total) && total.GetDouble() > 0)

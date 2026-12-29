@@ -243,7 +243,17 @@
                 </Grid>
                 <Grid Grid.Row="3" Margin="16,6,16,6">
                     <StackPanel x:Name="ComposerColumn" MaxWidth="820">
-                    <TextBlock x:Name="Status" Margin="6,0,6,8" FontSize="12" Visibility="Collapsed" TextTrimming="CharacterEllipsis" ToolTipService.ShowDuration="30000"/>
+                        <Border x:Name="CompactBanner" Visibility="Collapsed" Margin="6,0,6,8" Padding="9,4,4,4" CornerRadius="7">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Width="22" Height="22" Click="DismissCompaction"
+                                        ToolTip="{DynamicResource '关闭'}" AutomationProperties.Name="{DynamicResource '关闭'}">
+                                    <p:Icon Kind="close" Width="12" Height="12"/>
+                                </Button>
+                                <TextBlock x:Name="CompactMessage" VerticalAlignment="Center" Margin="0,0,5,0" FontSize="12"
+                                           TextTrimming="CharacterEllipsis" ToolTipService.ShowDuration="30000" AutomationProperties.LiveSetting="Polite"/>
+                            </DockPanel>
+                        </Border>
+                        <TextBlock x:Name="Status" Margin="6,0,6,8" FontSize="12" Visibility="Collapsed" TextTrimming="CharacterEllipsis" ToolTipService.ShowDuration="30000"/>
                         <Border x:Name="ArchiveBar" Visibility="Collapsed" Background="{DynamicResource Paper}" CornerRadius="12" Padding="14,10">
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Height="32" Style="{StaticResource QuietAction}" Content="{DynamicResource '新建对话'}" Click="NewTask"/>
@@ -313,7 +323,7 @@
                         <DockPanel x:Name="ComposerTools" Height="31" Margin="2,6,2,0">
                             <Button x:Name="Attach" Click="AttachFiles" ToolTip="{DynamicResource '添加图片或文件'}" AutomationProperties.Name="{DynamicResource '添加图片或文件'}" Width="30"><p:Icon Kind="paperclip"/></Button>
                             <Button DockPanel.Dock="Right" x:Name="Compact" Click="Compress" ToolTip="{DynamicResource '压缩上下文'}" Visibility="Collapsed">
-                                <StackPanel Orientation="Horizontal"><p:Icon Kind="compress" Width="11" Height="11" Margin="5,0"/><TextBlock Text="{DynamicResource '压缩'}"/></StackPanel>
+                                <StackPanel Orientation="Horizontal"><p:Icon Kind="compress" Width="11" Height="11" Margin="5,0"/><TextBlock x:Name="CompactLabel" Text="{DynamicResource '压缩'}"/></StackPanel>
                             </Button>
                             <Button DockPanel.Dock="Right" x:Name="Effort" Click="SelectEffort" Padding="9,0" Visibility="Collapsed">
                                 <StackPanel Orientation="Horizontal"><p:Icon Kind="lightbulb" Width="12" Height="12" Margin="0,0,4,0"/><TextBlock x:Name="Level"/></StackPanel>

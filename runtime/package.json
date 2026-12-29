@@ -1,7 +1,7 @@
 {
   "name": "pilite-runtime",
   "private": true,
-  "version": "0.2.8",
+  "version": "0.2.9",
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.12.0"
   }

@@ -322,6 +322,9 @@ public partial class MainWindow
         Level.Text = active?.Effort ?? UiLanguage.T("默认");
         Effort.Visibility = active?.Model != null && !active.Model.StartsWith("pilite") ? Visibility.Visible : Visibility.Collapsed;
         Compact.Visibility = active != null && state.Sessions.Contains(active) ? Visibility.Visible : Visibility.Collapsed;
+        bool compacting = active?.Compacting == true;
+        CompactLabel.Text = UiLanguage.T(compacting ? "压缩中…" : "压缩");
+        ShowCompaction();
         Model.IsEnabled = Effort.IsEnabled = Compact.IsEnabled = !busy && !connecting && !sending && !archived;
         Approval.IsEnabled = Model.IsEnabled;
         ApprovalLabel.Text = UiLanguage.T(SelectedApproval switch { "full" => "完全访问", "auto" => "帮我批准", _ => "请求批准" });
@@ -329,10 +332,10 @@ public partial class MainWindow
         FullAccessShield.Visibility = full ? Visibility.Visible : Visibility.Collapsed;
         Approval.Foreground = full ? Theme.Warning : Theme.Muted;
         Stop.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        FollowUp.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        SendText.Text = UiLanguage.T(busy ? "引导" : "发送");
+        FollowUp.Visibility = busy && !compacting ? Visibility.Visible : Visibility.Collapsed;
+        SendText.Text = UiLanguage.T(busy && !compacting ? "引导" : "发送");
         Input.IsEnabled = Attach.IsEnabled = Pictures.IsEnabled = !archived && !Input.IsReadOnly;
-        Placeholder.Text = UiLanguage.T(active == null ? "输入消息，发送时自动创建工作区…" : busy ? "输入补充指令…" : "输入消息…　/ 命令　@ 文件");
+        Placeholder.Text = UiLanguage.T(active == null ? "输入消息，发送时自动创建工作区…" : busy && !compacting ? "输入补充指令…" : "输入消息…　/ 命令　@ 文件");
         Changed();
         RefreshSessionIndicators();
         if (pendingSelection != null && !sending && !connecting)
@@ -342,7 +345,7 @@ public partial class MainWindow
     void Changed(object? sender = null, TextChangedEventArgs? e = null)
     {
         Placeholder.Visibility = Input.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
-        Send.IsEnabled = active?.IsArchive != true && !sending && readingQuotes.Count == 0 &&
+        Send.IsEnabled = active?.IsArchive != true && active?.Compacting != true && !sending && readingQuotes.Count == 0 &&
             (!string.IsNullOrWhiteSpace(Input.Text) || Pictures.Children.Count > 0);
         if (e != null) Suggest(Input, e);
     }
@@ -446,6 +449,7 @@ public partial class MainWindow
             busy = sending = follow = true;
             // Pi 接收成功前保留完整草稿，防止发送失败时旧引用混入下一条消息。
             Input.IsReadOnly = true;
+            active.Compaction = null;
             UpdateControls();
             Notify(UiLanguage.T(queued ? "正在排队…" : steer ? "正在补充指令…" : "正在处理…"));
             string display = SessionFiles.CompactQuotes(prompt);
@@ -494,28 +498,64 @@ public partial class MainWindow
         }
     }
 
+    void ShowCompaction()
+    {
+        var notice = active?.Compaction;
+        CompactBanner.Visibility = notice == null ? Visibility.Collapsed : Visibility.Visible;
+        if (notice == null) return;
+        CompactMessage.Text = notice.Text.ReplaceLineEndings(" ");
+        CompactMessage.ToolTip = notice.Text;
+        CompactMessage.Foreground = notice.Error ? Theme.Danger : notice.Success ? Theme.Success : Theme.Muted;
+        CompactBanner.Background = notice.Error ? Theme.DangerBg : notice.Success ? Theme.SuccessBg : Theme.Paper;
+    }
+
+    void DismissCompaction(object sender, RoutedEventArgs e)
+    {
+        if (active != null) active.Compaction = null;
+        ShowCompaction();
+    }
+
     async void Compress(object sender, RoutedEventArgs e)
     {
-        if (await Connect()) await CompactContext();
+        var session = active;
+        DismissCompaction(sender, e);
+        if (await Connect() && active == session) await CompactContext();
     }
 
     async Task CompactContext(string? command = null)
     {
-        if (agent == null || active == null) return;
+        if (agent == null || active == null || busy) return;
         if (active.Model == null || !EnabledModels.Contains(active.Model)) { SelectModel(Model, new()); return; }
         if (command != null) Input.Clear();
-        busy = true;
-        Notify(UiLanguage.T("正在压缩上下文…"));
-        UpdateControls();
         var client = agent;
         var session = active;
-        try { await client.CompactAsync(session.Model, string.IsNullOrEmpty(command) ? null : command); }
+        session.Compaction = null;
+        busy = session.Compacting = true;
+        Notify(UiLanguage.T("正在压缩上下文…"));
+        UpdateControls();
+        try
+        {
+            var result = await client.CompactAsync(session.Model, string.IsNullOrEmpty(command) ? null : command);
+            session.Compaction = CompactionNotice.Completed(result);
+        }
         catch (Exception ex)
         {
-            if (client != agent) { ReceiveBackground(session, client, "error", ex.Message, null); return; }
+            session.Compaction = CompactionNotice.Failed(ex is OperationCanceledException ? "Compaction cancelled" : ex.Message);
+        }
+        session.Compacting = false;
+        // 压缩不是一轮模型回复，不触发回复提醒，也不刷新文件树。
+        if (client == agent && active == session)
+        {
             busy = false;
+            Notify("");
             UpdateControls();
-            Notify(ex.Message, true);
+            _ = RefreshUsage();
+        }
+        else if (background.TryGetValue(session, out var chat) && chat.Client == client)
+        {
+            background.Remove(session);
+            client.Dispose();
+            RefreshSessionIndicators();
         }
     }
 
