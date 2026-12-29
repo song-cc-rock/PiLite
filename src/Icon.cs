@@ -10,6 +10,7 @@ public sealed class Icon : Viewbox
     static readonly Dictionary<string, string> Symbols = new()
     {
         { "plus", "M5 12H19 M12 5V19" },
+        { "activity", "M3 3V21H21 M8 16V11 M13 16V5 M18 16V8" },
         { "search", "M18.5 10.5A8 8 0 1 1 2.5 10.5A8 8 0 1 1 18.5 10.5Z M16.2 16.2L21.5 21.5" },
         { "panel", "M5 3H19Q21 3 21 5V19Q21 21 19 21H5Q3 21 3 19V5Q3 3 5 3Z M9 3V21" },
         { "panelRight", "M5 3H19Q21 3 21 5V19Q21 21 19 21H5Q3 21 3 19V5Q3 3 5 3Z M15 3V21" },

@@ -116,7 +116,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate>
-                        <Border CornerRadius="9" Margin="-2" BorderThickness="1.5" BorderBrush="{DynamicResource Accent}" IsHitTestVisible="False"/>
+                        <Border CornerRadius="7" Background="{DynamicResource Ink}" Opacity=".08" IsHitTestVisible="False"/>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>

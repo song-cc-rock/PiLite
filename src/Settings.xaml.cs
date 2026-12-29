@@ -16,6 +16,7 @@ internal sealed partial class Settings : UserControl
         this.root = root;
         InitializeComponent();
         Basics.DataContext = options;
+        UsageOptions.DataContext = options;
         foreach (ToggleButton tool in Tools.Children)
             tool.IsChecked = options.Tools.Contains((string)tool.Content);
         foreach (RadioButton choice in Languages.Children)
@@ -29,6 +30,7 @@ internal sealed partial class Settings : UserControl
         var tab = (RadioButton)sender;
         bool preview = int.TryParse(tab.Tag?.ToString(), out int page);
         Form.Visibility = tab == General ? Visibility.Visible : Visibility.Collapsed;
+        UsagePage.Visibility = tab == UsageTab ? Visibility.Visible : Visibility.Collapsed;
         ModelPanel.Visibility = tab == Models ? Visibility.Visible : Visibility.Collapsed;
         SkillPanel.Visibility = tab == SkillsTab ? Visibility.Visible : Visibility.Collapsed;
         PreviewPanel.Visibility = preview ? Visibility.Visible : Visibility.Collapsed;
@@ -37,6 +39,12 @@ internal sealed partial class Settings : UserControl
         {
             Hint.Text = UiLanguage.T("界面预览 · 此版本不会执行操作或更改配置。");
             PreviewPanel.Content = PreviewPages.Panel(page);
+        }
+        else if (tab == UsageTab)
+        {
+            Hint.Text = UiLanguage.T("按本地日期汇总 PiLite 各项目的用量，包含缓存读取和写入。");
+            if (YearPicker.ItemsSource == null) LoadActivity();
+            else DrawActivity(sender, e);
         }
         else if (tab == Models)
         {
@@ -73,6 +81,11 @@ internal sealed partial class Settings : UserControl
             if (ModelPanel.Content is ModelPanel panel) panel.ApplyTo(options);
             options.ExpandThinking = ExpandThinking.IsChecked == true;
             options.SelectionMenu = SelectionMenu.IsChecked == true;
+            options.ShowInput = ShowInput.IsChecked == true;
+            options.ShowOutput = ShowOutput.IsChecked == true;
+            options.ShowCache = ShowCache.IsChecked == true;
+            options.ShowCost = ShowCost.IsChecked == true;
+            options.ShowContext = ShowContext.IsChecked == true;
             options.CacheMiss = CacheMiss.IsChecked == true;
             options.CacheWarm = CacheWarm.IsChecked == true;
             options.CompactionCost = CompactionCost.IsChecked == true;

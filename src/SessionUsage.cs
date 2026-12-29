@@ -9,6 +9,17 @@ public partial class MainWindow
 {
     int usageVersion;
 
+    void ApplyUsageDisplay()
+    {
+        // 已展开的步骤和历史回答一起更新，保留滚动位置和当前对话。
+        Messages.Resources[nameof(state.ShowInput)] = state.ShowInput ? Visibility.Visible : Visibility.Collapsed;
+        Messages.Resources[nameof(state.ShowOutput)] = state.ShowOutput ? Visibility.Visible : Visibility.Collapsed;
+        Messages.Resources[nameof(state.ShowCache)] = state.ShowCache ? Visibility.Visible : Visibility.Collapsed;
+        Messages.Resources[nameof(state.ShowCost)] = state.ShowCost ? Visibility.Visible : Visibility.Collapsed;
+        ClearUsage();
+        if (agent != null && !connecting) _ = RefreshUsage();
+    }
+
     void ClearUsage()
     {
         usageVersion++;
@@ -26,6 +37,7 @@ public partial class MainWindow
 
     async Task RefreshUsage(bool show = false)
     {
+        if (!show && !(state.ShowInput || state.ShowOutput || state.ShowCache || state.ShowCost || state.ShowContext)) return;
         if (agent is not PiAgent client || active is not { IsArchive: false }) { ClearUsage(); return; }
         int version = ++usageVersion;
         try
@@ -38,9 +50,13 @@ public partial class MainWindow
             long messages = stats.GetProperty("totalMessages").GetInt64();
             if (!show && messages == 0 && total == 0) { ClearUsage(); return; }
             double cost = stats.GetProperty("cost").GetDouble();
-            string summary = $"↑ {TokenCount(input)}  ↓ {TokenCount(output)}";
-            if (read > 0) summary += $"  ↻ {TokenCount(read)}";
-            if (cost > 0) summary += cost < 0.01 ? "  <$0.01" : $"  ${cost:F2}";
+            long write = tokens.GetProperty("cacheWrite").GetInt64();
+            var summary = new List<string>();
+            if (state.ShowInput) summary.Add($"↑ {TokenCount(input)}");
+            if (state.ShowOutput) summary.Add($"↓ {TokenCount(output)}");
+            if (state.ShowCache && read > 0) summary.Add($"↻ {TokenCount(read)}");
+            if (state.ShowCache && write > 0) summary.Add($"W {TokenCount(write)}");
+            if (state.ShowCost && cost > 0) summary.Add(cost < 0.01 ? "<$0.01" : $"${cost:F2}");
 
             var details = new StackPanel { MinWidth = 216 };
             void Row(string name, string value)
@@ -55,7 +71,7 @@ public partial class MainWindow
             Row("输入", $"{input:N0}");
             Row("输出", $"{output:N0}");
             Row("缓存读取", $"{read:N0}");
-            Row("缓存写入", $"{tokens.GetProperty("cacheWrite").GetInt64():N0}");
+            Row("缓存写入", $"{write:N0}");
             Row("总词元数", $"{total:N0}");
             Row("估算费用", $"${cost:0.00##}");
             if (stats.TryGetProperty("contextUsage", out var context) && context.ValueKind == JsonValueKind.Object &&
@@ -63,8 +79,8 @@ public partial class MainWindow
             {
                 long limit = context.GetProperty("contextWindow").GetInt64();
                 Row("上下文", $"{used.GetInt64():N0} / {limit:N0}");
-                if (context.TryGetProperty("percent", out var percent) && percent.ValueKind == JsonValueKind.Number)
-                    summary += $"  {percent.GetDouble():0}% / {TokenCount(limit)}";
+                if (state.ShowContext && context.TryGetProperty("percent", out var percent) && percent.ValueKind == JsonValueKind.Number)
+                    summary.Add($"{percent.GetDouble():0}% / {TokenCount(limit)}");
             }
             details.Children.Add(new Border { Height = 1, Background = Theme.Line, Margin = new(0, 6, 0, 6) });
             Row("用户消息", stats.GetProperty("userMessages").ToString());
@@ -73,10 +89,11 @@ public partial class MainWindow
             string counts = string.Format(UiLanguage.T("{0} 条消息"), messages) + " · " +
                 string.Format(UiLanguage.T("{0} 次工具调用"), stats.GetProperty("toolCalls").GetInt64());
             details.Children.Add(new TextBlock { Text = counts, Margin = new(0, 6, 0, 0) });
-            UsageText.Text = summary;
-            Usage.ToolTip = UiLanguage.T("会话统计") + "\n" + summary + "\n" + counts;
-            Usage.Visibility = Visibility.Visible;
-            var menu = Usage.ContextMenu ??= new ContextMenu { PlacementTarget = Usage, Placement = PlacementMode.Bottom };
+            UsageText.Text = string.Join("  ", summary);
+            Usage.ToolTip = UiLanguage.T("会话统计") + "\n" + UsageText.Text + "\n" + counts;
+            Usage.Visibility = summary.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            var menu = Usage.ContextMenu ??= new ContextMenu { Placement = PlacementMode.Bottom };
+            menu.PlacementTarget = summary.Count > 0 ? Usage : Heading;
             menu.Items.Clear();
             menu.Items.Add(new MenuItem { Header = details, IsEnabled = false });
             if (show) { Usage.UpdateLayout(); menu.IsOpen = true; }

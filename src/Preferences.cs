@@ -43,6 +43,11 @@ internal sealed class Preferences
     public bool? AutoCompaction { get; set; }
     public bool ExpandThinking { get; set; }
     public bool SelectionMenu { get; set; }
+    public bool ShowInput { get; set; }
+    public bool ShowOutput { get; set; }
+    public bool ShowCache { get; set; }
+    public bool ShowCost { get; set; }
+    public bool ShowContext { get; set; }
     public bool SteerAll { get; set; }
     public bool FollowAll { get; set; }
     public bool CacheMiss { get; set; }

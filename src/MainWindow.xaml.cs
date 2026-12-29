@@ -42,6 +42,7 @@ public partial class MainWindow : Window
         }
         Theme.Apply(state.ThemeName);
         UiLanguage.Apply(this, state.Language);
+        ApplyUsageDisplay();
         PreviewMouseDown += (_, _) => { if (!Suggestions.IsMouseOver && !Input.IsMouseOver) DismissSuggestions(); };
         SystemEvents.UserPreferenceChanged += SystemThemeChanged;
         StateChanged += (_, _) => FitMaximizedWindow();
@@ -399,6 +400,7 @@ public partial class MainWindow : Window
                         active = new Session { Root = active.Root, Approval = active.Approval, Model = state.DefaultModel };
                     Notify("");
                 }
+                ApplyUsageDisplay();
                 UpdateControls();
             }
             Input.Focus();

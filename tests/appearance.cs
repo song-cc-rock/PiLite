@@ -119,7 +119,7 @@ class AppearanceTest
         active.SetValue(window, session);
         var receive = typeof(MainWindow).GetMethod("Receive", flags)!;
         void Emit(string kind, string value) => receive.Invoke(window, [kind, value, null]);
-        Emit("meta", """{"role":"assistant","toolCalls":1}""");
+        Emit("meta", """{"role":"assistant","toolCalls":1,"usage":{"cost":{"total":0.12}}}""");
         Emit("meta", """{"role":"toolResult","command":"git status","output":"clean","durationMs":1700}""");
         Emit("tool", "bash");
         var messages = (StackPanel)window.FindName("Messages");
@@ -147,9 +147,21 @@ class AppearanceTest
         Emit("assistant", first + last);
         CheckMarkdown("生成结束后");
         var steps = messages.Children.OfType<StackPanel>().Single();
-        if (steps.Visibility != Visibility.Collapsed ||
-            !Children(messages).OfType<TextBlock>().Any(t => t.Text == "↑321"))
+        if (steps.Visibility != Visibility.Collapsed)
             throw new Exception("中间步骤应收起，最终回答及用量应单独显示");
+        var input = Children(messages).OfType<TextBlock>().Single(t => t.Text == "↑321");
+        var cost = Children(messages).OfType<TextBlock>().Single(t => t.Text.StartsWith(" · $"));
+        var state = typeof(MainWindow).GetField("state", flags)!.GetValue(window)!;
+        var display = typeof(MainWindow).GetMethod("ApplyUsageDisplay", flags)!;
+        foreach (bool enabled in new[] { true, false })
+        {
+            state.GetType().GetProperty("ShowInput")!.SetValue(state, enabled);
+            state.GetType().GetProperty("ShowCost")!.SetValue(state, !enabled);
+            display.Invoke(window, null);
+            window.UpdateLayout();
+            if (input.IsVisible != enabled || cost.IsVisible == enabled)
+                throw new Exception("用量开关应独立控制已显示的回答和步骤摘要");
+        }
         messages.Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Children(steps).OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (!steps.IsVisible || !Children(steps).OfType<TextBox>().Any(t => t.IsVisible && t.Text == "clean"))

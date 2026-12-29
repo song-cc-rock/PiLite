@@ -3,13 +3,39 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:p="clr-namespace:PiLite"
     Style="{StaticResource OverlayPanel}" FontSize="12" Foreground="{DynamicResource Ink}" MaxWidth="1080" MaxHeight="642">
     <UserControl.Resources>
+        <Style x:Key="SettingSwitch" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+            <Setter Property="Height" Value="40"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <DockPanel Background="Transparent">
+                            <Border x:Name="Track" DockPanel.Dock="Right" Width="32" Height="18" CornerRadius="9" Padding="3" Background="{DynamicResource Selected}">
+                                <Ellipse x:Name="Thumb" Width="12" HorizontalAlignment="Left" Fill="{DynamicResource Muted}"/>
+                            </Border>
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="Thumb" Property="Fill" Value="{DynamicResource OnAccent}"/>
+                                <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Track" Property="Opacity" Value=".8"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".5"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style TargetType="RadioButton">
+            <Setter Property="Width" Value="90"/>
             <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Grid x:Name="Tab" Width="96" Background="Transparent">
+                        <Grid x:Name="Tab" Background="Transparent">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             <Border x:Name="Mark" Background="{DynamicResource Accent}" Width="24" Height="2" CornerRadius="1" VerticalAlignment="Bottom" Visibility="Hidden"/>
                         </Grid>
@@ -38,6 +64,9 @@
                         </RadioButton>
                         <RadioButton x:Name="Models" Click="SelectTab">
                             <StackPanel Orientation="Horizontal"><p:Icon Kind="chip" Margin="0,0,6,0"/><TextBlock Text="{DynamicResource '模型'}"/></StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="UsageTab" Click="SelectTab">
+                            <StackPanel Orientation="Horizontal"><p:Icon Kind="activity" Margin="0,0,6,0"/><TextBlock Text="{DynamicResource '用量'}"/></StackPanel>
                         </RadioButton>
                         <RadioButton x:Name="SkillsTab" Click="SelectTab">
                             <StackPanel Orientation="Horizontal"><p:Icon Kind="layers" Margin="0,0,6,0"/><TextBlock Text="{DynamicResource '技能'}"/></StackPanel>
@@ -71,31 +100,7 @@
                                     <Setter Property="FontSize" Value="13"/>
                                     <Setter Property="Margin" Value="0,30,0,4"/>
                                 </Style>
-                                <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
-                                    <Setter Property="Height" Value="40"/>
-                                    <Setter Property="Cursor" Value="Hand"/>
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="CheckBox">
-                                                <DockPanel Background="Transparent">
-                                                    <Border x:Name="Track" DockPanel.Dock="Right" Width="32" Height="18" CornerRadius="9" Padding="3" Background="{DynamicResource Selected}">
-                                                        <Ellipse x:Name="Thumb" Width="12" HorizontalAlignment="Left" Fill="{DynamicResource Muted}"/>
-                                                    </Border>
-                                                    <ContentPresenter VerticalAlignment="Center"/>
-                                                </DockPanel>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsChecked" Value="True">
-                                                        <Setter TargetName="Track" Property="Background" Value="{DynamicResource Accent}"/>
-                                                        <Setter TargetName="Thumb" Property="Fill" Value="{DynamicResource OnAccent}"/>
-                                                        <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
-                                                    </Trigger>
-                                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Track" Property="Opacity" Value=".8"/></Trigger>
-                                                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".5"/></Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </Style>
+                                <Style TargetType="CheckBox" BasedOn="{StaticResource SettingSwitch}"/>
                                 <Style x:Key="Segment" TargetType="ToggleButton">
                                     <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
                                     <Setter Property="Cursor" Value="Hand"/>
@@ -239,6 +244,38 @@
                                 <RadioButton Content="简体中文" Tag="zh-CN" IsChecked="True"/>
                                 <RadioButton Content="繁體中文" Tag="zh-TW"/>
                             </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+                <ScrollViewer x:Name="UsagePage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                    <StackPanel MaxWidth="746" Margin="26,24,26,16">
+                        <DockPanel Height="30">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <RadioButton x:Name="Daily" Width="Auto" Margin="8,0" Content="{DynamicResource '每天'}" IsChecked="True" Click="DrawActivity"/>
+                                <RadioButton x:Name="Weekly" Width="Auto" Margin="8,0" Content="{DynamicResource '每周'}" Click="DrawActivity"/>
+                                <RadioButton x:Name="Cumulative" Width="Auto" Margin="8,0,0,0" Content="{DynamicResource '累计总量'}" Click="DrawActivity"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{DynamicResource 'Token 活动'}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="YearPicker" Margin="14,0,0,0" MinWidth="76" AutomationProperties.Name="{DynamicResource '年份'}" SelectionChanged="DrawActivity"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <Viewbox Margin="0,16,0,0" Stretch="Uniform">
+                            <Canvas x:Name="ActivityPlot" Width="742" Height="122"/>
+                        </Viewbox>
+                        <TextBlock x:Name="ActivitySummary" Foreground="{DynamicResource Muted}" Margin="0,8,0,0"/>
+                        <Border Background="{DynamicResource Line}" Height="1" Margin="0,20,0,18"/>
+                        <TextBlock Text="{DynamicResource '对话中的用量'}" FontWeight="SemiBold" FontSize="13"/>
+                        <TextBlock Text="{DynamicResource '仅控制对话中的显示。输入 /session 可查看完整统计。'}" Margin="0,5,0,8" Foreground="{DynamicResource Muted}"/>
+                        <StackPanel x:Name="UsageOptions">
+                            <StackPanel.Resources>
+                                <Style TargetType="CheckBox" BasedOn="{StaticResource SettingSwitch}"/>
+                            </StackPanel.Resources>
+                            <CheckBox x:Name="ShowInput" Content="{DynamicResource '输入 Token'}" IsChecked="{Binding ShowInput, Mode=OneTime}"/>
+                            <CheckBox x:Name="ShowOutput" Content="{DynamicResource '输出 Token'}" IsChecked="{Binding ShowOutput, Mode=OneTime}"/>
+                            <CheckBox x:Name="ShowCache" Content="{DynamicResource '缓存读取和写入'}" IsChecked="{Binding ShowCache, Mode=OneTime}"/>
+                            <CheckBox x:Name="ShowCost" Content="{DynamicResource '估算费用'}" IsChecked="{Binding ShowCost, Mode=OneTime}"/>
+                            <CheckBox x:Name="ShowContext" Content="{DynamicResource '上下文占用'}" IsChecked="{Binding ShowContext, Mode=OneTime}"/>
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>

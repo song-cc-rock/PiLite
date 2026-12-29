@@ -19,7 +19,7 @@ public partial class MainWindow
         public long? Started;
         public MessageInfo? Assistant, Tool;
         public StackPanel? Steps, Block;
-        public TextBlock? Summary;
+        public TextBlock? Summary, CostLabel;
         public int Calls;
         public double? Cost;
     }
@@ -103,7 +103,10 @@ public partial class MainWindow
         {
             turn.Steps = new StackPanel();
             turn.Summary = new TextBlock { FontSize = 11.5, Foreground = Theme.Muted, TextWrapping = TextWrapping.Wrap };
-            var toggle = Disclosure(new DockPanel { Children = { turn.Summary } }, turn.Steps, false);
+            turn.CostLabel = new TextBlock { FontSize = 11.5, Foreground = Theme.Muted };
+            turn.CostLabel.SetResourceReference(VisibilityProperty, nameof(state.ShowCost));
+            DockPanel.SetDock(turn.CostLabel, Dock.Right);
+            var toggle = Disclosure(new DockPanel { Children = { turn.CostLabel, turn.Summary } }, turn.Steps, false);
             AutomationProperties.SetLabeledBy(toggle, turn.Summary);
             toggle.HorizontalAlignment = HorizontalAlignment.Left;
             Messages.Children.Add(toggle);
@@ -136,7 +139,7 @@ public partial class MainWindow
             double elapsed = (reply.DurationMs is double ms ? at + ms : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) - start;
             if (elapsed >= 0) parts.Add(string.Format(UiLanguage.T("耗时 {0}"), MessageDuration(elapsed)));
         }
-        if (turn.Cost is > 0) parts.Add($"${turn.Cost:F4}");
+        if (turn.Cost is > 0) turn.CostLabel!.Text = $" · ${turn.Cost:F4}";
         turn.Summary.Text = string.Join(" · ", parts);
     }
 
@@ -196,7 +199,7 @@ public partial class MainWindow
 
     static DockPanel Footer(MessageInfo? info, string? text)
     {
-        var footer = new DockPanel { Margin = new(0, 4, 0, 12) };
+        var footer = new DockPanel { Margin = text == null ? new(0) : new(0, 4, 0, 12) };
         if (text != null && info?.Timestamp is long timestamp)
         {
             var time = MessageTime(timestamp);
@@ -206,19 +209,24 @@ public partial class MainWindow
         }
         var row = new WrapPanel();
         footer.Children.Add(row);
-        void Add(string label, string tip) => row.Children.Add(new TextBlock { Text = label, ToolTip = tip, Foreground = Theme.Muted,
-            FontSize = 11, Margin = new(0, 3, 8, 3) });
-        void Tokens(string label, string tip, long? count)
+        void Add(string label, string tip, string setting)
         {
-            if (count != null) Add(label + TokenCount(count.Value), UiLanguage.T(tip) + " " + count);
+            var value = new TextBlock { Text = label, ToolTip = tip, Foreground = Theme.Muted,
+                FontSize = 11, Margin = text == null ? new(0, 7, 8, 15) : new(0, 3, 8, 3) };
+            value.SetResourceReference(VisibilityProperty, setting);
+            row.Children.Add(value);
+        }
+        void Tokens(string label, string tip, long? count, string setting)
+        {
+            if (count != null) Add(label + TokenCount(count.Value), UiLanguage.T(tip) + " " + count, setting);
         }
         if (info?.Usage is { } usage)
         {
-            Tokens("↑", "输入", usage.Input);
-            Tokens("↓", "输出", usage.Output);
-            if (usage.CacheRead > 0) Tokens("R", "缓存读取", usage.CacheRead);
-            if (usage.CacheWrite > 0) Tokens("W", "缓存写入", usage.CacheWrite);
-            if (usage.Cost?.Total is > 0) Add($"${usage.Cost.Total:F4}", UiLanguage.T("估算费用"));
+            Tokens("↑", "输入", usage.Input, nameof(Preferences.ShowInput));
+            Tokens("↓", "输出", usage.Output, nameof(Preferences.ShowOutput));
+            if (usage.CacheRead > 0) Tokens("R", "缓存读取", usage.CacheRead, nameof(Preferences.ShowCache));
+            if (usage.CacheWrite > 0) Tokens("W", "缓存写入", usage.CacheWrite, nameof(Preferences.ShowCache));
+            if (usage.Cost?.Total is > 0) Add($"${usage.Cost.Total:F4}", UiLanguage.T("估算费用"), nameof(Preferences.ShowCost));
         }
         if (text != null)
         {
