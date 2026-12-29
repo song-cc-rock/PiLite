@@ -79,7 +79,8 @@ internal sealed partial class Settings
         int days = DateTime.IsLeapYear(year) ? 366 : 365;
         int offset = ((int)first.DayOfWeek + 6) % 7; // 每列从周一开始，跨年周只统计所选年份。
         int weeks = (offset + days + 6) / 7;
-        double width = ActivityPlot.Width / weeks;
+        const double gap = 3;
+        double width = (ActivityPlot.Width + gap) / weeks;
         const double height = 98;
         var totals = Enumerable.Range(0, days).Select(i => activity.GetValueOrDefault(first.AddDays(i))).ToArray();
         long sum = totals.Sum();
@@ -114,7 +115,7 @@ internal sealed partial class Settings
                 int from = w * 7 - offset;
                 var bar = new Border { Background = buckets[w] == 0 ? Theme.Selected : Theme.Accent, CornerRadius = new(3),
                     Height = Math.Max(3, (height - 2) * buckets[w] / max), VerticalAlignment = VerticalAlignment.Bottom };
-                Add(new Border { Width = width - 3, Height = height, Background = Brushes.Transparent, Child = bar }, w * width, 0,
+                Add(new Border { Width = width - gap, Height = height, Background = Brushes.Transparent, Child = bar }, w * width, 0,
                     $"{first.AddDays(Math.Max(0, from)):MM-dd} – {first.AddDays(Math.Min(days - 1, from + 6)):MM-dd} · {buckets[w]:N0} Token");
             }
         }
@@ -141,12 +142,14 @@ internal sealed partial class Settings
                 : ["#303338", "#194877", "#176EB5", "#319BFA", "#9DD3FF"];
             var colors = shades.Select(hex => new SolidColorBrush(Theme.Parse(hex))).ToArray();
             double max = Math.Max(1, totals.Max());
-            for (int i = 0; i < days; i++)
+            for (int slot = 0; slot < weeks * 7; slot++)
             {
-                int slot = offset + i;
-                int level = totals[i] == 0 ? 0 : (int)Math.Ceiling(4 * Math.Sqrt(totals[i] / max));
-                Add(new Border { Width = width - 3, Height = 11, CornerRadius = new(3.5), Background = colors[level] },
-                    slot / 7 * width, slot % 7 * 14, $"{first.AddDays(i):yyyy-MM-dd} · {totals[i]:N0} Token");
+                int i = slot - offset;
+                bool inYear = i >= 0 && i < days;
+                int level = !inYear || totals[i] == 0 ? 0 : (int)Math.Ceiling(4 * Math.Sqrt(totals[i] / max));
+                Add(new Border { Width = width - gap, Height = 11, CornerRadius = new(3.5),
+                        Background = colors[level], IsHitTestVisible = inYear },
+                    slot / 7 * width, slot % 7 * 14, inYear ? $"{first.AddDays(i):yyyy-MM-dd} · {totals[i]:N0} Token" : null);
             }
         }
     }

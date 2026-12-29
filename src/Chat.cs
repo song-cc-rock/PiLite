@@ -290,9 +290,10 @@ public partial class MainWindow
         Model.IsEnabled = Effort.IsEnabled = Compact.IsEnabled = !busy && !connecting && !sending && !archived;
         Approval.Visibility = active != null ? Visibility.Visible : Visibility.Collapsed;
         Approval.IsEnabled = Model.IsEnabled;
-        Approval.Content = UiLanguage.T(active?.Approval switch { "full" => "完全访问", "auto" => "帮我批准", _ => "请求批准" });
-        Approval.Foreground = active?.Approval == "full" ? Theme.Danger : Theme.Muted;
-        Approval.Background = active?.Approval == "full" ? Theme.DangerBg : Brushes.Transparent;
+        ApprovalLabel.Text = UiLanguage.T(active?.Approval switch { "full" => "完全访问", "auto" => "帮我批准", _ => "请求批准" });
+        bool full = active?.Approval == "full";
+        FullAccessShield.Visibility = full ? Visibility.Visible : Visibility.Collapsed;
+        Approval.Foreground = full ? Theme.Warning : Theme.Muted;
         Stop.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         FollowUp.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         SendText.Text = UiLanguage.T(busy ? "引导" : "发送");

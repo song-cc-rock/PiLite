@@ -242,7 +242,15 @@
                             <Button DockPanel.Dock="Right" x:Name="Effort" Click="SelectEffort" Padding="9,0" Visibility="Collapsed">
                                 <StackPanel Orientation="Horizontal"><p:Icon Kind="lightbulb" Width="12" Height="12" Margin="0,0,4,0"/><TextBlock x:Name="Level"/></StackPanel>
                             </Button>
-                            <Button x:Name="Approval" Click="SelectApproval" Padding="8,0" ToolTip="{DynamicResource '工具权限'}" AutomationProperties.Name="{DynamicResource '工具权限'}"/>
+                            <Button x:Name="Approval" Click="SelectApproval" Padding="8,0" ToolTip="{DynamicResource '工具权限'}"
+                                    AutomationProperties.Name="{DynamicResource '工具权限'}" AutomationProperties.HelpText="{Binding Text, ElementName=ApprovalLabel}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path x:Name="FullAccessShield" Width="14" Height="14" Margin="0,0,5,0" Visibility="Collapsed"
+                                          Data="M7 1L12 3V6C12 9 10 11.5 7 13C4 11.5 2 9 2 6V3Z M7 4.5V7.2 M7 9.4V9.5"
+                                          Stroke="{Binding Foreground, ElementName=Approval}" StrokeThickness="1.2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                    <TextBlock x:Name="ApprovalLabel"/>
+                                </StackPanel>
+                            </Button>
                             <Button x:Name="Model" Click="SelectModel" HorizontalAlignment="Left" Padding="8,0" ToolTip="{DynamicResource '切换模型'}">
                                 <DockPanel><p:Icon Kind="chip" Width="13" Height="13" Margin="0,0,6,0"/>
                                     <TextBlock x:Name="ModelName" TextTrimming="CharacterEllipsis"/></DockPanel>

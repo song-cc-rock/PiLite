@@ -29,6 +29,7 @@
             </Setter>
         </Style>
         <Style TargetType="RadioButton">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource {x:Static SystemParameters.FocusVisualStyleKey}}"/>
             <Setter Property="Width" Value="90"/>
             <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
             <Setter Property="Cursor" Value="Hand"/>

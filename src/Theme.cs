@@ -43,7 +43,7 @@ internal static class Theme
         Muted = Register(nameof(Muted)), Line = Register(nameof(Line)), Paper = Register(nameof(Paper)),
         Accent = Register(nameof(Accent)), OnAccent = Register(nameof(OnAccent)), Hover = Register(nameof(Hover)),
         Selected = Register(nameof(Selected)), Success = Register(nameof(Success)), SuccessBg = Register(nameof(SuccessBg)),
-        Danger = Register(nameof(Danger)), DangerBg = Register(nameof(DangerBg));
+        Danger = Register(nameof(Danger)), DangerBg = Register(nameof(DangerBg)), Warning = Register(nameof(Warning));
 
     public static Color Parse(string hex) => (Color)ColorConverter.ConvertFromString(hex);
 
@@ -75,6 +75,7 @@ internal static class Theme
         Selected.Color = Tint(Paper.Color, Ink.Color, .10);
         Success.Color = Parse(isDark ? "#90D9AB" : "#126331");
         Danger.Color = Parse(isDark ? "#FFA19B" : "#B32323");
+        Warning.Color = Parse(isDark ? "#FFB670" : "#A84B08");
         SuccessBg.Color = Tint(Surface.Color, Success.Color, .06);
         DangerBg.Color = Tint(Surface.Color, Danger.Color, .08);
     }

@@ -57,6 +57,20 @@ class AppearanceTest
             throw new Exception("路径提示应保留原文");
         var settings = Children(window).OfType<Button>().Single(b => Equals(b.ToolTip, window.FindResource("设置 (Ctrl+,)")));
         settings.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var page = (FrameworkElement)((Border)window.FindName("Overlay")).Child;
+        var years = (ComboBox)page.FindName("YearPicker");
+        var plot = (Canvas)page.FindName("ActivityPlot");
+        years.ItemsSource = new[] { 2026, 2012 };
+        foreach (int year in years.Items)
+        {
+            years.SelectedItem = year;
+            var cells = plot.Children.OfType<Border>().ToArray();
+            int days = DateTime.IsLeapYear(year) ? 366 : 365;
+            if (cells.Length != (year == 2026 ? 53 : 54) * 7 || cells.Count(b => b.IsHitTestVisible) != days ||
+                cells.Any(b => b.IsHitTestVisible != (b.ToolTip != null)) ||
+                Math.Abs(Canvas.GetLeft(cells[^1]) + cells[^1].Width - plot.Width) > 0.01)
+                throw new Exception("热力图首尾周应补齐到边缘，只有当年的日期可以交互");
+        }
         var heading = Children(window).OfType<TextBlock>().Single(t => Equals(t.Text, window.FindResource("字体与排版")));
         var themes = Children(window).OfType<RadioButton>().Where(r => r.GroupName == "Appearance").ToList();
         if (themes.Count != 14) throw new Exception("主题数量异常");
@@ -117,6 +131,16 @@ class AppearanceTest
         active.FieldType.GetProperty("Root")!.SetValue(session, @"D:\Projects\PiLite");
         active.FieldType.GetProperty("Title")!.SetValue(session, "检查工作区_01");
         active.SetValue(window, session);
+        var approval = (Button)window.FindName("Approval");
+        var shield = (FrameworkElement)window.FindName("FullAccessShield");
+        foreach (string mode in new[] { "full", "auto" })
+        {
+            active.FieldType.GetProperty("Approval", flags)!.SetValue(session, mode);
+            typeof(MainWindow).GetMethod("UpdateControls", flags)!.Invoke(window, null);
+            window.UpdateLayout();
+            if (shield.IsVisible != (mode == "full") || approval.Background is not SolidColorBrush { Color.A: 0 })
+                throw new Exception("权限按钮应为透明底，仅完全访问模式显示盾牌");
+        }
         var receive = typeof(MainWindow).GetMethod("Receive", flags)!;
         void Emit(string kind, string value) => receive.Invoke(window, [kind, value, null]);
         Emit("meta", """{"role":"assistant","toolCalls":1,"usage":{"cost":{"total":0.12}}}""");
