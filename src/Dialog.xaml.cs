@@ -45,6 +45,16 @@ internal partial class Dialog : Window
     public static bool Confirm(string message, string action = "允许") =>
         new Dialog("确认操作", message, action).Run() == MessageBoxResult.Yes;
 
+    public static bool InstallUpdate(Version version, string directory)
+    {
+        var dialog = new Dialog("更新已就绪", UiLanguage.T("安装包已通过 SHA-256 校验。将在原目录升级，保留设置和会话。") +
+            "\n" + UiLanguage.T("更新将关闭所有终端并重启 PiLite，请先保存工作。"), "安装并重启");
+        dialog.Project.Visibility = Visibility.Visible;
+        dialog.ProjectName.Text = $"PiLite v{AppUpdate.Current.Number}  →  v{version}";
+        dialog.Location.Text = directory;
+        return dialog.Run() == MessageBoxResult.Yes;
+    }
+
     public static MessageBoxResult SaveChanges(string file)
     {
         var dialog = new Dialog("保存文件修改？", file, "保存");

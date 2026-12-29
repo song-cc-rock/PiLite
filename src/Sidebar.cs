@@ -80,8 +80,12 @@ public partial class MainWindow
         DockPanel.SetDock(age, Dock.Right);
         line.Children.Add(age);
 
-        Button ActionButton(string kind, string tip) => new() { Style = (Style)FindResource("PanelAction"),
-            Width = 24, Height = 24, Content = new Icon { Kind = kind, Width = 13, Height = 13 }, ToolTip = T(tip) };
+        Button ActionButton(string kind, string tip)
+        {
+            double size = kind is "archive" or "more" or "restore" ? 16 : 13;
+            return new() { Style = (Style)FindResource("PanelAction"), Width = 24, Height = 24,
+                Content = new Icon { Kind = kind, Width = size, Height = size }, ToolTip = T(tip) };
+        }
         Border? mark = null;
         Button? archive = null;
         if (saved == null)

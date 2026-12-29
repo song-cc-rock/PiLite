@@ -141,9 +141,6 @@ public partial class MainWindow
                 Dialog.Error("检查更新", $"PiLite v{update.Number}\n{UiLanguage.T("请从已登记的安装目录启动 PiLite 后再更新。")}");
                 return;
             }
-            if (!Dialog.Confirm($"PiLite v{AppUpdate.Current.Number}  →  v{update.Number}\n\n" +
-                string.Format(UiLanguage.T("将覆盖安装到 {0}，保留设置和会话。"), dir) +
-                "\n" + UiLanguage.T("更新将关闭所有终端并重启 PiLite，请先保存工作。"), "下载并更新")) return;
             package = update.Package;
             UpdateStatus.Text = UiLanguage.T("正在下载");
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
@@ -154,6 +151,7 @@ public partial class MainWindow
             await update.Verify(file, checksum);
             if (!IsLoaded) return;
             UpdateStatus.Text = "";
+            if (!Dialog.InstallUpdate(update.Number, dir)) return;
             // 沿用托盘退出逻辑。取消任务、草稿或文件提示时，不启动安装程序。
             Closed += ClosedForUpdate;
             quitting = true;
