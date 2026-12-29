@@ -186,6 +186,22 @@
                             </DockPanel>
                             <TextBlock Text="{DynamicResource '无需选择项目即可发送消息。每个新对话使用独立子目录，已有项目路径不变。'}"
                                        FontSize="11" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            <DockPanel Margin="0,22,0,0">
+                                <Border Style="{StaticResource Segments}">
+                                    <UniformGrid x:Name="Retention" Rows="1" AutomationProperties.Name="{DynamicResource '对话自动清理'}">
+                                        <RadioButton Tag="0" Content="{DynamicResource '不清理'}" IsChecked="True"/>
+                                        <RadioButton Tag="7" Content="{DynamicResource '7 天'}"/>
+                                        <RadioButton Tag="30" Content="{DynamicResource '30 天'}"/>
+                                        <RadioButton Tag="90" Content="{DynamicResource '90 天'}"/>
+                                    </UniformGrid>
+                                </Border>
+                                <TextBlock Text="{DynamicResource '对话自动清理'}" Style="{StaticResource Section}"
+                                           VerticalAlignment="Center" Margin="0" TextWrapping="Wrap"/>
+                            </DockPanel>
+                            <TextBlock Text="{DynamicResource '按最后活动时间将超期会话（含已归档）移入回收站，保留工作区文件。'}"
+                                       FontSize="11" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{DynamicResource '跳过置顶、使用中、运行中或有草稿的会话。'}"
+                                       FontSize="11" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                             <TextBlock Text="{DynamicResource '提示'}" Style="{StaticResource Section}"/>
                             <CheckBox x:Name="CacheMiss" Content="{DynamicResource '缓存未命中'}" IsChecked="{Binding CacheMiss, Mode=OneTime}"/>
                             <CheckBox x:Name="CacheWarm" Content="{DynamicResource '缓存预热'}" IsChecked="{Binding CacheWarm, Mode=OneTime}"/>

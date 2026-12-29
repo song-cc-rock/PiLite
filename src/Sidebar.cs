@@ -233,6 +233,36 @@ public partial class MainWindow
     bool CanDelete(Session session) => !IsRunning(session) && !HasDraft(session) &&
         (session != active || !connecting && !sending && Directory.Exists(session.Root));
 
+    async void CleanExpiredChats(object? sender, EventArgs e)
+    {
+        int days = state.RetentionDays;
+        if (days is not (7 or 30 or 90)) return;
+        var cutoff = DateTime.UtcNow.AddDays(-days);
+        bool changed = false;
+        foreach (var session in state.Sessions.ToArray())
+        {
+            // 空闲时逐条处理，回收前重新核对活动状态和会话文件的最后写入时间。
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            if (!IsLoaded || days != state.RetentionDays) break;
+            if (session.Engine != "Pi" || session == active || session.Pinned || !CanDelete(session) ||
+                readingQuotes.Contains(session) || !state.Sessions.Contains(session) || session.UpdatedAt >= cutoff ||
+                !string.Equals(Path.GetDirectoryName(session.Id), Preferences.SessionsPath, StringComparison.OrdinalIgnoreCase)) continue;
+            try
+            {
+                var file = new FileInfo(session.Id!);
+                if (!file.Exists || file.LastWriteTimeUtc >= cutoff) continue;
+                SessionFiles.Recycle(session);
+                state.Sessions.Remove(session);
+                changed = true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                // 文件被占用或无法安全回收时保留索引，下次再检查。
+            }
+        }
+        if (changed) SaveSidebar();
+    }
+
     bool CanBatchArchive(Session session) => session != active && session.ArchivedAt == null &&
         !session.Pinned && !IsUnread(session) && !IsRunning(session);
 

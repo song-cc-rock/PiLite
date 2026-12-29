@@ -48,10 +48,13 @@ public partial class MainWindow : Window
         StateChanged += (_, _) => FitMaximizedWindow();
         DpiChanged += (_, _) => FitMaximizedWindow();
         SourceInitialized += (_, _) => InitializeTray();
+        Loaded += CleanExpiredChats;
+        Midnight.Tick += CleanExpiredChats;
         Activated += (_, _) => { ClearReminder(); ReadCompletion(); };
         Closed += (_, _) =>
         {
             RemoveTray();
+            Midnight.Tick -= CleanExpiredChats;
             SystemEvents.UserPreferenceChanged -= SystemThemeChanged;
         };
         void ShowViewer()
@@ -454,6 +457,7 @@ public partial class MainWindow : Window
     void ShowSettings(object sender, RoutedEventArgs e)
     {
         var settings = new Settings(state, active?.Root, sender == Model);
+        int retention = state.RetentionDays;
         var previous = EngineSettings();
         settings.Close = saved =>
         {
@@ -466,6 +470,7 @@ public partial class MainWindow : Window
                     !state.Providers.Any(p => id.StartsWith(p.Id + "/", StringComparison.Ordinal))) pendingModel = null;
                 if (!state.Notifications) ClearReminder();
                 UiLanguage.Apply(this, state.Language);
+                if (retention != state.RetentionDays) CleanExpiredChats(this, EventArgs.Empty);
                 UpdateWelcomeProject();
                 RebuildList();
                 UpdateHeading();

@@ -19,6 +19,8 @@ internal sealed partial class Settings : UserControl
         Basics.DataContext = options;
         UsageOptions.DataContext = options;
         SetChatDirectory(options.ChatRoot);
+        foreach (RadioButton choice in Retention.Children)
+            if (Equals(choice.Tag, options.RetentionDays.ToString())) choice.IsChecked = true;
         foreach (ToggleButton tool in Tools.Children)
             tool.IsChecked = options.Tools.Contains((string)tool.Content);
         foreach (RadioButton choice in Languages.Children)
@@ -128,10 +130,12 @@ internal sealed partial class Settings : UserControl
             options.ProxyUrl = proxy;
             options.Tools = Tools.Children.Cast<ToggleButton>().Where(b => b.IsChecked == true).Select(b => (string)b.Content).ToArray();
             options.Language = (string)Languages.Children.Cast<RadioButton>().Single(b => b.IsChecked == true).Tag;
-            var previous = options.ChatDirectory;
+            var retention = Retention.Children.Cast<RadioButton>().Single(b => b.IsChecked == true);
+            var previous = (options.ChatDirectory, options.RetentionDays);
             options.ChatDirectory = SelectedChatDirectory;
+            options.RetentionDays = int.Parse((string)retention.Tag);
             try { options.Save(Theme.Current); }
-            catch { options.ChatDirectory = previous; throw; }
+            catch { (options.ChatDirectory, options.RetentionDays) = previous; throw; }
             Close?.Invoke(true);
         }
         catch (Exception ex) { Hint.Text = ex.Message; }

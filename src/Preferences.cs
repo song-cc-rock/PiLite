@@ -80,6 +80,7 @@ internal sealed class Preferences
     internal static readonly string SessionsPath = Path.Combine(DirectoryPath, "sessions");
     internal static readonly string CatalogPath = Path.Combine(DirectoryPath, "models-store.json");
     public string ChatDirectory { get; set; } = "";
+    public int RetentionDays { get; set; }
     internal static string DefaultChatDirectory => Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) is { Length: > 0 } docs
         ? Path.Combine(docs, "PiLite") : Path.Combine(DirectoryPath, "workspaces");
     internal string ChatRoot => string.IsNullOrWhiteSpace(ChatDirectory) ? DefaultChatDirectory : ChatDirectory;

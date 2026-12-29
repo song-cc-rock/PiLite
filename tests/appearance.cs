@@ -6,6 +6,7 @@
 using System.IO;
 using System.Windows;
 using System.Reflection;
+using System.Text.Json;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
@@ -56,6 +57,7 @@ class AppearanceTest
             var storage = state.GetType().GetField("DirectoryPath", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null);
             if (Environment.GetEnvironmentVariable("PILITE_SMOKE") is { Length: > 0 } local && Equals(storage, Path.Combine(local, "PiLite")))
             {
+                CheckRetention(window, state, active.FieldType, local, note);
                 input.Text = "首页草稿";
                 if (!(bool)typeof(MainWindow).GetMethod("StartWorkspace", flags)!.Invoke(window, null)! ||
                     active.GetValue(window) is not { } session || active.FieldType.GetProperty("Independent")!.GetValue(session) is not true)
@@ -91,6 +93,72 @@ class AppearanceTest
         }
         if (active.GetValue(window) != null || !input.IsEnabled || send.IsEnabled)
             throw new Exception("独立工作区新建对话后应回到空白首页");
+    }
+
+    static void CheckRetention(MainWindow window, object state, Type sessionType, string local, string note)
+    {
+        var folder = Path.Combine(local, "PiLite", "sessions");
+        var sessions = (System.Collections.IList)state.GetType().GetProperty("Sessions")!.GetValue(state)!;
+        var days = state.GetType().GetProperty("RetentionDays")!;
+        if (sessions.Count != 0 || !Equals(state.GetType().GetField("SessionsPath", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null), folder))
+            throw new Exception("自动清理测试只能使用隔离的空会话索引");
+        Directory.CreateDirectory(folder);
+        string root = Path.GetDirectoryName(note)!;
+        var old = DateTime.UtcNow.AddDays(-8);
+        (string Path, object Row) Add(bool archived = false, bool pinned = false, bool recent = false, bool written = false, bool invalid = false)
+        {
+            var id = Guid.CreateVersion7().ToString();
+            const string timestamp = "2026-12-20T12:01:02.000Z";
+            var path = Path.Combine(folder, $"2026-12-20T12-01-02-000Z_{id}.jsonl");
+            File.WriteAllText(path, JsonSerializer.Serialize(new { type = "session", version = 3, id, timestamp, cwd = invalid ? folder : root }));
+            if (!written) File.SetLastWriteTimeUtc(path, old);
+            var row = JsonSerializer.Deserialize(JsonSerializer.Serialize(new { Root = root, Id = path, Pinned = pinned,
+                UpdatedAt = recent ? DateTime.UtcNow : old, ArchivedAt = archived ? old : (DateTime?)null }), sessionType)!;
+            sessions.Add(row);
+            return (path, row);
+        }
+        void Clean()
+        {
+            typeof(MainWindow).GetMethod("CleanExpiredChats", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(window, [window, EventArgs.Empty]);
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.SystemIdle);
+        }
+        var expired = new[] { Add(), Add(archived: true) };
+        var open = Add();
+        var running = Add();
+        var draft = Add();
+        var keep = new[] { Add(pinned: true), Add(recent: true), Add(written: true), Add(invalid: true), open, running, draft };
+        Clean();
+        if (days.GetValue(state) is not 0 || expired.Concat(keep).Any(x => !File.Exists(x.Path) || !sessions.Contains(x.Row)))
+            throw new Exception("默认关闭时不应清理任何会话");
+        foreach (int limit in new[] { 90, 30 })
+        {
+            days.SetValue(state, limit);
+            Clean();
+            if (expired.Any(x => !File.Exists(x.Path))) throw new Exception("未超过保留天数");
+        }
+        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+        var active = typeof(MainWindow).GetField("active", flags)!;
+        var background = (System.Collections.IDictionary)typeof(MainWindow).GetField("background", flags)!.GetValue(window)!;
+        var drafts = (System.Collections.IDictionary)typeof(MainWindow).GetField("drafts", flags)!.GetValue(window)!;
+        active.SetValue(window, open.Row);
+        background.Add(running.Row, null);
+        drafts.Add((root, draft.Path), Activator.CreateInstance(drafts.GetType().GetGenericArguments()[1]));
+        try
+        {
+            days.SetValue(state, 7);
+            Clean();
+        }
+        finally
+        {
+            active.SetValue(window, null);
+            background.Remove(running.Row);
+            drafts.Remove((root, draft.Path));
+        }
+        if (expired.Any(x => File.Exists(x.Path) || sessions.Contains(x.Row)) ||
+            keep.Any(x => !File.Exists(x.Path) || !sessions.Contains(x.Row)) || File.ReadAllText(note) != "附件")
+            throw new Exception("应仅回收超期普通及已归档会话，保留置顶、新近、无效会话和工作区文件");
+        days.SetValue(state, 0);
+        sessions.Clear();
     }
 
     static IEnumerable<DependencyObject> Children(DependencyObject root)
