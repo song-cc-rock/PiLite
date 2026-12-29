@@ -50,8 +50,9 @@ public partial class MainWindow
     static extern bool ShowWindow(nint window, int command);
 
     const uint AddIcon = 0, ModifyIcon = 1, DeleteIcon = 2, Info = 0x10;
-    const int TrayCallback = 0x8001;
+    const int TrayCallback = 0x8001, GetIcon = 0x7F, SetIcon = 0x80;
     static readonly int TaskbarCreated = RegisterWindowMessage("TaskbarCreated");
+    static readonly int TaskbarButtonCreated = RegisterWindowMessage("TaskbarButtonCreated");
     TrayIcon tray;
     bool quitting, reminding;
 
@@ -64,11 +65,11 @@ public partial class MainWindow
 
     void RegisterTray(nint handle)
     {
-        const uint messageIconTip = 7, getIcon = 0x7F;
+        const uint messageIconTip = 7;
         tray = new TrayIcon
         {
             Size = Marshal.SizeOf<TrayIcon>(), Window = handle, Flags = messageIconTip, Callback = TrayCallback,
-            Icon = SendMessage(handle, getIcon, 0, 0), Tip = "PiLite"
+            Icon = SendMessage(handle, GetIcon, 0, 0), Tip = "PiLite"
         };
         // 资源管理器重启时重建图标。注册失败时不能留下无法唤回的隐藏窗口。
         if (!Shell_NotifyIcon(AddIcon, ref tray) && !Shell_NotifyIcon(ModifyIcon, ref tray))
@@ -81,6 +82,13 @@ public partial class MainWindow
     nint TrayMessage(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
     {
         if (message == TaskbarCreated) RegisterTray(hwnd);
+        if (message == TaskbarButtonCreated)
+        {
+            // 按钮就绪后再同步窗口大图标，托盘仍使用小图标。
+            const int big = 1;
+            var icon = SendMessage(hwnd, GetIcon, big, 0);
+            if (icon != 0) SendMessage(hwnd, SetIcon, big, icon);
+        }
         if (message != TrayCallback) return 0;
         handled = true;
         const int leftUp = 0x202, rightUp = 0x205, balloonClick = 0x405;

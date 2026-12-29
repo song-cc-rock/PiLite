@@ -10,10 +10,29 @@
             <Setter Property="Margin" Value="4,0,0,0"/>
             <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
         </Style>
-        <Style x:Key="FileModeButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Padding" Value="6,0"/>
+        <Style x:Key="FileModeButton" TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Segment" Background="Transparent" BorderThickness="1" CornerRadius="4" Padding="7,0">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Segment" Property="Background" Value="{DynamicResource Surface}"/>
+                                <Setter TargetName="Segment" Property="BorderBrush" Value="{DynamicResource Line}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </UserControl.Resources>
     <DockPanel>
@@ -59,16 +78,11 @@
                     <Button x:Name="WrapButton" Style="{StaticResource FileAction}" ToolTip="{DynamicResource '自动换行'}" Click="ToggleWrap">
                         <local:Icon Kind="wrap"/>
                     </Button>
-                    <Border x:Name="Modes" Height="24" Margin="6,0,0,0" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="5">
-                        <StackPanel Orientation="Horizontal">
-                            <Border x:Name="SourceFrame" CornerRadius="4,0,0,4">
-                                <Button x:Name="Source" Style="{StaticResource FileModeButton}" Content="{DynamicResource '源码'}" Click="ShowSource"/>
-                            </Border>
-                            <Border Width="1" Background="{DynamicResource Line}"/>
-                            <Border x:Name="PreviewFrame" CornerRadius="0,4,4,0">
-                                <Button x:Name="Preview" Style="{StaticResource FileModeButton}" Content="{DynamicResource '预览'}" Click="ShowPreview"/>
-                            </Border>
-                        </StackPanel>
+                    <Border x:Name="Modes" Height="24" Margin="6,0,0,0" Background="{DynamicResource Paper}" Padding="2" CornerRadius="6">
+                        <UniformGrid Rows="1">
+                            <RadioButton x:Name="Source" Style="{StaticResource FileModeButton}" Content="{DynamicResource '源码'}" Click="ShowSource"/>
+                            <RadioButton x:Name="Preview" Style="{StaticResource FileModeButton}" Content="{DynamicResource '预览'}" Click="ShowPreview"/>
+                        </UniformGrid>
                     </Border>
                     <Button x:Name="CopyButton" Style="{StaticResource FileAction}" Margin="6,0,0,0" ToolTipService.ShowOnDisabled="True"
                             ToolTip="{DynamicResource '另存为副本'}" Click="SaveCopy">

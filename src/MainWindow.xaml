@@ -19,6 +19,19 @@
             <Setter Property="Margin" Value="-6,0,0,0"/>
             <Setter Property="ResizeBehavior" Value="PreviousAndCurrent"/>
             <Setter Property="KeyboardIncrement" Value="12"/>
+            <Setter Property="FocusVisualStyle">
+                <Setter.Value>
+                    <Style TargetType="Control">
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate>
+                                    <Border Width="2" Background="{DynamicResource Accent}" IsHitTestVisible="False"/>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
             <EventSetter Event="MouseDoubleClick" Handler="ResetDivider"/>
             <EventSetter Event="PreviewKeyDown" Handler="DividerKey"/>
             <Setter Property="Template">
@@ -29,7 +42,6 @@
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Grip" Property="Opacity" Value=".65"/></Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Grip" Property="Opacity" Value="1"/></Trigger>
                             <Trigger Property="IsDragging" Value="True"><Setter TargetName="Grip" Property="Opacity" Value="1"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

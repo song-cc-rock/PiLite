@@ -201,10 +201,8 @@ internal sealed partial class FilePane : UserControl
         Display.Visibility = content == null ? Visibility.Collapsed : Visibility.Visible;
         Editor.Visibility = content == null ? Visibility.Visible : Visibility.Collapsed;
         WrapButton.Visibility = Editor.Visibility;
-        SourceFrame.Background = content == null ? Theme.Selected : Brushes.Transparent;
-        PreviewFrame.Background = content != null ? Theme.Selected : Brushes.Transparent;
-        Source.Foreground = content == null ? Theme.Ink : Theme.Muted;
-        Preview.Foreground = content != null ? Theme.Ink : Theme.Muted;
+        Source.IsChecked = content == null;
+        Preview.IsChecked = content != null;
     }
 
     void ToggleWrap(object sender, RoutedEventArgs e)

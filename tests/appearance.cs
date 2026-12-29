@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using PiLite;
 
@@ -31,6 +32,15 @@ class AppearanceTest
         app.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
         app.InitializeComponent();
         var window = new MainWindow();
+        var icons = ((BitmapFrame)window.Icon).Decoder!.Frames;
+        foreach (int size in new[] { 48, 64 })
+        {
+            var icon = icons.Single(f => f.PixelWidth == size);
+            var row = new uint[size];
+            icon.CopyPixels(new Int32Rect(0, size / 2, size, 1), row, size * 4, 0);
+            if (row[0] >> 24 == 0 || row[^1] >> 24 == 0)
+                throw new Exception($"任务栏图标在 {size} 像素档左右仍有留白");
+        }
         var brand = (TextBlock)window.FindName("SideTitle");
         var logo = Children(window).OfType<Image>().Single(i => i.Width < 20);
         window.Measure(new Size(1100, 720));
@@ -70,6 +80,8 @@ class AppearanceTest
         window.ShowInTaskbar = window.ShowActivated = false;
         window.Show();
         var splitter = (GridSplitter)window.FindName("SideDivider");
+        if (splitter.FocusVisualStyle == window.FindResource(SystemParameters.FocusVisualStyleKey))
+            throw new Exception("分隔线不应使用按钮的圆角焦点框");
         var side = (Border)window.FindName("Side");
         double width = side.ActualWidth;
         splitter.RaiseEvent(new DragStartedEventArgs(6, 80) { RoutedEvent = Thumb.DragStartedEvent });
