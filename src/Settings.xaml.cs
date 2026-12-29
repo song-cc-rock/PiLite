@@ -107,6 +107,7 @@ internal sealed partial class Settings : UserControl
                 return;
             }
             if (ModelPanel.Content is ModelPanel panel) panel.ApplyTo(options);
+            options.ExpandSteps = ExpandSteps.IsChecked == true;
             options.ExpandThinking = ExpandThinking.IsChecked == true;
             options.SelectionMenu = SelectionMenu.IsChecked == true;
             options.ShowInput = ShowInput.IsChecked == true;

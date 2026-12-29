@@ -457,8 +457,7 @@ public partial class MainWindow
             foreach (var attachment in attachments) DeleteScreenshot(attachment);
             if (!state.Sessions.Remove(active) && active.Title == "新任务")
             {
-                var title = display.Length > 0 ? display.ReplaceLineEndings(" ") : attachments[0].Label;
-                active.Title = title.Length > 48 ? title[..48] + "…" : title;
+                active.Title = SessionFiles.MessageTitle(text.Length > 0 ? text : display);
             }
             active.UpdatedAt = DateTime.UtcNow;
             active.Unread = active.CompletedUnread = false;

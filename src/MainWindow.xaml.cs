@@ -49,6 +49,7 @@ public partial class MainWindow : Window
         DpiChanged += (_, _) => FitMaximizedWindow();
         SourceInitialized += (_, _) => InitializeTray();
         Loaded += CleanExpiredChats;
+        Loaded += RecoverImageTitles;
         Midnight.Tick += CleanExpiredChats;
         Activated += (_, _) => { ClearReminder(); ReadCompletion(); };
         Closed += (_, _) =>
@@ -430,6 +431,28 @@ public partial class MainWindow : Window
             }
             if (sidePrompt != "" && Input.Text == sidePrompt) Submit(Send, new());
         }
+    }
+
+    async void RecoverImageTitles(object sender, RoutedEventArgs e)
+    {
+        Loaded -= RecoverImageTitles;
+        var candidates = state.Sessions.Where(s => s.Engine == "Pi" && SessionFiles.IsImageTitle(s.Title))
+            .Select(s => (Session: s, s.Title)).ToArray();
+        if (candidates.Length == 0) return;
+        var titles = await Task.Run(() => candidates.Select(c => SessionFiles.RecoverImageTitle(c.Session)).ToArray());
+        if (!IsLoaded) return;
+        bool changed = false;
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            var (session, original) = candidates[i];
+            if (titles[i] is not string title || title == original || session.Title != original || !state.Sessions.Contains(session)) continue;
+            session.Title = title;
+            changed = true;
+        }
+        if (!changed) return;
+        UpdateHeading();
+        RebuildList();
+        SaveState();
     }
 
     void UpdateHeading()

@@ -38,7 +38,15 @@ try
         {"type":"message","id":"c","parentId":"a","message":{"role":"toolResult","content":"工具结果"}}
         {"type":"message","id":"d","parentId":"c","message":{"role":"assistant","content":[{"type":"thinking","thinking":"思考内容"},{"type":"text","text":"答复"},{"type":"image","data":"原始图片"},{"type":"toolCall","text":"工具参数"}]}}
         """ + "\n";
+    Check(SessionFiles.IsImageTitle($"［图片］{id}.png 文件的…") && SessionFiles.IsImageTitle($"{id}.jpg")
+        && !SessionFiles.IsImageTitle($"修复 {id}.png"), "旧版图片标题识别错误");
+    File.WriteAllText(path, header + "\n" + """
+        {"type":"message","message":{"role":"user","content":[{"type":"image","data":"abc"},{"type":"text","text":"文件的Hover交互样式有点问题，帮我修复一下。"}]}}
+        """);
+    Check(SessionFiles.RecoverImageTitle(session) == "文件的Hover交互样式有点问题，帮我修复一下。", "应恢复完整图文标题");
+    Check(SessionFiles.MessageTitle("  ") == "图片", "纯图片不应使用文件名");
     File.WriteAllText(path, original);
+    Check(SessionFiles.RecoverImageTitle(session) == null, "普通对话不应修改标题");
     Check(SessionFiles.ReadId(session) == id, "未取得真实 UUID");
     var quote = SessionFiles.Quote(session);
     Check(quote.Contains(id) && quote.Contains("你好 &lt;&amp;&gt;") && quote.Contains("答复")

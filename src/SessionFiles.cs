@@ -69,12 +69,48 @@ internal static class SessionFiles
         WorkspaceFiles.Recycle(Preferences.SessionsPath, session.Id!);
     }
 
+    internal static string MessageTitle(string text)
+    {
+        var title = text.Trim().ReplaceLineEndings(" ");
+        if (title.Length == 0) return UiLanguage.T("图片");
+        return title.Length <= 48 ? title : title[..(char.IsLowSurrogate(title[48]) ? 47 : 48)] + "…";
+    }
+
+    // 旧版把图片文件名放在正文前，截断后的标题通常只剩 UUID 和几个字。
+    internal static bool IsImageTitle(string title) => title.Length is >= 40 and <= 49 && Regex.IsMatch(title,
+        @"^(?:［图片］|\[图片\])?\s*(?:Screenshot-)?[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.(?:png|jpe?g|gif|webp)(?:\s|…|$)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    internal static string? RecoverImageTitle(Session session)
+    {
+        try
+        {
+            using var reader = Open(session, out _);
+            while (reader.ReadLine() is { } line)
+            {
+                if (line.Length == 0) continue;
+                using var doc = JsonDocument.Parse(line);
+                var row = doc.RootElement;
+                if (Field(row, "type") != "message" || !row.TryGetProperty("message", out var message) ||
+                    Field(message, "role") != "user") continue;
+                if (!message.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array ||
+                    !content.EnumerateArray().Any(part => Field(part, "type") == "image")) return null;
+                return MessageTitle(CompactQuotes(TextContent(content)));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException) { }
+        return null;
+    }
+
+    static string TextContent(JsonElement content) => string.Join('\n', content.EnumerateArray()
+        .Where(part => Field(part, "type") == "text").Select(part => Field(part, "text")));
+
     static string? Visible(JsonElement message)
     {
         var role = Field(message, "role");
         if (role is not ("user" or "assistant") || !message.TryGetProperty("content", out var content)) return null;
         var text = content.ValueKind == JsonValueKind.Array
-            ? string.Join('\n', content.EnumerateArray().Where(b => Field(b, "type") == "text").Select(b => Field(b, "text")))
+            ? TextContent(content)
             : Field(message, "content");
         if (string.IsNullOrWhiteSpace(text)) return null;
         return $"{role}: {(role == "user" ? CompactQuotes(text) : text)}";

@@ -94,6 +94,7 @@ internal sealed class Preferences
     public string ProxyUrl { get; set; } = "";
     public bool CtrlEnter { get; set; }
     public bool? AutoCompaction { get; set; }
+    public bool ExpandSteps { get; set; }
     public bool ExpandThinking { get; set; }
     public bool SelectionMenu { get; set; }
     public bool ShowInput { get; set; }
@@ -130,6 +131,7 @@ internal sealed class Preferences
         var state = json.Deserialize<Preferences>() ?? throw new InvalidDataException("配置为空。");
         // 旧版自动列出本机 Pi 的供应商，首次保存模型设置时把它们转为显式列表。
         if (!json.RootElement.TryGetProperty(nameof(ImportPi), out _)) state.ImportPi = true;
+        if (!json.RootElement.TryGetProperty(nameof(ExpandSteps), out _)) state.ExpandSteps = state.ExpandThinking;
         if (state.DefaultProvider == "codex") state.DefaultProvider = "openai";
         return state;
     }

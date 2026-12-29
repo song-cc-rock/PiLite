@@ -374,7 +374,10 @@ class AppearanceTest
         var receive = typeof(MainWindow).GetMethod("Receive", flags)!;
         void Emit(string kind, string value) => receive.Invoke(window, [kind, value, null]);
         var expandThinking = state.GetType().GetProperty("ExpandThinking")!;
+        var expandSteps = state.GetType().GetProperty("ExpandSteps")!;
+        var originalSteps = expandSteps.GetValue(state);
         var originalExpand = expandThinking.GetValue(state);
+        expandSteps.SetValue(state, false);
         expandThinking.SetValue(state, false);
         Emit("meta", """{"role":"assistant","toolCalls":1,"usage":{"cost":{"total":0.12}}}""");
         Emit("meta", """{"role":"toolResult","command":"git status","output":"clean","durationMs":1700}""");
@@ -453,6 +456,16 @@ class AppearanceTest
         Children(steps).OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (!steps.IsVisible || !Children(steps).OfType<TextBox>().Any(t => t.IsVisible && t.Text == "clean"))
             throw new Exception("展开工具应显示执行输出");
+        expandSteps.SetValue(state, true);
+        Emit("meta", """{"role":"assistant","toolCalls":1}""");
+        Emit("meta", """{"role":"toolResult","command":"git status","output":"clean"}""");
+        Emit("tool", "bash");
+        window.UpdateLayout();
+        var summaryOnly = messages.Children.OfType<StackPanel>().Last();
+        if (!summaryOnly.IsVisible || Children(summaryOnly).OfType<TextBox>().Any(t => t.IsVisible))
+            throw new Exception("只展开步骤列表时不应显示工具详情");
+        Emit("meta", """{"role":"user"}""");
+        expandSteps.SetValue(state, false);
         expandThinking.SetValue(state, true);
         Emit("meta", """{"role":"assistant","toolCalls":1}""");
         Emit("thinking", "检查工作区");
@@ -460,11 +473,15 @@ class AppearanceTest
         Emit("tool", "bash");
         window.UpdateLayout();
         var expandedSteps = messages.Children.OfType<StackPanel>().Last();
+        if (expandedSteps.Visibility != Visibility.Collapsed) throw new Exception("展开详情不应自动展开步骤列表");
+        messages.Children.OfType<Button>().Last().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        window.UpdateLayout();
         var visibleDetails = Children(expandedSteps).OfType<TextBox>().Where(t => t.IsVisible).Select(t => t.Text).ToArray();
         if (!expandedSteps.IsVisible || !visibleDetails.Contains("检查工作区") || !visibleDetails.Contains("clean"))
             throw new Exception("开启默认展开后，步骤、思考和工具输出应直接可见");
         messages.Children.OfType<Button>().Last().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (expandedSteps.Visibility != Visibility.Collapsed) throw new Exception("默认展开的步骤仍应支持手动收起");
+        expandSteps.SetValue(state, originalSteps);
         expandThinking.SetValue(state, originalExpand);
         typeof(MainWindow).GetMethod("LeaveChat", flags)!.Invoke(window, null);
         active.SetValue(window, null);

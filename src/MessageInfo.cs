@@ -123,7 +123,7 @@ public partial class MainWindow
             else arrow.Kind = expand ? "chevDown" : "chevRight";
             content.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
         }
-        SetExpanded(state.ExpandThinking);
+        SetExpanded(tool ? state.ExpandThinking : state.ExpandSteps);
         button.Click += (_, _) =>
         {
             bool expand = content.Visibility == Visibility.Collapsed;
