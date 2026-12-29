@@ -62,7 +62,9 @@ try
         !Directory.Exists(Path.Combine(copy, "子目录")) || Directory.Exists(Path.Combine(copy, ".git")) ||
         Path.Exists(Path.Combine(copy, "链接"))) throw new Exception("导入的目录与预期不符");
     Reject(() => Import(source, root));
-    Reject(() => WorkspaceFiles.Rename(root, copy, "新目录"));
+    Reject(() => WorkspaceFiles.Rename(root, copy, "新目录", _ => throw new Exception("重名时不应关闭标签")));
+    if (WorkspaceFiles.Rename(root, copy, "已取消", _ => false) != copy || !Directory.Exists(copy))
+        throw new Exception("取消关闭标签后仍移动了目录");
     if (Directory.Exists(link))
     {
         Directory.Delete(link);

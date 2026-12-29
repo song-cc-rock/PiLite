@@ -185,9 +185,9 @@ public partial class MainWindow : Window
         Viewer.IsExpanded = expanded;
     }
 
-    bool CloseFile()
+    bool CloseFile(bool switchingProject = false)
     {
-        if (!Viewer.TryClose()) return false;
+        if (!Viewer.TryClose(switchingProject)) return false;
         expanded = false;
         RestorePane.Visibility = Visibility.Collapsed;
         RightPanel.Visibility = Visibility.Collapsed;
@@ -327,7 +327,7 @@ public partial class MainWindow : Window
         root = state.Roots.Find(p => p.Equals(root, StringComparison.OrdinalIgnoreCase)) ?? root;
         if (!state.Roots.Contains(root) && !Dialog.Trust(root)) return;
         bool changed = root != active?.Root;
-        if (changed && !CloseFile()) return;
+        if (changed && !CloseFile(switchingProject: true)) return;
         Disconnect();
         if (active != null && (Input.Text.Length != 0 || Pictures.Children.Count > 0))
             drafts[(active.Root, state.Sessions.Contains(active) ? active.Id : null)] = (Input.Text, Images());

@@ -14,6 +14,7 @@ internal sealed partial class TerminalPane : UserControl, IDisposable
 {
     readonly TerminalControl console = new() { AutoResize = true, Focusable = true };
     readonly MainWindow window = (MainWindow)Application.Current.MainWindow;
+    readonly string root;
     TermPTY? session;
     int mode;
     public bool Running => session != null;
@@ -21,6 +22,7 @@ internal sealed partial class TerminalPane : UserControl, IDisposable
     public TerminalPane(string root, Action add)
     {
         InitializeComponent();
+        this.root = root;
         Folder.Text = root;
         Folder.ToolTip = root;
         New.Click += (_, _) => add();
@@ -32,6 +34,22 @@ internal sealed partial class TerminalPane : UserControl, IDisposable
         Theme.Paper.Changed += ThemeChanged;
         console.Loaded += BeginSession;
         console.IsVisibleChanged += (_, _) => { if (console.IsVisible && Running) console.Focus(); };
+    }
+
+    void FitPath(object sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged) return;
+        var label = new TextBlock { FontFamily = Folder.FontFamily, FontSize = Folder.FontSize, Text = root };
+        // 空间不够时从左侧省略，保留当前目录名和完整路径提示。
+        for (int i = 0; i < root.Length;)
+        {
+            label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            if (label.DesiredSize.Width <= e.NewSize.Width) break;
+            i = root.IndexOf(Path.DirectorySeparatorChar, i + 1);
+            if (i < 0) break;
+            label.Text = "…" + root[i..];
+        }
+        Folder.Text = label.Text;
     }
 
     // 终端使用原生子窗口，打开设置或确认框时避免它盖在 WPF 遮罩上面。
@@ -65,20 +83,31 @@ internal sealed partial class TerminalPane : UserControl, IDisposable
             1 => "切换到深色终端", 2 => "终端跟随应用主题", _ => "切换到浅色终端"
         });
         bool dark = mode == 2 || mode == 0 && Theme.Surface.Color.G < Theme.Ink.Color.G;
-        var bg = Theme.Parse(dark ? "#101419" : "#FAFAFB");
-        Host.Background = new SolidColorBrush(bg);
+        SolidColorBrush Brush(string light, string night) => new(Theme.Parse(dark ? night : light));
+        var bg = Theme.Parse(dark ? "#111318" : "#FBFBFC");
+        Background = Host.Background = new SolidColorBrush(bg);
+        Header.Background = Brush("#F3F4F6", "#181B21");
+        Header.BorderBrush = Brush("#E5E7EB", "#2F3540");
+        Resources["Hover"] = Brush("#E5E7EB", "#242932");
+        Resources["Muted"] = Foreground = Brush("#6B7280", "#9CA3AF");
+        var border = Brush("#D1D5DB", "#343A46");
+        foreach (var button in new[] { Cycle, New, Restart })
+        {
+            button.BorderBrush = border;
+            ((Icon)button.Content).Stroke = Foreground;
+        }
         console.SetTheme(new TerminalTheme
         {
             DefaultBackground = EasyTerminalControl.ColorToVal(bg),
-            DefaultForeground = EasyTerminalControl.ColorToVal(Theme.Parse(dark ? "#E1E6ED" : "#1F2937")),
-            DefaultSelectionBackground = EasyTerminalControl.ColorToVal(Theme.Parse(dark ? "#385682" : "#BDDBFE")),
+            DefaultForeground = EasyTerminalControl.ColorToVal(Theme.Parse(dark ? "#D7DCE5" : "#24292F")),
+            DefaultSelectionBackground = EasyTerminalControl.ColorToVal(Theme.Parse(dark ? "#365B8A" : "#BFD7FB")),
             CursorStyle = CursorStyle.BlinkingBar,
             ColorTable = dark
-                ? [0x101010,0x6D6BFA,0x79CF78,0x65D2F7,0xFFAD71,0xE68CD8,0xD7D466,0xDADADA,
-                   0x989898,0x8D8AFF,0x99E39D,0x87E8FF,0xFAC58F,0xF9ACED,0xEAE88C,0xFFFFFF]
-                : [0x161616,0x2525B2,0x28671C,0x08569D,0xB34917,0x943580,0x776600,0x545454,
-                   0x747474,0x3838CA,0x35802B,0x136DA9,0xE05F18,0xAD459C,0x957E10,0x676767]
-        }, "Consolas", 11, bg);
+                ? [0x2B221D,0x7171F8,0x80DE4A,0x15CCFA,0xFAA560,0xFC84C0,0xEED322,0xEBE7E5,
+                   0x80726B,0xA5A5FC,0xACEF86,0x47E0FD,0xFDC593,0xFEB4D8,0xF9E867,0xFFFFFF]
+                : [0x2F2924,0x2E22CF,0x296311,0x004E7D,0xDA6909,0xDF5082,0x837C1B,0x81776E,
+                   0x6A6057,0x260EA4,0x377F1A,0x013C63,0xFF8B21,0xF975A4,0xAA9231,0x9F958C]
+        }, "Consolas", 10, bg);
     }
 
     static string PowerShell()
@@ -119,8 +148,19 @@ internal sealed partial class TerminalPane : UserControl, IDisposable
     {
         var pty = session = new TermPTY();
         Notice.Visibility = Visibility.Collapsed;
-        Status.Fill = Theme.Warning;
+        Restart.IsEnabled = false;
+        Status.Fill = new SolidColorBrush(Theme.Parse("#FACC15"));
         Status.SetResourceReference(ToolTipProperty, "终端正在启动");
+        // 黄灯与启动并行，只在当前连接就绪后转绿。
+        var yellow = Task.Delay(300);
+        async Task ShowReady()
+        {
+            await yellow;
+            if (session != pty) return;
+            Restart.IsEnabled = true;
+            Status.Fill = new SolidColorBrush(Theme.Parse("#4ADE80"));
+            Status.SetResourceReference(ToolTipProperty, "终端运行中");
+        }
         pty.TermReady += (_, _) => Dispatcher.Invoke(() =>
         {
             if (session != pty) { pty.StopExternalTermOnly(); return; }
@@ -128,11 +168,9 @@ internal sealed partial class TerminalPane : UserControl, IDisposable
             pty.Win32DirectInputMode(true);
             pty.Resize(console.Columns, console.Rows);
             pty.ClearUITerminal();
-            Status.Fill = Theme.Success;
-            Status.SetResourceReference(ToolTipProperty, "终端运行中");
+            _ = ShowReady();
             if (console.IsVisible) console.Focus();
         });
-        string root = Folder.Text;
         int cols = console.Columns, rows = console.Rows;
         string? failure = null;
         try
@@ -146,7 +184,8 @@ internal sealed partial class TerminalPane : UserControl, IDisposable
         if (session != pty) return;
         session = null;
         console.Connection = null;
-        Status.Fill = failure == null ? Theme.Muted : Theme.Danger;
+        Restart.IsEnabled = true;
+        Status.Fill = new SolidColorBrush(Theme.Parse("#F87171"));
         Status.SetResourceReference(ToolTipProperty, failure == null ? "终端已退出" : "无法启动终端");
         Notice.Text = failure == null ? UiLanguage.T("终端已退出") : $"{UiLanguage.T("无法启动终端")} · {failure}";
         Notice.Visibility = Visibility.Visible;
@@ -154,7 +193,7 @@ internal sealed partial class TerminalPane : UserControl, IDisposable
 
     void RestartSession(object sender, RoutedEventArgs e)
     {
-        if (Running && !Dialog.Confirm(UiLanguage.T("重启将结束当前终端中的进程，继续吗？"), "重启终端")) return;
+        if (!Restart.IsEnabled) return;
         Stop();
         Start();
     }

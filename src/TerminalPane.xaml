@@ -3,17 +3,29 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:PiLite">
     <DockPanel>
-        <Border DockPanel.Dock="Top" Height="35" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1"
-                Background="{DynamicResource Paper}" Padding="12,0,6,0">
+        <Border x:Name="Header" DockPanel.Dock="Top" Height="35" BorderThickness="0,0,0,1" Padding="12,0">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <StackPanel.Resources>
                         <Style TargetType="Button" BasedOn="{StaticResource PanelAction}">
-                            <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
-                            <Setter Property="BorderThickness" Value="1"/>
                             <Setter Property="Width" Value="24"/>
                             <Setter Property="Height" Value="24"/>
                             <Setter Property="Margin" Value="4,0,0,0"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border CornerRadius="5" Background="{TemplateBinding Background}"
+                                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+                                            <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value=".75"/></Trigger>
+                                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".55"/></Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
                         </Style>
                     </StackPanel.Resources>
                     <Ellipse x:Name="Status" Width="7" Height="7" Margin="8,0,4,0"/>
@@ -23,12 +35,19 @@
                     <Button x:Name="New" ToolTip="{DynamicResource '新建终端'}"><local:Icon Kind="plus"/></Button>
                     <Button x:Name="Restart" Click="RestartSession" ToolTip="{DynamicResource '重启终端'}"><local:Icon Kind="refresh"/></Button>
                 </StackPanel>
-                <TextBlock x:Name="Folder" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"
-                    FontFamily="{DynamicResource MonoFont}" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="Folder" VerticalAlignment="Center" SizeChanged="FitPath"
+                    FontFamily="{DynamicResource MonoFont}" FontSize="11" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
         </Border>
-        <TextBlock x:Name="Notice" DockPanel.Dock="Top" Background="{DynamicResource Paper}" Foreground="{DynamicResource Muted}"
-                   Visibility="Collapsed" Padding="12,5" FontSize="12" TextWrapping="Wrap"/>
-        <Border x:Name="Host" Padding="10,9,3,5"/>
+        <TextBlock x:Name="Notice" DockPanel.Dock="Top" FontFamily="{DynamicResource MonoFont}"
+                   Visibility="Collapsed" Padding="12,7" FontSize="11" TextWrapping="Wrap"/>
+        <Border x:Name="Host" Padding="12,12,0,22">
+            <Border.Resources>
+                <Style TargetType="ScrollBar" BasedOn="{StaticResource {x:Type ScrollBar}}">
+                    <Setter Property="MinWidth" Value="10"/>
+                    <Setter Property="Width" Value="10"/>
+                </Style>
+            </Border.Resources>
+        </Border>
     </DockPanel>
 </UserControl>

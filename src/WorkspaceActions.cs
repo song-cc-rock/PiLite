@@ -15,6 +15,15 @@ internal sealed partial class Workspace
 
     void OpenTerminal(object sender, RoutedEventArgs e) => Terminal?.Invoke();
 
+    void DismissProblem(object sender, RoutedEventArgs e) => Problem.Visibility = Visibility.Collapsed;
+
+    void ShowProblem(string message)
+    {
+        SetOpen(true);
+        ProblemText.Text = message;
+        Problem.Visibility = Visibility.Visible;
+    }
+
     static string ErrorText(Exception ex)
     {
         const string conflict = "已存在同名文件或文件夹";
@@ -28,7 +37,7 @@ internal sealed partial class Workspace
         try { await action(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or ExternalException)
         {
-            if (Location.Text == root) Dialog.Error("文件操作失败", ErrorText(ex));
+            if (Location.Text == root) ShowProblem(ErrorText(ex));
         }
     }
 
@@ -91,21 +100,10 @@ internal sealed partial class Workspace
             }
         }
         if (Location.Text == root) await RefreshAsync();
-        if (Location.Text == root && errors.Count > 0) Dialog.Error("文件操作失败", string.Join("\n", errors));
+        if (Location.Text == root && errors.Count > 0) ShowProblem(string.Join("\n", errors));
     }
 
-    async void NewFolder(object sender, RoutedEventArgs e) =>
-        await Execute(Location.Text, () => CreateFolder(Location.Text));
-
-    Task CreateFolder(string directory)
-    {
-        var root = Location.Text;
-        var name = Dialog.Ask(UiLanguage.T("新建目录名"))?.Trim();
-        if (string.IsNullOrEmpty(name) || Location.Text != root) return Task.CompletedTask;
-        WorkspaceFiles.CreateFolder(root, directory, name);
-        RevealFolder(directory);
-        return RefreshAsync();
-    }
+    void NewFolder(object sender, RoutedEventArgs e) => BeginEdit(Files);
 
     void InsertPath(FileSystemInfo file) =>
         Mention?.Invoke(Path.GetRelativePath(Location.Text, file.FullName).Replace('\\', '/') + (file is DirectoryInfo ? "/" : ""));
@@ -122,7 +120,7 @@ internal sealed partial class Workspace
 
     void RowMenu(object sender, MouseButtonEventArgs e)
     {
-        if (sender is not Border { TemplatedParent: TreeViewItem node } row) return;
+        if (sender is not Border { TemplatedParent: TreeViewItem node } row || editing == node) return;
         e.Handled = true;
         ShowMenu(node, row, atCursor: true);
     }
@@ -161,24 +159,47 @@ internal sealed partial class Workspace
         });
         AddAction(menu, "在资源管理器中显示", "reveal", () => { WorkspaceFiles.Reveal(path); return Task.CompletedTask; });
         menu.Items.Add(new Separator());
-        AddAction(menu, "重命名", "edit", async () =>
-        {
-            var dot = file is FileInfo ? file.Name.LastIndexOf('.') : -1;
-            var name = Dialog.Ask(UiLanguage.T("重命名"), initial: file.Name, selectionLength: dot > 0 ? dot : null)?.Trim();
-            if (string.IsNullOrEmpty(name) || name == file.Name || Location.Text != root) return;
-            if (TryClosePath?.Invoke(path) == false || Location.Text != root) return;
-            WorkspaceFiles.Rename(root, path, name);
-            await RefreshAsync();
-        }, Key.R);
-        if (file is DirectoryInfo) AddAction(menu, "新建文件夹", "folderPlus", () => CreateFolder(path), Key.N);
+        AddAction(menu, "重命名", "edit", () => { Rename(node); return Task.CompletedTask; }, Key.R);
+        if (file is DirectoryInfo)
+            AddAction(menu, "新建文件夹", "folderPlus", () => { BeginEdit(node); return Task.CompletedTask; }, Key.N);
         menu.Items.Add(new Separator());
-        AddAction(menu, "删除…", "trash", async () =>
+        AddAction(menu, "删除…", "trash", () =>
         {
-            if (!Dialog.Confirm(UiLanguage.T("将以下项目移入回收站？") + "\n" + path, "移入回收站") || Location.Text != root) return;
-            if (TryClosePath?.Invoke(path) == false || Location.Text != root) return;
-            WorkspaceFiles.Recycle(root, path);
-            await RefreshAsync();
+            ConfirmRecycle(file);
+            return Task.CompletedTask;
         }, Key.D, danger: true);
         menu.IsOpen = true;
+    }
+
+    void ConfirmRecycle(FileSystemInfo file)
+    {
+        SetOpen(true);
+        RecyclePrompt.Text = string.Format(UiLanguage.T("将“{0}”移入回收站？"), file.Name);
+        RecyclePrompt.ToolTip = file.FullName;
+        RecycleBar.Visibility = Visibility.Visible;
+        RecycleBar.Tag = file;
+        CancelRecycle.Focus();
+    }
+
+    void RecycleKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        e.Handled = true;
+        RecycleChoice(CancelRecycle, e);
+    }
+
+    async void RecycleChoice(object sender, RoutedEventArgs e)
+    {
+        var file = RecycleBar.Tag as FileSystemInfo;
+        RecycleBar.Visibility = Visibility.Collapsed;
+        RecycleBar.Tag = null;
+        if (file == null || sender == CancelRecycle) return;
+        var root = Location.Text;
+        await Execute(root, async () =>
+        {
+            if (TryClosePath?.Invoke(file.FullName) == false || Location.Text != root) return;
+            WorkspaceFiles.Recycle(root, file.FullName);
+            await RefreshAsync();
+        });
     }
 }

@@ -31,11 +31,7 @@ internal sealed partial class FilePane : UserControl
         if (tab == null)
         {
             var document = new FileDocument(root, path, this, diff);
-            string kind = Path.GetExtension(path).ToLowerInvariant() switch
-            {
-                ".md" or ".markdown" => "markdown", ".toml" => "toml", _ => "document"
-            };
-            tab = new(path, kind, document);
+            tab = new(path, Icon.FileKind(path), document);
             Add(tab);
         }
         else Tabs.SelectedItem = tab;
@@ -79,7 +75,12 @@ internal sealed partial class FilePane : UserControl
         e.Handled = true;
     }
 
-    public bool TryClose() => CloseTabs(Tabs.Items.Cast<Tab>().ToArray(), notify: false);
+    public bool TryClose(bool switchingProject = false)
+    {
+        if (switchingProject && Pages.Children.OfType<TerminalPane>().Any(t => t.Running) &&
+            !Dialog.Confirm(UiLanguage.T("切换项目会结束当前项目的所有终端进程，继续吗？"), "确定")) return false;
+        return CloseTabs(Tabs.Items.Cast<Tab>().ToArray(), notify: false);
+    }
 
     public bool TryClosePath(string path) => CloseTabs(Tabs.Items.Cast<Tab>().Where(tab =>
     {
@@ -90,8 +91,6 @@ internal sealed partial class FilePane : UserControl
 
     bool CloseTabs(Tab[] tabs, bool notify = true)
     {
-        if (tabs.Any(t => t.View is TerminalPane { Running: true }) &&
-            !Dialog.Confirm(UiLanguage.T("关闭终端会结束其中的进程，继续吗？"), "关闭")) return false;
         // 所有草稿确认完再移除，取消关闭时仍保留其它标签的编辑状态。
         foreach (var tab in tabs)
             if (tab.View is FileDocument doc && !doc.ConfirmClose()) return false;

@@ -20,8 +20,8 @@ internal sealed partial class FolderPicker : UserControl
     async void Navigate(string path)
     {
         int id = ++request;
+        SetEditing(false);
         Choose.IsEnabled = NewFolder.IsEnabled = ParentButton.IsEnabled = false;
-        Error.Visibility = Visibility.Collapsed;
         Notice.Text = UiLanguage.T("正在读取…");
         Folders.ItemsSource = null;
         Address.Text = path;
@@ -49,8 +49,11 @@ internal sealed partial class FolderPicker : UserControl
         }
     }
 
-    void UpdateActions(object sender, RoutedEventArgs e) =>
+    void UpdateActions(object sender, RoutedEventArgs e)
+    {
         Choose.IsEnabled = NewFolder.IsEnabled = Folders.ItemsSource != null && current != null && Address.Text == current.FullName;
+        if (!Choose.IsEnabled && FolderName.IsVisible) SetEditing(false);
+    }
 
     void ShowError(string message)
     {
@@ -58,9 +61,27 @@ internal sealed partial class FolderPicker : UserControl
         Error.Visibility = Visibility.Visible;
     }
 
-    void Create(object sender, RoutedEventArgs e)
+    void SetEditing(bool editing)
     {
-        if (current == null || Dialog.Ask(UiLanguage.T("新建目录名"))?.Trim() is not string name) return;
+        FolderName.Clear();
+        FolderName.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
+        NewFolder.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
+        Choose.SetResourceReference(ContentControl.ContentProperty, editing ? "新建目录" : "选择此文件夹");
+        Error.Visibility = Visibility.Collapsed;
+    }
+
+    void BeginCreate(object sender, RoutedEventArgs e)
+    {
+        SetEditing(true);
+        FolderName.Focus();
+    }
+
+    void Confirm(object sender, RoutedEventArgs e)
+    {
+        if (current == null || !Choose.IsEnabled) return;
+        if (!FolderName.IsVisible) { close(current.FullName); return; }
+        FolderName.Focus();
+        string name = FolderName.Text.Trim();
         if (name.Length == 0 || name.EndsWith('.') || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
         {
             ShowError(UiLanguage.T("请输入有效的单个目录名。"));
@@ -71,24 +92,34 @@ internal sealed partial class FolderPicker : UserControl
             string path = Path.Combine(current.FullName, name);
             if (Directory.Exists(path) || File.Exists(path)) { ShowError(UiLanguage.T("该名称已存在。")); return; }
             Navigate(Directory.CreateDirectory(path).FullName);
+            Address.Focus();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { ShowError(ex.Message); }
     }
 
     void Cancel(object sender, RoutedEventArgs e) => close(null);
-    void Confirm(object sender, RoutedEventArgs e) => close(current?.FullName);
+    void Back(object sender, RoutedEventArgs e)
+    {
+        if (!FolderName.IsVisible) { close(null); return; }
+        SetEditing(false);
+        NewFolder.Focus();
+    }
+
     void Up(object sender, RoutedEventArgs e) => Navigate(current?.Parent?.FullName ?? "");
     void Go(object sender, RoutedEventArgs e) => Navigate(current == null && Address.Text == UiLanguage.T("此电脑") ? "" : Address.Text.Trim().Trim('"'));
 
     void PathKey(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter) { e.Handled = true; Go(sender, e); }
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        if (sender == FolderName) Confirm(sender, e);
+        else Go(sender, e);
     }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
-        if (e.Key == Key.Escape) { e.Handled = true; close(null); }
+        if (e.Key == Key.Escape) { e.Handled = true; Back(this, e); }
         if (e.SystemKey == Key.Up && Keyboard.Modifiers == ModifierKeys.Alt && ParentButton.IsEnabled)
         { e.Handled = true; Up(this, e); }
     }

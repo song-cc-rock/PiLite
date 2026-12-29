@@ -109,10 +109,6 @@ public partial class MainWindow
     ContextMenu TrayMenu()
     {
         var menu = new ContextMenu { Placement = PlacementMode.MousePoint, MinWidth = 208, MaxWidth = 320 };
-        var open = new MenuItem { Header = UiLanguage.T("打开 PiLite"), Icon = new Icon { Kind = "panel" } };
-        open.Click += (_, _) => RestoreFromTray();
-        menu.Items.Add(open);
-        menu.Items.Add(new Separator { Background = Theme.Line });
         if (active is { IsArchive: false } session && (busy || sending))
         {
             var title = session.Title.ReplaceLineEndings(" ");

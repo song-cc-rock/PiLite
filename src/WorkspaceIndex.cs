@@ -58,6 +58,51 @@ internal sealed class WorkspaceIndex(string root)
         return index;
     }, token);
 
+    public Task<(int Added, int Deleted)?> GetStatsAsync(CancellationToken token) => Task.Run<(int, int)?>(async () =>
+    {
+        if (!git) return null;
+        if (changes.Count == 0) return (0, 0);
+        // 相对 HEAD 统计净变化，避免同一行先暂存再修改时被重复计算。
+        var output = await Git(root, token, "-c", "diff.autoRefreshIndex=false", "diff", "--numstat", "-z",
+            "--relative", "--find-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=all", "HEAD", "--", ".");
+        if (output == null && await Git(root, token, "rev-parse", "--revs-only", "HEAD") != "") return null;
+        int added = 0, deleted = 0;
+        var rows = (output ?? "").Split('\0');
+        for (int i = 0; i < rows.Length - 1; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            var fields = rows[i].Split('\t', 3);
+            // 重命名的第三列为空，随后两项是原路径和新路径。二进制的行数为 "-"。
+            string path = fields[2].Length == 0 ? rows[i += 2] : fields[2];
+            if (!changes.ContainsKey(Path.GetFullPath(path, root)) ||
+                !int.TryParse(fields[0], out var plus) || !int.TryParse(fields[1], out var minus)) continue;
+            added += plus;
+            deleted += minus;
+        }
+
+        // 未跟踪文件以及首次提交前的所有文件，按 Pi-Web 的 256 KiB 文本预览上限读取。
+        const int limit = 256 * 1024;
+        byte[]? buffer = null;
+        foreach (var (path, status) in changes)
+        {
+            token.ThrowIfCancellationRequested();
+            if (output != null && status != "?") continue;
+            try
+            {
+                if (!CanList(Path.GetDirectoryName(path)!) || File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) continue;
+                using var file = File.OpenRead(path);
+                long length = file.Length;
+                if (length is 0 or > limit) continue;
+                buffer ??= new byte[limit];
+                var bytes = buffer.AsSpan(0, (int)length);
+                file.ReadExactly(bytes);
+                if (!bytes.Contains((byte)0)) added += bytes.Count((byte)'\n') + (bytes[^1] == '\n' ? 0 : 1);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        return (added, deleted);
+    }, token);
+
     static async Task<string?> Git(string root, CancellationToken token, params string[] args)
     {
         token.ThrowIfCancellationRequested();

@@ -18,16 +18,26 @@ internal sealed partial class Workspace : UserControl
     readonly HashSet<string> collapsedChanges = new(StringComparer.OrdinalIgnoreCase);
     CancellationTokenSource loading = new(), listing = new();
     WorkspaceIndex? index;
-    bool showHidden, changes, flat;
+    bool showHidden, changes, flat = true;
+    bool searchPending, openSearchResult;
     string? selected;
     bool Searching => !string.IsNullOrWhiteSpace(Query.Text);
 
     public Workspace() => InitializeComponent();
 
-    public Task RefreshAsync() => LoadAsync(Location.Text);
+    public Task RefreshAsync()
+    {
+        if (editing == null) return LoadAsync(Location.Text);
+        refreshPending = true;
+        return Task.CompletedTask;
+    }
 
     public async Task LoadAsync(string root)
     {
+        CancelEdit();
+        refreshPending = false;
+        RecycleBar.Visibility = Visibility.Collapsed;
+        RecycleBar.Tag = null;
         loading.Cancel();
         loading.Dispose();
         loading = new();
@@ -36,6 +46,7 @@ internal sealed partial class Workspace : UserControl
         index = null;
         if (Location.Text != root)
         {
+            Problem.Visibility = Visibility.Collapsed;
             expanded.Clear();
             collapsedChanges.Clear();
             selected = null;
@@ -56,6 +67,7 @@ internal sealed partial class Workspace : UserControl
             var loaded = await WorkspaceIndex.LoadAsync(root, token);
             if (token.IsCancellationRequested) return;
             index = loaded;
+            if (editing != null) { refreshPending = true; return; }
             int count = index.Changes.Count;
             ChangesButton.IsEnabled = count > 0;
             CountLabel.Text = count == 0 ? "" : $" · {count}";
@@ -95,8 +107,11 @@ internal sealed partial class Workspace : UserControl
         else button.ClearValue(BackgroundProperty);
     }
 
-    async Task RenderAsync(bool debounce = false, bool openFirst = false)
+    async Task RenderAsync(bool debounce = false)
     {
+        CancelEdit();
+        RecycleBar.Visibility = Visibility.Collapsed;
+        RecycleBar.Tag = null;
         listing.Cancel();
         listing.Dispose();
         listing = new();
@@ -105,35 +120,51 @@ internal sealed partial class Workspace : UserControl
         Highlight(ChangesButton, changes);
         Highlight(SearchButton, SearchBar.Visibility == Visibility.Visible);
         Hint.Visibility = Query.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ClearQuery.Visibility = Query.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         ChangesBar.Visibility = changes ? Visibility.Visible : Visibility.Collapsed;
+        searchPending = Searching;
+        openSearchResult = false;
         if (index == null) return;
         try
         {
             if (Searching)
             {
-                Message(Files, "正在读取…");
                 if (debounce) await Task.Delay(160, token);
+                Message(Files, "正在读取…");
                 var results = await index.SearchAsync(Query.Text, showHidden, token);
                 if (token.IsCancellationRequested) return;
+                searchPending = false;
                 Files.Items.Clear();
                 if (results.Count == 0) Message(Files, "未找到匹配的文件");
                 else
                 {
                     AddMatches(Files, Location.Text, results);
-                    if (openFirst) OpenNode(FirstFile(Files));
+                    if (openSearchResult && FirstFile(Files) is { } first) OpenNode(first);
                 }
             }
             else if (changes)
             {
-                ChangesLabel.Text = UiLanguage.T("查看变更") + CountLabel.Text;
-                ViewMode.SetResourceReference(ContentProperty, flat ? "切换为目录树" : "切换为列表");
+                int count = index.Changes.Count;
+                ChangesLabel.Text = count == 1 ? UiLanguage.T("1 个文件") : string.Format(UiLanguage.T("{0} 个文件"), count);
+                AddedLabel.Text = DeletedLabel.Text = "";
+                ViewIcon.Kind = flat ? "tree" : "list";
+                ViewMode.SetResourceReference(ToolTipProperty, flat ? "切换为目录树" : "切换为列表");
                 Files.Items.Clear();
                 var files = index.Changes.Keys.Select(path => new FileInfo(path));
                 if (flat)
                 {
-                    foreach (var file in files) AddRow(Files, file, label: Path.GetRelativePath(Location.Text, file.FullName));
+                    foreach (var file in files)
+                    {
+                        var relative = Path.GetRelativePath(Location.Text, file.FullName).Replace('\\', '/');
+                        AddRow(Files, file, prefix: relative[..^file.Name.Length]);
+                    }
                 }
                 else AddMatches(Files, Location.Text, files);
+                if (await index.GetStatsAsync(token) is { } stats && !token.IsCancellationRequested)
+                {
+                    AddedLabel.Text = $"+{stats.Added}";
+                    DeletedLabel.Text = $"-{stats.Deleted}";
+                }
             }
             else await LoadFiles(Files, Location.Text, token);
         }
@@ -144,22 +175,23 @@ internal sealed partial class Workspace : UserControl
         }
     }
 
-    record Row(Icon Symbol, string? Mark, Brush Color);
+    record Row(Icon Symbol, string? Mark, Brush Color, string? Prefix = null, TextBox? Editor = null)
+    {
+        public bool Flat => Prefix != null;
+        public bool Editing => Editor != null;
+    }
 
-    TreeViewItem AddRow(ItemsControl parent, FileSystemInfo entry, bool hidden = false, string? label = null)
+    TreeViewItem AddRow(ItemsControl parent, FileSystemInfo entry, bool hidden = false, string? prefix = null)
     {
         var path = entry.FullName;
         var status = index!.Status(path);
-        string kind = entry is DirectoryInfo ? "folder" : entry.Extension.ToLowerInvariant() switch
-        {
-            ".md" or ".markdown" => "markdown", ".toml" => "toml", _ => "document"
-        };
+        string kind = entry is DirectoryInfo ? "folder" : Icon.FileKind(path);
         var color = status switch { "?" or "A" => Theme.Success, "D" or "C" => Theme.Danger, "R" => Theme.Accent, _ => Theme.Warning };
         var node = new TreeViewItem
         {
-            Header = label ?? entry.Name, ToolTip = path, Tag = entry,
+            Header = entry.Name, ToolTip = path, Tag = entry,
             DataContext = new Row(new Icon { Kind = kind, Opacity = hidden ? .6 : 1 },
-                status switch { "." => "●", "?" => "U", _ => status }, color),
+                status switch { "." => "●", "?" => "U", _ => status }, color, prefix),
             Padding = new(parent is TreeViewItem folder ? folder.Padding.Left + 14 : 8, 0, 6, 0),
             Foreground = hidden ? Theme.Muted : Theme.Ink
         };
@@ -191,10 +223,14 @@ internal sealed partial class Workspace : UserControl
         }
     }
 
-    static TreeViewItem FirstFile(ItemsControl parent)
+    static TreeViewItem? FirstFile(ItemsControl parent)
     {
-        var first = (TreeViewItem)parent.Items[0];
-        return first.Tag is FileInfo ? first : FirstFile(first);
+        foreach (var node in parent.Items.OfType<TreeViewItem>())
+        {
+            if (node.Tag is FileInfo) return node;
+            if (node.IsExpanded && FirstFile(node) is { } child) return child;
+        }
+        return null;
     }
 
     async Task LoadFiles(ItemsControl parent, string path, CancellationToken token)
@@ -203,6 +239,7 @@ internal sealed partial class Workspace : UserControl
         {
             var children = await index!.ListAsync(path, showHidden, token);
             if (token.IsCancellationRequested) return;
+            if (editing != null && parent.Items.Contains(editing)) { refreshPending = true; return; }
             parent.Items.Clear();
             foreach (var (child, hidden) in children)
             {
@@ -247,6 +284,7 @@ internal sealed partial class Workspace : UserControl
 
     void OpenRow(object sender, MouseButtonEventArgs e)
     {
+        if (((Border)sender).TemplatedParent == editing) return;
         e.Handled = true;
         if (e.ClickCount != 1 || ((Border)sender).TemplatedParent is not TreeViewItem node) return;
         node.Focus();
@@ -256,8 +294,10 @@ internal sealed partial class Workspace : UserControl
 
     void OpenByKey(object sender, KeyEventArgs e)
     {
+        if (e.OriginalSource is TextBox) return;
         if (Files.SelectedItem is not TreeViewItem { Tag: FileSystemInfo } node) return;
         if (e.Key == Key.Enter) OpenNode(node);
+        else if (e.Key == Key.F2 && Path.Exists(((FileSystemInfo)node.Tag).FullName)) Rename(node);
         else if (e.Key == Key.Apps || e.Key == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift)
             ShowMenu(node, (FrameworkElement)node.Template.FindName("PART_Header", node));
         else return;
@@ -333,17 +373,24 @@ internal sealed partial class Workspace : UserControl
         await RenderAsync();
     }
 
+    void ClearSearch(object sender, RoutedEventArgs e)
+    {
+        Query.Clear();
+        Query.Focus();
+    }
+
     async void SearchChanged(object sender, TextChangedEventArgs e)
     {
         if (SearchBar.Visibility == Visibility.Visible) await RenderAsync(debounce: true);
     }
 
-    async void SearchKey(object sender, KeyEventArgs e)
+    void SearchKey(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape && !(e.Key == Key.Enter && Searching)) return;
         e.Handled = true;
         if (e.Key == Key.Escape) ToggleSearch(sender, e);
-        else await RenderAsync(openFirst: true);
+        else if (searchPending) openSearchResult = true;
+        else if (FirstFile(Files) is { } first) OpenNode(first);
     }
 
     void SelectTree(object sender, RoutedEventArgs e) => Branch.ContextMenu!.IsOpen = true;
@@ -394,7 +441,7 @@ internal sealed partial class Workspace : UserControl
         BranchCount.Text = menu.Items.Count > 1 ? $"{menu.Items.Count} " : "";
         var create = new MenuItem { Icon = new Icon { Kind = "plus", Width = 13, Height = 13 } };
         create.SetResourceReference(HeaderedItemsControl.HeaderProperty, "新建分支和工作树…");
-        create.Click += async (_, _) => await CreateTree(root, main);
+        create.Click += (_, _) => { if (Location.Text == root) BeginEdit(Files, main: main); };
         menu.Items.Add(new Separator { Background = Theme.Line });
         menu.Items.Add(create);
         Branch.ContextMenu = menu;
@@ -402,24 +449,16 @@ internal sealed partial class Workspace : UserControl
         Branch.Visibility = Visibility.Visible;
     }
 
-    async Task CreateTree(string root, string main)
+    async Task<string?> CreateTree(string root, string main, string name)
     {
-        var name = Dialog.Ask(UiLanguage.T("新分支名（基于当前提交创建工作树）"))?.Trim();
-        if (string.IsNullOrEmpty(name)) return;
-        try
-        {
-            if (name.Replace('/', '-').IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
-                (await Git(root, "check-ref-format", "--branch", name)).Trim() != name)
-                throw new InvalidOperationException("分支名无效。");
-            var path = Path.Combine(main + "-worktrees", name.Replace('/', '-'));
-            if (Path.Exists(path)) throw new InvalidOperationException($"目录已存在。\n{path}");
-            await Git(root, "worktree", "add", "-b", name, "--", path, "HEAD");
-            if (Location.Text == root) SwitchRoot?.Invoke(path);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or IOException)
-        {
-            Dialog.Error("创建工作树失败", ex.Message);
-        }
+        if (name.Replace('/', '-').IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            (await Git(root, "check-ref-format", "--branch", name)).Trim() != name)
+            throw new InvalidOperationException(UiLanguage.T("分支名无效。"));
+        if (Location.Text != root) return null;
+        var path = Path.Combine(main + "-worktrees", name.Replace('/', '-'));
+        if (Path.Exists(path)) throw new InvalidOperationException(UiLanguage.T("目录已存在。") + " " + path);
+        await Git(root, "worktree", "add", "-b", name, "--", path, "HEAD");
+        return path;
     }
 
     static async Task<string> Git(string root, params string[] args)

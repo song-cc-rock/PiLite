@@ -125,10 +125,7 @@ public partial class MainWindow
 
     void AddFileRow(string path)
     {
-        var kind = path.EndsWith('/') ? "folder" : Path.GetExtension(path).ToLowerInvariant() switch
-        {
-            ".md" or ".markdown" => "markdown", ".toml" => "toml", _ => "document"
-        };
+        var kind = path.EndsWith('/') ? "folder" : PiLite.Icon.FileKind(path);
         var row = new DockPanel();
         row.Children.Add(new Icon { Kind = kind, Margin = new(0, 0, 9, 0) });
         var label = new TextBlock { FontFamily = (FontFamily)FindResource("MonoFont"),

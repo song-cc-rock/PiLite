@@ -55,10 +55,11 @@ internal static class WorkspaceFiles
         return path;
     }
 
-    public static string Rename(string root, string path, string name)
+    public static string Rename(string root, string path, string name, Func<string, bool>? beforeMove = null)
     {
         path = Within(root, path);
         var destination = Destination(Path.GetDirectoryName(path)!, name);
+        if (beforeMove?.Invoke(path) == false) return path;
         if (Directory.Exists(path)) Directory.Move(path, destination);
         else File.Move(path, destination);
         return destination;
