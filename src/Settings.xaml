@@ -248,7 +248,12 @@
                     </StackPanel>
                 </ScrollViewer>
                 <ScrollViewer x:Name="UsagePage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                    <StackPanel MaxWidth="746" Margin="26,24,26,16">
+                    <StackPanel MaxWidth="746" Margin="26,20,26,10">
+                        <Border x:Name="OverviewBox" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="15"
+                                Padding="0,12" Margin="0,0,0,20" Visibility="Collapsed">
+                            <UniformGrid x:Name="ActivityOverview" Rows="1" Columns="5"/>
+                        </Border>
+                        <TextBlock x:Name="ActivitySummary" Foreground="{DynamicResource Muted}" Margin="0,0,0,16"/>
                         <DockPanel Height="30">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                 <RadioButton x:Name="Daily" Width="Auto" Margin="8,0" Content="{DynamicResource '每天'}" IsChecked="True" Click="DrawActivity"/>
@@ -263,13 +268,14 @@
                         <Viewbox Margin="0,16,0,0" Stretch="Uniform">
                             <Canvas x:Name="ActivityPlot" Width="742" Height="122"/>
                         </Viewbox>
-                        <TextBlock x:Name="ActivitySummary" Foreground="{DynamicResource Muted}" Margin="0,8,0,0"/>
-                        <Border Background="{DynamicResource Line}" Height="1" Margin="0,20,0,18"/>
-                        <TextBlock Text="{DynamicResource '对话中的用量'}" FontWeight="SemiBold" FontSize="13"/>
-                        <TextBlock Text="{DynamicResource '仅控制对话中的显示。输入 /session 可查看完整统计。'}" Margin="0,5,0,8" Foreground="{DynamicResource Muted}"/>
+                        <Border Background="{DynamicResource Line}" Height="1" Margin="0,16,0,16"/>
+                        <TextBlock Text="{DynamicResource '用量显示'}" FontWeight="SemiBold" FontSize="13"/>
+                        <TextBlock Text="{DynamicResource '同时控制消息下方和右上角的会话用量。输入 /session 可查看完整统计。'}" Margin="0,5,0,8" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
                         <StackPanel x:Name="UsageOptions">
                             <StackPanel.Resources>
-                                <Style TargetType="CheckBox" BasedOn="{StaticResource SettingSwitch}"/>
+                                <Style TargetType="CheckBox" BasedOn="{StaticResource SettingSwitch}">
+                                    <Setter Property="Height" Value="34"/>
+                                </Style>
                             </StackPanel.Resources>
                             <CheckBox x:Name="ShowInput" Content="{DynamicResource '输入 Token'}" IsChecked="{Binding ShowInput, Mode=OneTime}"/>
                             <CheckBox x:Name="ShowOutput" Content="{DynamicResource '输出 Token'}" IsChecked="{Binding ShowOutput, Mode=OneTime}"/>

@@ -18,7 +18,10 @@ internal sealed partial class Settings
         ActivitySummary.Text = UiLanguage.T("正在读取…");
         try
         {
-            activity = await Task.Run(() => TokenActivity.Read(Preferences.SessionsPath));
+            var history = await Task.Run(() => TokenActivity.Read(Preferences.SessionsPath));
+            activity = history.Daily;
+            if (activity.Count == 0) ActivitySummary.Text = UiLanguage.T("暂无用量记录");
+            else ShowOverview(history);
             var year = DateTime.Today.Year;
             YearPicker.ItemsSource = activity.Keys.Select(d => d.Year).Append(year).Distinct().OrderDescending().ToArray();
             YearPicker.SelectedItem = year;
@@ -28,6 +31,45 @@ internal sealed partial class Settings
             ActivitySummary.Text = UiLanguage.T("无法读取本机会话记录。");
         }
         finally { loadingActivity = false; }
+    }
+
+    void ShowOverview(TokenActivity history)
+    {
+        ActivitySummary.Visibility = Visibility.Collapsed;
+        OverviewBox.Visibility = Visibility.Visible;
+        void Add(string label, string value, string? tip = null)
+        {
+            var column = new StackPanel();
+            column.Children.Add(new TextBlock { Text = value, ToolTip = tip, FontSize = 13, TextAlignment = TextAlignment.Center });
+            column.Children.Add(new TextBlock { Text = UiLanguage.T(label), Foreground = Theme.Muted,
+                Margin = new(0, 3, 0, 0), TextAlignment = TextAlignment.Center });
+            ActivityOverview.Children.Add(new Border { Child = column, BorderBrush = Theme.Line,
+                BorderThickness = new(ActivityOverview.Children.Count == 0 ? 0 : 1, 0, 0, 0) });
+        }
+        void Tokens(string label, long n)
+        {
+            string value = UiLanguage.Current == "en" ? n.ToString("N0")
+                : n >= 100_000_000 ? $"{n / 1e8:0.#}{UiLanguage.T("亿")}"
+                : n >= 10_000 ? $"{n / 1e4:0.#}{UiLanguage.T("万")}" : n.ToString("N0");
+            Add(label, value, $"{n:N0} Token");
+        }
+        Tokens("累计 Token 数", history.Daily.Values.Sum());
+        Tokens("Token 用量峰值", history.Daily.Values.Max());
+        var time = history.LongestTask;
+        string Unit(int n, string unit) => $"{n} {UiLanguage.T(unit)}";
+        string Pair(int a, string first, int b, string second) => Unit(a, first) + (b == 0 ? "" : " " + Unit(b, second));
+        Add("最长任务用时", time switch
+        {
+            { Days: > 0 } => Pair(time.Days, "天", time.Hours, "小时"),
+            { Hours: > 0 } => Pair(time.Hours, "小时", time.Minutes, "分"),
+            { Minutes: > 0 } => Pair(time.Minutes, "分", time.Seconds, "秒"),
+            { Seconds: > 0 } => Unit(time.Seconds, "秒"),
+            { TotalMilliseconds: > 0 } => $"{time.TotalMilliseconds:0} ms",
+            _ => "—"
+        });
+        var (longest, current) = history.Streaks(DateOnly.FromDateTime(DateTime.Today));
+        Add("最长连续天数", Unit(longest, "天"));
+        Add("当前连续天数", Unit(current, "天"));
     }
 
     void DrawActivity(object sender, RoutedEventArgs e)
@@ -41,8 +83,6 @@ internal sealed partial class Settings
         const double height = 98;
         var totals = Enumerable.Range(0, days).Select(i => activity.GetValueOrDefault(first.AddDays(i))).ToArray();
         long sum = totals.Sum();
-        ActivitySummary.Text = sum == 0 ? UiLanguage.T("暂无用量记录")
-            : string.Format(UiLanguage.T("{0:N0} Token · {1} 个活跃日"), sum, totals.Count(n => n > 0));
         ActivityPlot.Children.Clear();
         void Add(FrameworkElement item, double x, double y, string? tip = null)
         {
