@@ -96,15 +96,6 @@ public partial class MainWindow
         }
     }
 
-    void AddLabel(StackPanel panel)
-    {
-        var info = turn.Assistant;
-        var id = info?.Model == null ? active?.Model : info.Provider + "/" + info.Model;
-        var name = catalog.FirstOrDefault(m => m.Id == id)?.Name ?? info?.Model ?? id ?? active?.Engine;
-        panel.Children.Add(new TextBlock { Text = name, ToolTip = id, Margin = new(0, 8, 0, 5),
-            FontSize = 11, Foreground = Theme.Muted });
-    }
-
     Button Disclosure(DockPanel row, FrameworkElement content, bool tool, Action? load = null)
     {
         var arrow = new Icon { Kind = tool ? "chevDown" : "chevRight", Margin = tool ? new(6, 0, 0, 0) : new(0, 0, 6, 0) };
@@ -152,7 +143,6 @@ public partial class MainWindow
         }
         var step = new StackPanel();
         turn.Steps.Children.Add(step);
-        AddLabel(step);
         turn.Block = new StackPanel();
         step.Children.Add(turn.Block);
         var info = turn.Assistant;
@@ -189,7 +179,6 @@ public partial class MainWindow
             return;
         }
         UpdateSummary();
-        AddLabel(Messages);
         Messages.Children.Add(Markdown.Render(text));
         Messages.Children.Add(Footer(turn.Assistant, text));
         turn = new();

@@ -343,6 +343,31 @@ class AppearanceTest
             window.UpdateLayout();
         }
         ShowFiles(false, null);
+        // 使用真实文件树模板，避免改动当前工作区的展开和滚动位置。
+        var fileTree = new TreeView { Template = ((TreeView)tree.FindName("Files")).Template };
+        fileTree.Items.Add(new Border { Height = 500 });
+        fileTree.Measure(new Size(260, 160));
+        fileTree.Arrange(new Rect(0, 0, 260, 160));
+        fileTree.UpdateLayout();
+        var scroll = (ScrollViewer)fileTree.Template.FindName("FileScroll", fileTree);
+        var viewport = (ScrollContentPresenter)scroll.Template.FindName("PART_ScrollContentPresenter", scroll);
+        void CheckEdges(double top, double bottom)
+        {
+            fileTree.UpdateLayout();
+            if (SystemParameters.HighContrast) return;
+            if (viewport.OpacityMask is not LinearGradientBrush mask ||
+                Math.Abs(mask.GradientStops[1].Offset * scroll.ViewportHeight - top) > .1 ||
+                Math.Abs((1 - mask.GradientStops[2].Offset) * scroll.ViewportHeight - bottom) > .1)
+                throw new Exception("文件列表应仅在尚有内容的方向渐隐");
+        }
+        CheckEdges(0, 20);
+        scroll.ScrollToVerticalOffset(8);
+        CheckEdges(8, 20);
+        scroll.ScrollToEnd();
+        CheckEdges(20, 0);
+        fileTree.Items.Clear();
+        fileTree.UpdateLayout();
+        if (viewport.OpacityMask != null) throw new Exception("文件列表不溢出时不应渐隐");
         double initial = tree.ActualHeight;
         if (!filesDivider.IsVisible || Math.Abs(initial - (initial + list.ActualHeight) * .45) > 1)
             throw new Exception("文件区默认应占可用高度的 45%");
