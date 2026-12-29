@@ -46,6 +46,7 @@ public partial class MainWindow : Window
             };
         }
         Theme.Apply(state.ThemeName);
+        ApplyFonts();
         UiLanguage.Apply(this, state.Language);
         ApplyUsageDisplay();
         PreviewMouseDown += (_, _) => { if (!Suggestions.IsMouseOver && !Input.IsMouseOver) DismissSuggestions(); };
@@ -483,10 +484,19 @@ public partial class MainWindow : Window
         panel?.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
     }
 
+    void ApplyFonts()
+    {
+        Appearance.ApplyFonts(state.Fonts);
+        // 只缩放会话正文，文件预览和技能说明沿用原来的排版。
+        Messages.Resources["ChatZoom"] = (double)FindResource("ChatSize") * 100 / 14;
+        Viewer.RefreshTerminalFonts();
+    }
+
     void ShowSettings(object sender, RoutedEventArgs e)
     {
         var settings = new Settings(state, active?.Root, sender == Model);
         int retention = state.RetentionDays;
+        var fonts = state.Fonts;
         var previous = EngineSettings();
         settings.Close = saved =>
         {
@@ -498,6 +508,7 @@ public partial class MainWindow : Window
                 if (settings.ModelPanel.Content != null && pendingModel is { } id &&
                     !state.Providers.Any(p => id.StartsWith(p.Id + "/", StringComparison.Ordinal))) pendingModel = null;
                 if (!state.Notifications) ClearReminder();
+                if (fonts != state.Fonts) ApplyFonts();
                 UiLanguage.Apply(this, state.Language);
                 if (retention != state.RetentionDays) CleanExpiredChats(this, EventArgs.Empty);
                 UpdateWelcomeProject();
@@ -522,7 +533,7 @@ public partial class MainWindow : Window
     }
 
     (bool, string, string, bool, bool, bool, bool) EngineSettings() =>
-        (state.SystemProxy, state.ProxyUrl, string.Join(',', state.Tools.Order()), state.UsePowerShell, state.FollowAll, state.SteerAll, state.CacheMiss);
+        (state.SystemProxy, state.ProxyUrl, string.Join(',', state.EnabledTools.Order()), state.UsePowerShell, state.FollowAll, state.SteerAll, state.CacheMiss);
 
     void Keys(object sender, KeyEventArgs e)
     {

@@ -59,7 +59,7 @@ internal sealed class PiAgent : Agent
             throw new ArgumentException("Pi 会话必须是本地会话文件的完整路径。");
         if (sessionId != null && (!File.Exists(sessionId) || new FileInfo(sessionId).Length == 0))
             throw new IOException(UiLanguage.T("会话文件缺失或为空，无法恢复。"));
-        var enabled = Options.Tools.Where(name => name is "read" or "bash" or "edit" or "write" or "grep" or "find" or "ls")
+        var enabled = Options.EnabledTools.Where(name => name is "read" or "bash" or "edit" or "write" or "grep" or "find" or "ls" or "web_search" or "web_fetch")
             .Select(name => name == "bash" && Options.UsePowerShell ? "powershell" : name).Distinct().ToArray();
         var args = new List<string>();
         if (enabled.Length == 0) args.Add("--no-tools");
@@ -280,7 +280,7 @@ internal sealed class PiAgent : Agent
     }
 
     static string ToolInput(JsonElement args) =>
-        Field(args, "command") ?? Field(args, "path") ?? Field(args, "pattern") ?? Field(args, "query") ?? "";
+        Field(args, "command") ?? Field(args, "path") ?? Field(args, "pattern") ?? Field(args, "query") ?? Field(args, "url") ?? "";
 
     void ShowReasoning(JsonElement message, JsonElement content, bool history)
     {

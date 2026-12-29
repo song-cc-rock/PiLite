@@ -41,7 +41,12 @@ async function checkApprovals() {
     approval({ on: (name, handler) => { if (name === "tool_call") call = handler } })
     const check = async (toolName, input, safe = false) => {
       let asked = false
-      const ctx = { cwd: root, hasUI: true, ui: { confirm() { asked = true; return false } } }
+      const ctx = { cwd: root, hasUI: true, ui: { confirm(_, message) {
+        asked = true
+        if (toolName === "web_search") assert(message.includes("FreeSerp · " + input.query))
+        if (toolName === "web_fetch") assert(message.includes(input.url))
+        return false
+      } } }
       const decision = await call({ toolName, input }, ctx)
       const expected = mode !== "full" && !(mode === "auto" && safe)
       assert.equal(asked, expected, mode + " " + toolName + " " + JSON.stringify(input))
@@ -57,6 +62,8 @@ async function checkApprovals() {
     for (const name of ["write", "edit", "grep", "find", "custom"]) await check(name, { path: file, pattern: "." })
     await check("bash", { command: "pwd" })
     await check("powershell", { command: "Get-Location" })
+    await check("web_search", { query: "PiLite 桌面版" })
+    await check("web_fetch", { url: "https://example.org/" })
     for (const shell of ["bash", "powershell"]) {
       for (const command of [
         "git status -sb; git diff -- src/Workspace.xaml; git remote -v; git log -1 --oneline",
@@ -92,7 +99,7 @@ const server = createServer(async (req, res) => {
     res.setHeader("Content-Type", "text/event-stream")
     if (++calls === 1) {
       assert.deepEqual(data.messages.at(-1).content, [imagePart])
-      assert.deepEqual(data.tools.map(t => t.function.name).sort(), ["powershell", "read", "write"])
+      assert.deepEqual(data.tools.map(t => t.function.name).sort(), ["powershell", "read", "web_fetch", "web_search", "write"])
       const actions = [["write", { path: target, content: "测试" }], ["powershell", { command: "Write-Output '禁止执行'" }],
         ["powershell", { command: "if ($env:PILITE_API_KEY_0) { throw '凭据未隔离' }; Write-Output 'pilite-ok'" }]]
       chunk({ role: "assistant", tool_calls: actions.map(([name, args], index) => ({
@@ -145,7 +152,7 @@ try {
   await once(server, "listening")
   // 只传入运行所需的环境变量，避免加载真实账号或模型配置。
   const start = (...args) => spawn(process.execPath, [
-    join(runtime, "session.mjs"), "--no-extensions", "--tools", "read,write,powershell", "--cache-miss",
+    join(runtime, "session.mjs"), "--no-extensions", "--tools", "read,write,powershell,web_search,web_fetch", "--cache-miss",
     "--no-skills", "--skill", skill, ...args
   ], { cwd, windowsHide: true, stdio: ["pipe", "pipe", "inherit"], env: {
     PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, COMSPEC: process.env.COMSPEC,

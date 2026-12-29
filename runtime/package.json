@@ -1,8 +1,11 @@
 {
   "name": "pilite-runtime",
   "private": true,
-  "version": "0.2.10",
+  "version": "0.2.11",
   "dependencies": {
-    "@earendil-works/pi-coding-agent": "1.12.0"
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "html-to-text": "10.0.1",
+    "ipaddr.js": "2.5.0",
+    "undici": "8.12.4"
   }
 }

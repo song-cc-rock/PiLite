@@ -22,8 +22,7 @@ public partial class MainWindow
             item.Children.Add(new Icon { Kind = icon, Width = size, Height = size, Stroke = color,
                 Margin = new(0, 0, compact ? 1 : 4, 0) });
         }
-        item.Children.Add(new TextBlock { Text = label, FontSize = 11, Foreground = color,
-            FontFamily = (FontFamily)Application.Current.FindResource("UIFont"), VerticalAlignment = VerticalAlignment.Center });
+        item.Children.Add(new TextBlock { Text = label, FontSize = 11, Foreground = color, VerticalAlignment = VerticalAlignment.Center });
         return item;
     }
 

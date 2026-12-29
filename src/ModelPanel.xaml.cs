@@ -237,7 +237,6 @@ internal sealed partial class ModelPanel : UserControl
     {
         SearchHint.Text = Search.Text.Length == 0 ? string.Format(UiLanguage.T("筛选 {0} 个模型…"), Current.Length) : "";
         Rows.Children.Clear();
-        var mono = (FontFamily)FindResource("MonoFont");
         foreach (var model in Current)
         {
             string id = model.Id[(model.Id.IndexOf('/') + 1)..];
@@ -251,11 +250,11 @@ internal sealed partial class ModelPanel : UserControl
                 else check.IsChecked = true;
                 Sidebar();
             };
-            var size = new TextBox { Width = 78, Height = 24, FontFamily = mono, FontSize = 11, TextAlignment = TextAlignment.Right,
+            var size = new TextBox { Width = 78, Height = 24, FontSize = 11, TextAlignment = TextAlignment.Right,
                 ToolTip = UiLanguage.T("上下文窗口") + " · " + id, Margin = new(6,0,8,0), Text = windows.GetValueOrDefault(model.Id, "") };
             var hint = new TextBlock { Text = model.ContextWindow?.ToString() ?? UiLanguage.T("默认"), IsHitTestVisible = false,
                 Margin = new(0,0,17,0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
-                FontFamily = mono, Foreground = Theme.Muted, FontSize = 11,
+                Foreground = Theme.Muted, FontSize = 11,
                 Visibility = size.Text == "" ? Visibility.Visible : Visibility.Collapsed };
             size.TextChanged += (_, _) =>
             {
@@ -264,12 +263,12 @@ internal sealed partial class ModelPanel : UserControl
                 else windows[model.Id] = size.Text;
                 size.BorderBrush = size.Text == "" || int.TryParse(size.Text, out var n) && n > 0 ? Theme.Line : Theme.Danger;
             };
-            var input = new Grid { Children = { size, hint } };
+            var input = Appearance.Monospace(new Grid { Children = { size, hint } });
             DockPanel.SetDock(input, Dock.Right);
             DockPanel.SetDock(check, Dock.Right);
             var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = {
                 new TextBlock { Text = model.Name, TextTrimming = TextTrimming.CharacterEllipsis },
-                new TextBlock { Text = id, FontFamily = mono, FontSize = 10.5, Foreground = Theme.Muted, TextTrimming = TextTrimming.CharacterEllipsis }
+                Appearance.Monospace(new TextBlock { Text = id, FontSize = 10.5, Foreground = Theme.Muted, TextTrimming = TextTrimming.CharacterEllipsis })
             } };
             Rows.Children.Add(new Border { Height = 45, BorderBrush = Theme.Line, BorderThickness = new(0,0,0,1),
                 Child = new DockPanel { Children = { check, input, title } } });

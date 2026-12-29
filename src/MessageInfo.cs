@@ -192,8 +192,7 @@ public partial class MainWindow
         if (!thinking && turn.Assistant is not { ToolCalls: > 0 }) { turn.Calls++; UpdateSummary(); }
         var failed = info?.IsError ?? title.EndsWith("（未完成）");
         if (failed) title = title.Replace("（未完成）", UiLanguage.T("（未完成）"));
-        var mono = (FontFamily)FindResource("MonoFont");
-        var row = new DockPanel();
+        var row = Appearance.Monospace(new DockPanel());
         if (info?.DurationMs is double duration)
         {
             var time = new TextBlock { Text = MessageDuration(duration), FontSize = 11, Foreground = Theme.Muted, Margin = new(8, 0, 0, 0) };
@@ -202,17 +201,17 @@ public partial class MainWindow
             row.Children.Add(time);
         }
         if (thinking) row.Children.Add(new Icon { Kind = "lightbulb", Margin = new(0, 0, 6, 0), ToolTip = title });
-        else row.Children.Add(new TextBlock { Text = title + "  ", FontFamily = mono, FontSize = 11.5,
+        else row.Children.Add(new TextBlock { Text = title + "  ", FontSize = 11.5,
             FontWeight = FontWeights.SemiBold, Foreground = failed ? Theme.Danger : Theme.Success });
-        row.Children.Add(new TextBlock { Text = detail?.ReplaceLineEndings(" "), FontFamily = mono, Foreground = Theme.Muted,
+        row.Children.Add(new TextBlock { Text = detail?.ReplaceLineEndings(" "), Foreground = Theme.Muted,
             FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis });
-        var body = new StackPanel();
+        var body = Appearance.Monospace(new StackPanel());
         var button = Disclosure(row, body, true, () =>
         {
             var output = !thinking && info?.Output == "" ? UiLanguage.T("无输出") : info?.Output;
             foreach (var part in new[] { info?.Command ?? detail, output })
                 if (!string.IsNullOrEmpty(part)) body.Children.Add(new TextBox { Text = part, IsReadOnly = true,
-                    TextWrapping = TextWrapping.Wrap, FontFamily = mono, BorderThickness = new(0), Padding = new(6, 4, 6, 4), IsUndoEnabled = false,
+                    TextWrapping = TextWrapping.Wrap, BorderThickness = new(0), Padding = new(6, 4, 6, 4), IsUndoEnabled = false,
                     MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new(6, 0, 6, 6) });
         });
         AutomationProperties.SetName(button, title + " " + detail);

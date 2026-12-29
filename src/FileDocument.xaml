@@ -44,7 +44,7 @@
                 <DockPanel SizeChanged="FitDetails" TextElement.FontSize="11" TextElement.Foreground="{DynamicResource Muted}">
                     <TextBlock x:Name="Metadata" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0"
                                ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock x:Name="Location" FontFamily="{StaticResource MonoFont}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="Location" FontFamily="{DynamicResource MonoFont}" FontWeight="{DynamicResource MonoWeight}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 </DockPanel>
             </DockPanel>
         </Border>
@@ -54,14 +54,14 @@
                         HorizontalAlignment="Left" Padding="8,0">
                     <Decorator Width="{Binding TextArea.LeftMargins[0].ActualWidth, ElementName=Editor}"/>
                 </Border>
-                <edit:TextEditor x:Name="Editor" IsReadOnly="True" Padding="8,5" FontFamily="{StaticResource MonoFont}" FontSize="13"
+                <edit:TextEditor x:Name="Editor" IsReadOnly="True" Padding="8,5" FontFamily="{DynamicResource MonoFont}" FontWeight="{DynamicResource MonoWeight}" FontSize="13"
                     Background="Transparent" Foreground="{DynamicResource Ink}" ShowLineNumbers="True"
                     LineNumbersForeground="{DynamicResource Muted}" HorizontalScrollBarVisibility="Auto"
                     VerticalScrollBarVisibility="Auto" TextChanged="Changed"/>
             </Grid>
             <ScrollViewer x:Name="Display" Padding="24,18" VerticalScrollBarVisibility="Auto"/>
             <ListBox x:Name="Patch" Visibility="Collapsed" Foreground="{DynamicResource Ink}" Background="Transparent" BorderThickness="0" Padding="0"
-                     HorizontalContentAlignment="Stretch" FontFamily="{StaticResource MonoFont}" FontSize="12" VirtualizingPanel.VirtualizationMode="Recycling">
+                     HorizontalContentAlignment="Stretch" FontFamily="{DynamicResource MonoFont}" FontWeight="{DynamicResource MonoWeight}" FontSize="12" VirtualizingPanel.VirtualizationMode="Recycling">
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
                         <Setter Property="Focusable" Value="False"/>

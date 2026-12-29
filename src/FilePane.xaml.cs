@@ -73,6 +73,11 @@ internal sealed partial class FilePane : UserControl
         if (diff) ((FileDocument)tab.View).OpenDiff();
     }
 
+    internal void RefreshTerminalFonts()
+    {
+        foreach (var terminal in Pages.Children.OfType<TerminalPane>()) terminal.RefreshFont();
+    }
+
     public void OpenTerminal(string root, bool createNew = false)
     {
         root = SelectRoot(root);

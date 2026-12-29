@@ -3,7 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:p="clr-namespace:PiLite"
     WindowStyle="None" AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False"
     ResizeMode="NoResize" WindowStartupLocation="CenterOwner" Width="516" SizeToContent="Height"
-    FontFamily="{StaticResource UIFont}" FontSize="13" Foreground="{DynamicResource Ink}"
+    FontFamily="{DynamicResource UIFont}" FontWeight="{DynamicResource UIWeight}" FontSize="13" Foreground="{DynamicResource Ink}"
     UseLayoutRounding="True">
     <Grid Margin="26" Style="{StaticResource SmoothText}">
         <Border Style="{StaticResource PanelShadow}"/>
@@ -29,7 +29,7 @@
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock x:Name="Heading" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
                         <TextBlock x:Name="UpdateVersion" Visibility="Collapsed" Foreground="{DynamicResource Muted}" Margin="0,3,0,0"
-                                   FontFamily="{StaticResource MonoFont}" FontSize="12" TextWrapping="Wrap"/>
+                                   FontFamily="{DynamicResource MonoFont}" FontWeight="{DynamicResource MonoWeight}" FontSize="12" TextWrapping="Wrap"/>
                     </StackPanel>
                 </DockPanel>
                 <ProgressBar x:Name="Progress" Visibility="Collapsed" Height="4" Margin="0,17,0,0" IsIndeterminate="True"
@@ -44,7 +44,7 @@
                                 <StackPanel>
                                     <TextBlock x:Name="ProjectName" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                     <TextBox x:Name="Location" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0"
-                                             Margin="-2,3,0,0" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource Muted}"
+                                             Margin="-2,3,0,0" FontFamily="{DynamicResource MonoFont}" FontWeight="{DynamicResource MonoWeight}" FontSize="12" Foreground="{DynamicResource Muted}"
                                              TextWrapping="Wrap" AutomationProperties.LabeledBy="{Binding ElementName=ProjectName}"/>
                                 </StackPanel>
                             </DockPanel>

@@ -17,6 +17,7 @@ internal sealed partial class Settings : UserControl
         this.options = options;
         this.root = root;
         InitializeComponent();
+        AppearancePanel.LoadFonts(options.Fonts);
         Basics.DataContext = options;
         UsageOptions.DataContext = options;
         SetChatDirectory(options.ChatRoot);
@@ -24,6 +25,8 @@ internal sealed partial class Settings : UserControl
             if (Equals(choice.Tag, options.RetentionDays.ToString())) choice.IsChecked = true;
         foreach (ToggleButton tool in Tools.Children)
             tool.IsChecked = options.Tools.Contains((string)tool.Content);
+        foreach (ToggleButton tool in WebTools.Children)
+            tool.IsChecked = options.WebTools.Contains((string)tool.Content);
         foreach (RadioButton choice in Languages.Children)
             if (Equals(choice.Tag, options.Language)) choice.IsChecked = true;
         if (models) Models.IsChecked = true;
@@ -61,7 +64,7 @@ internal sealed partial class Settings : UserControl
             Hint.Text = UiLanguage.T("技能开关自动保存，重新打开 Pi 会话后生效。");
             SkillPanel.Content ??= Skills.Panel(root);
         }
-        else Hint.Text = UiLanguage.T("主题即时预览，保存后保留。字体与排版仅供预览。");
+        else Hint.Text = UiLanguage.T("主题即时预览，字体与排版保存后生效。");
     }
 
     void Cancel(object sender, RoutedEventArgs e) => Close?.Invoke(false);
@@ -148,14 +151,21 @@ internal sealed partial class Settings : UserControl
             options.FollowAll = FollowAll.IsChecked == true;
             options.FilesTab = FilesTab.IsChecked == true;
             options.ProxyUrl = proxy;
-            options.Tools = Tools.Children.Cast<ToggleButton>().Where(b => b.IsChecked == true).Select(b => (string)b.Content).ToArray();
+            static string[] Selected(Panel panel) => panel.Children.Cast<ToggleButton>().Where(b => b.IsChecked == true).Select(b => (string)b.Content).ToArray();
+            var previous = (options.ChatDirectory, options.RetentionDays, options.Fonts, options.Tools, options.WebTools);
+            options.Tools = Selected(Tools);
+            options.WebTools = Selected(WebTools);
             options.Language = (string)Languages.Children.Cast<RadioButton>().Single(b => b.IsChecked == true).Tag;
             var retention = Retention.Children.Cast<RadioButton>().Single(b => b.IsChecked == true);
-            var previous = (options.ChatDirectory, options.RetentionDays);
+            options.Fonts = AppearancePanel.SelectedFonts;
             options.ChatDirectory = ChatPath.Text;
             options.RetentionDays = int.Parse((string)retention.Tag);
             try { options.Save(Theme.Current); }
-            catch { (options.ChatDirectory, options.RetentionDays) = previous; throw; }
+            catch
+            {
+                (options.ChatDirectory, options.RetentionDays, options.Fonts, options.Tools, options.WebTools) = previous;
+                throw;
+            }
             Close?.Invoke(true);
         }
         catch (Exception ex) { Hint.Text = ex.Message; }

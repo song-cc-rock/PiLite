@@ -155,7 +155,7 @@ public partial class MainWindow
                 {
                     mark!.Child = next == SessionSignal.Unread ? dot : null;
                     archive!.IsEnabled = !running;
-                    entry.FontWeight = IsUnread(saved) ? FontWeights.SemiBold : saved == active ? FontWeights.Medium : FontWeights.Normal;
+                    entry.FontWeight = IsUnread(saved) ? FontWeights.SemiBold : saved == active ? FontWeights.Medium : FontWeight;
                     age.Text = Age(saved);
                 }
                 Hover();

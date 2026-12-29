@@ -95,7 +95,7 @@
             <Grid>
                 <ScrollViewer x:Name="Form" VerticalScrollBarVisibility="Auto">
                     <StackPanel MaxWidth="480" Margin="30,20">
-                        <p:Appearance Margin="0,0,0,34"/>
+                        <p:Appearance x:Name="AppearancePanel" Margin="0,0,0,34"/>
                         <StackPanel x:Name="Basics">
                             <StackPanel.Resources>
                                 <Style x:Key="Section" TargetType="TextBlock">
@@ -183,7 +183,7 @@
                                     </StackPanel>
                                 </Button>
                                 <TextBox x:Name="ChatPath" IsReadOnly="True" TextWrapping="Wrap" MinHeight="36" Padding="10,7"
-                                         VerticalContentAlignment="Center" Background="{DynamicResource Paper}" FontFamily="{StaticResource MonoFont}"
+                                         VerticalContentAlignment="Center" Background="{DynamicResource Paper}" FontFamily="{DynamicResource MonoFont}" FontWeight="{DynamicResource MonoWeight}"
                                          AutomationProperties.Name="{DynamicResource '对话工作目录'}"/>
                             </DockPanel>
                             <TextBlock Text="{DynamicResource '历史与图片保存在 sessions，独立工作区在 workspaces，临时截图在 temp。更改目录后重启迁移历史，原记录保留，已有项目路径不变。'}"
@@ -221,7 +221,7 @@
                             </DockPanel>
                             <TextBlock Text="{DynamicResource '内置工具 · Pi'}" Style="{StaticResource Section}"/>
                             <Border Style="{StaticResource Segments}">
-                                <UniformGrid x:Name="Tools" Rows="1" TextElement.FontFamily="{StaticResource MonoFont}">
+                                <UniformGrid x:Name="Tools" Rows="1" TextElement.FontFamily="{DynamicResource MonoFont}" TextElement.FontWeight="{DynamicResource MonoWeight}">
                                     <UniformGrid.Resources>
                                         <Style TargetType="ToggleButton" BasedOn="{StaticResource Segment}">
                                             <Setter Property="Margin" Value="1,0"/>
@@ -236,13 +236,20 @@
                                     <ToggleButton Content="bash"/>
                                 </UniformGrid>
                             </Border>
+                            <Border Style="{StaticResource Segments}" Margin="0,6,0,0">
+                                <UniformGrid x:Name="WebTools" Rows="1" TextElement.FontFamily="{DynamicResource MonoFont}" TextElement.FontWeight="{DynamicResource MonoWeight}">
+                                    <ToggleButton Content="web_search" Style="{StaticResource Segment}" Margin="1,0"/>
+                                    <ToggleButton Content="web_fetch" Style="{StaticResource Segment}" Margin="1,0"/>
+                                </UniformGrid>
+                            </Border>
+                            <TextBlock Text="{DynamicResource '搜索词会发送给 FreeSerp。网页获取会直接访问公开网址。'}" FontSize="11" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                             <TextBlock Text="{DynamicResource 'Shell 工具 · Pi'}" Style="{StaticResource Section}"/>
                             <Border Background="{DynamicResource Paper}" CornerRadius="6" Padding="10,2" Margin="0,6,0,0">
                                 <CheckBox x:Name="UsePowerShell" Content="{DynamicResource '使用 PowerShell 替代 Bash'}" IsChecked="{Binding UsePowerShell, Mode=OneTime}"/>
                             </Border>
                             <CheckBox x:Name="Proxy" Content="{DynamicResource '网络代理'}" IsChecked="{Binding SystemProxy, Mode=OneTime}" Margin="0,22,0,4" FontSize="13" FontWeight="SemiBold"/>
                             <TextBox x:Name="ProxyUrl" Text="{Binding ProxyUrl, Mode=OneTime}" Padding="10,0" Height="36" VerticalContentAlignment="Center"
-                                     Background="{DynamicResource Paper}" FontFamily="{StaticResource MonoFont}" IsEnabled="{Binding IsChecked, ElementName=Proxy}" AutomationProperties.Name="{DynamicResource '代理地址'}"/>
+                                     Background="{DynamicResource Paper}" FontFamily="{DynamicResource MonoFont}" FontWeight="{DynamicResource MonoWeight}" IsEnabled="{Binding IsChecked, ElementName=Proxy}" AutomationProperties.Name="{DynamicResource '代理地址'}"/>
                             <TextBlock Text="{DynamicResource '留空使用系统代理。关闭后沿用命令行环境。'}" FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,6,0,0"/>
                             <TextBlock Text="{DynamicResource '通知'}" Style="{StaticResource Section}"/>
                             <CheckBox x:Name="Notifications" Content="{DynamicResource '桌面通知'}" IsChecked="{Binding Notifications, Mode=OneTime}"/>
@@ -263,7 +270,7 @@
                                                 <ControlTemplate TargetType="RadioButton">
                                                     <Border x:Name="Row" Padding="10,0" Background="Transparent" CornerRadius="5" Height="44" Margin="0,2">
                                                         <DockPanel VerticalAlignment="Center">
-                                                            <TextBlock Text="{TemplateBinding Tag}" DockPanel.Dock="Right" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                                            <TextBlock Text="{TemplateBinding Tag}" DockPanel.Dock="Right" FontFamily="{DynamicResource MonoFont}" FontWeight="{DynamicResource MonoWeight}" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
                                                             <Border x:Name="Ring" BorderThickness="1" BorderBrush="{DynamicResource Line}" CornerRadius="8" Width="16" Height="16" Padding="3" Margin="0,0,10,0">
                                                                 <Ellipse x:Name="Dot"/>
                                                             </Border>

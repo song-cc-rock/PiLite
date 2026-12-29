@@ -36,7 +36,7 @@
         <Border DockPanel.Dock="Top" Background="{DynamicResource Paper}" Height="43" Padding="13,0" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
             <DockPanel>
                 <Button x:Name="EnableEverything" Style="{StaticResource Action}" DockPanel.Dock="Right" Content="{DynamicResource '启用全部模型'}" Click="EnableAll"/>
-                <TextBlock x:Name="Summary" VerticalAlignment="Center" FontFamily="{DynamicResource MonoFont}" FontSize="11" Foreground="{DynamicResource Muted}"/>
+                <TextBlock x:Name="Summary" VerticalAlignment="Center" FontFamily="{DynamicResource MonoFont}" FontWeight="{DynamicResource MonoWeight}" FontSize="11" Foreground="{DynamicResource Muted}"/>
             </DockPanel>
         </Border>
         <Border Width="240" Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
@@ -84,7 +84,7 @@
                         <Button x:Name="SaveKey" DockPanel.Dock="Right" Style="{StaticResource Action}" Background="{DynamicResource Paper}" FontWeight="SemiBold" Click="AcceptKey" Content="{DynamicResource '保存'}"/>
                         <Grid>
                             <PasswordBox x:Name="ApiKey" Background="{DynamicResource Paper}" Padding="9,0" Height="32" VerticalContentAlignment="Center" AutomationProperties.Name="{DynamicResource 'API 密钥'}" PasswordChanged="KeyChanged"/>
-                            <TextBlock x:Name="KeyPlaceholder" FontFamily="{DynamicResource MonoFont}" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" IsHitTestVisible="False" Margin="11,0"/>
+                            <TextBlock x:Name="KeyPlaceholder" FontFamily="{DynamicResource MonoFont}" FontWeight="{DynamicResource MonoWeight}" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" IsHitTestVisible="False" Margin="11,0"/>
                         </Grid>
                     </DockPanel>
                 </StackPanel>
@@ -144,7 +144,7 @@
                     <TextBlock x:Name="SecretLabel" Style="{StaticResource Label}"/>
                     <Grid>
                         <PasswordBox x:Name="Secret" Padding="8,0" Height="30" VerticalContentAlignment="Center" AutomationProperties.Name="{DynamicResource 'API 密钥'}" PasswordChanged="SecretChanged"/>
-                        <TextBlock x:Name="SecretHint" Text="sk-…" VerticalAlignment="Center" FontFamily="{DynamicResource MonoFont}" Foreground="{DynamicResource Muted}" IsHitTestVisible="False" Margin="10,0"/>
+                        <TextBlock x:Name="SecretHint" Text="sk-…" VerticalAlignment="Center" FontFamily="{DynamicResource MonoFont}" FontWeight="{DynamicResource MonoWeight}" Foreground="{DynamicResource Muted}" IsHitTestVisible="False" Margin="10,0"/>
                     </Grid>
                     <TextBlock Text="API" Style="{StaticResource Label}"/>
                     <ComboBox x:Name="Protocol" Height="30" AutomationProperties.Name="{DynamicResource '接口协议'}"/>

@@ -253,12 +253,19 @@ public partial class MainWindow
             }
             body.Children.Add(images);
         }
-        if (text.Length > 0) body.Children.Add(new TextBox { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 14,
-            BorderThickness = new(0), Background = Brushes.Transparent, IsReadOnly = true, IsUndoEnabled = false });
-        Messages.Children.Add(new Border { HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 690,
+        if (text.Length > 0)
+        {
+            var message = new TextBox { Text = text, TextWrapping = TextWrapping.Wrap,
+                BorderThickness = new(0), Background = Brushes.Transparent, IsReadOnly = true, IsUndoEnabled = false };
+            message.SetResourceReference(Control.FontSizeProperty, "ChatSize");
+            body.Children.Add(message);
+        }
+        var bubble = new Border { HorizontalAlignment = HorizontalAlignment.Right,
             Background = Theme.Paper, CornerRadius = new(12),
             Padding = new(13, 10, 13, 10), BorderThickness = new(1), BorderBrush = Theme.Line,
-            Margin = new(24, 5, 0, turn.Started == null ? 21 : 6), Child = body });
+            Margin = new(24, 5, 0, turn.Started == null ? 21 : 6), Child = body };
+        bubble.SetResourceReference(MaxWidthProperty, "BubbleWidth");
+        Messages.Children.Add(bubble);
         if (turn.Started is long timestamp) Messages.Children.Add(MessageTime(timestamp));
         Welcome.Visibility = Visibility.Collapsed;
     }

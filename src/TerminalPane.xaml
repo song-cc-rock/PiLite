@@ -36,10 +36,10 @@
                     <Button x:Name="Restart" Click="RestartSession" ToolTip="{DynamicResource '重启终端'}"><local:Icon Kind="refresh"/></Button>
                 </StackPanel>
                 <TextBlock x:Name="Folder" VerticalAlignment="Center" SizeChanged="FitPath"
-                    FontFamily="{DynamicResource MonoFont}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                    FontFamily="{DynamicResource MonoFont}" FontWeight="{DynamicResource MonoWeight}" FontSize="11" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
         </Border>
-        <TextBlock x:Name="Notice" DockPanel.Dock="Top" FontFamily="{DynamicResource MonoFont}"
+        <TextBlock x:Name="Notice" DockPanel.Dock="Top" FontFamily="{DynamicResource MonoFont}" FontWeight="{DynamicResource MonoWeight}"
                    Visibility="Collapsed" Padding="12,7" FontSize="11" TextWrapping="Wrap"/>
         <Border x:Name="Host" Padding="12,12,0,22">
             <Border.Resources>

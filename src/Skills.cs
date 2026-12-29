@@ -106,7 +106,6 @@ internal static class Skills
         var root = new DockPanel { Children = {
             new Border { Width = 240, Background = Theme.Paper, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 1, 0), Child = left },
             detail } };
-        var mono = (FontFamily)Application.Current.FindResource("MonoFont");
         var disabled = new HashSet<string>(settings.Disabled, StringComparer.OrdinalIgnoreCase);
         Skill[] skills = [];
         Skill? current = null;
@@ -164,11 +163,11 @@ internal static class Skills
             header.Children.Add(Switch(Enabled(selected), selected.Name, () => Toggle([selected], !Enabled(selected))));
             header.Children.Add(new Border { Background = Theme.Hover, CornerRadius = new(3), Padding = new(5, 1, 5, 1),
                 VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = UiLanguage.T(selected.Scope), Foreground = Theme.Muted, FontSize = 10 } });
-            header.Children.Add(new TextBlock { Text = selected.File, FontFamily = mono, Foreground = Theme.Muted, FontSize = 12, Margin = new(7, 0, 6, 0),
-                VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
+            header.Children.Add(Appearance.Monospace(new TextBlock { Text = selected.File, Foreground = Theme.Muted, FontSize = 12, Margin = new(7, 0, 6, 0),
+                VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap }));
             TextBlock Label(string text) => new() { Text = UiLanguage.T(text), FontWeight = FontWeights.SemiBold, FontSize = 11, Foreground = Theme.Muted, Margin = new(0, 18, 0, 6) };
             var body = new StackPanel { Children = { header, Label("名称"),
-                new TextBlock { Text = selected.Name, FontFamily = mono, FontSize = 13 },
+                Appearance.Monospace(new TextBlock { Text = selected.Name, FontSize = 13 }),
                 Label("描述"), new TextBlock { Text = selected.Description, Foreground = Theme.Muted, LineHeight = 18, FontSize = 12, TextWrapping = TextWrapping.Wrap }, Label("说明") } };
             try
             {

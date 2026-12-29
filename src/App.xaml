@@ -30,7 +30,8 @@
             </Setter>
         </Style>
         <Style TargetType="ToolTip" BasedOn="{StaticResource SmoothText}">
-            <Setter Property="FontFamily" Value="{StaticResource UIFont}"/>
+            <Setter Property="FontFamily" Value="{DynamicResource UIFont}"/>
+            <Setter Property="FontWeight" Value="{DynamicResource UIWeight}"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="Template">
@@ -176,7 +177,8 @@
             </Style.Triggers>
         </Style>
         <Style TargetType="ContextMenu" BasedOn="{StaticResource SmoothText}">
-            <Setter Property="FontFamily" Value="{StaticResource UIFont}"/>
+            <Setter Property="FontFamily" Value="{DynamicResource UIFont}"/>
+            <Setter Property="FontWeight" Value="{DynamicResource UIWeight}"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="UseLayoutRounding" Value="True"/>
             <Setter Property="Template">

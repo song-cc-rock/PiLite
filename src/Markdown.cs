@@ -4,7 +4,6 @@ using System.Linq;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -20,7 +19,6 @@ internal static class Markdown
 {
     static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
         .DisableHtml().UsePipeTables().Build();
-    static FontFamily Mono => (FontFamily)Application.Current.FindResource("MonoFont");
 
     public sealed class Streaming
     {
@@ -65,6 +63,7 @@ internal static class Markdown
     public static FlowDocumentScrollViewer Render(string text)
     {
         var view = Viewer(14);
+        view.SetResourceReference(FlowDocumentScrollViewer.ZoomProperty, "ChatZoom");
         AddBlocks(Markdig.Markdown.Parse(text, Pipeline), view.Document.Blocks);
         // 内层文档只横滚，纵向滚轮交给整个聊天记录。
         view.PreviewMouseWheel += (_, e) =>
@@ -91,7 +90,8 @@ internal static class Markdown
             }
         };
         // FlowDocument 自带 Georgia，显式跟随外层界面字体。
-        view.Document.SetBinding(FlowDocument.FontFamilyProperty, new Binding(nameof(view.FontFamily)) { Source = view });
+        view.Document.SetResourceReference(FlowDocument.FontFamilyProperty, "UIFont");
+        view.Document.SetResourceReference(FlowDocument.FontWeightProperty, "UIWeight");
         return view;
     }
 
@@ -162,7 +162,10 @@ internal static class Markdown
                 case LineBreakInline line: target.Add(line.IsHard ? new LineBreak() : new Run(" ")); break;
                 case AutolinkInline link: target.Add(link.Url); break;
                 case CodeInline code:
-                    target.Add(new Run(code.Content) { FontFamily = Mono, FontSize = size * .92, Background = Theme.Paper });
+                    var run = new Run(code.Content) { FontSize = size * .92, Background = Theme.Paper };
+                    run.SetResourceReference(TextElement.FontFamilyProperty, "MonoFont");
+                    run.SetResourceReference(TextElement.FontWeightProperty, "MonoWeight");
+                    target.Add(run);
                     break;
                 case ContainerInline children:
                     // 链接和图片只显示文字，既不导航也不下载远程资源。
@@ -227,10 +230,11 @@ internal static class Markdown
     {
         var editor = new TextBox
         {
-            Text = text, FontFamily = Mono, FontSize = 13, IsReadOnly = true,
+            Text = text, FontSize = 13, IsReadOnly = true,
             BorderThickness = new Thickness(0), Background = Brushes.Transparent,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(8)
         };
+        Appearance.Monospace(editor);
         var copy = new Button { Content = "复制", FontSize = 11, Margin = new Thickness(6),
             Padding = new Thickness(6, 2, 6, 2), VerticalAlignment = VerticalAlignment.Top };
         copy.Click += (_, _) =>

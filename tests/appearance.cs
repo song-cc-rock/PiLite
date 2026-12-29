@@ -470,6 +470,27 @@ class AppearanceTest
         Emit("meta", """{"role":"assistant","timestamp":1700000000000,"usage":{"input":321,"output":42}}""");
         Emit("assistant", first + last);
         CheckMarkdown("生成结束后");
+        // 在已有回答上切换排版，不覆盖本机配置。
+        var fonts = state.GetType().GetProperty("Fonts")!;
+        var savedFonts = fonts.GetValue(state);
+        var applyFonts = typeof(MainWindow).GetMethod("ApplyFonts", flags)!;
+        try
+        {
+            fonts.SetValue(state, Activator.CreateInstance(fonts.PropertyType, "Arial", 500, "Consolas", 600, 21, 1100));
+            applyFonts.Invoke(window, null);
+            var reply = messages.Children.OfType<FlowDocumentScrollViewer>().Single();
+            if (reply.Zoom != 150 || !reply.Document.FontFamily.Source.StartsWith("Arial") ||
+                reply.Document.FontWeight != FontWeights.Medium || window.FindName("Input") is not TextBox { FontSize: 21 } ||
+                messages.MaxWidth != 1100 || window.FindName("ComposerColumn") is not StackPanel { MaxWidth: 1100 } ||
+                !((FontFamily)window.FindResource("MonoFont")).Source.StartsWith("Consolas") ||
+                (FontWeight)window.FindResource("MonoWeight") != FontWeights.SemiBold)
+                throw new Exception("字体与排版未应用到现有消息和输入框");
+        }
+        finally
+        {
+            fonts.SetValue(state, savedFonts);
+            applyFonts.Invoke(window, null);
+        }
         var steps = messages.Children.OfType<StackPanel>().Single();
         if (steps.Visibility != Visibility.Collapsed)
             throw new Exception("中间步骤应收起，最终回答及用量应单独显示");

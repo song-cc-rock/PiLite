@@ -19,7 +19,7 @@
                         <p:Icon Kind="chevDown"><p:Icon.RenderTransform><ScaleTransform ScaleY="-1" CenterY="7"/></p:Icon.RenderTransform></p:Icon>
                     </Button>
                     <Button DockPanel.Dock="Right" Style="{StaticResource QuietAction}" Height="36" Click="Go" Content="{DynamicResource '转到'}"/>
-                    <TextBox x:Name="Address" Margin="8,0" Padding="9,0" Background="{DynamicResource Paper}" FontFamily="{StaticResource MonoFont}"
+                    <TextBox x:Name="Address" Margin="8,0" Padding="9,0" Background="{DynamicResource Paper}" FontFamily="{DynamicResource MonoFont}" FontWeight="{DynamicResource MonoWeight}"
                              FontSize="12" VerticalContentAlignment="Center" AutomationProperties.Name="{DynamicResource '目录路径'}" KeyDown="PathKey" TextChanged="UpdateActions"/>
                 </DockPanel>
             </Border>

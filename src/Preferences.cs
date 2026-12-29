@@ -76,6 +76,9 @@ internal sealed record Provider(string Id, string Name, string Endpoint, string 
         value, Encoding.UTF8.GetBytes(Endpoint), DataProtectionScope.CurrentUser));
 }
 
+internal sealed record FontSettings(string Face = "", int FaceWeight = 400, string Mono = "", int MonoWeight = 400,
+    int Size = 14, int Width = 820);
+
 internal sealed class Preferences
 {
     static readonly string DirectoryPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PiLite");
@@ -96,6 +99,7 @@ internal sealed class Preferences
     public string? DefaultModel { get; set; }
     public bool SystemProxy { get; set; } = true;
     public string ThemeName { get; set; } = Theme.System;
+    public FontSettings Fonts { get; set; } = new();
     public string ProxyUrl { get; set; } = "";
     public bool CtrlEnter { get; set; }
     public bool? AutoCompaction { get; set; }
@@ -115,7 +119,10 @@ internal sealed class Preferences
     public bool DroppedReasoning { get; set; }
     public bool FilesTab { get; set; }
     public double? FilesHeight { get; set; }
-    public string[] Tools { get; set; } = ["read", "edit", "write", "bash"];
+    static readonly string[] DefaultTools = ["read", "edit", "write", "bash"];
+    public string[] Tools { get; set; } = [.. DefaultTools];
+    public string[] WebTools { get; set; } = ["web_search", "web_fetch"];
+    internal IEnumerable<string> EnabledTools => Tools.Concat(WebTools);
     public bool UsePowerShell { get; set; }
     public bool Notifications { get; set; }
     public bool NotifyComplete { get; set; } = true;
@@ -137,6 +144,9 @@ internal sealed class Preferences
         // 旧版自动列出本机 Pi 的供应商，首次保存模型设置时把它们转为显式列表。
         if (!json.RootElement.TryGetProperty(nameof(ImportPi), out _)) state.ImportPi = true;
         if (!json.RootElement.TryGetProperty(nameof(ExpandSteps), out _)) state.ExpandSteps = state.ExpandThinking;
+        // 升级时保留用户主动缩减的工具权限。
+        if (!json.RootElement.TryGetProperty(nameof(WebTools), out _) && DefaultTools.Except(state.Tools).Any())
+            state.WebTools = [];
         if (state.DefaultProvider == "codex") state.DefaultProvider = "openai";
         return state;
     }

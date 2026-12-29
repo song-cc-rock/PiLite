@@ -12,6 +12,7 @@ import { FileModelsStore } from "./node_modules/@earendil-works/pi-coding-agent/
 import { AuthStorage } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/auth-storage.js"
 import { applyHttpProxySettings, configureHttpDispatcher } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/http-dispatcher.js"
 import approval from "./approval.mjs"
+import { webTools } from "./web.mjs"
 
 // 在加载项目资源前取出临时密钥，只交给 Pi 的进程内凭据存储。
 const keys = new Map()
@@ -96,7 +97,8 @@ const runtime = await createAgentSessionRuntime(async ({ cwd, sessionManager, se
   })
   for (const [id, key] of keys) await modelRuntime.setRuntimeApiKey(id, key)
   const created = await createAgentSessionFromServices({
-    services, sessionManager, sessionStartEvent, tools: args.tools, noTools: args.noTools ? "all" : undefined
+    services, sessionManager, sessionStartEvent, tools: args.tools, noTools: args.noTools ? "all" : undefined,
+    customTools: webTools.filter(tool => args.tools?.includes(tool.name))
   })
   return { ...created, services, diagnostics: services.diagnostics }
 }, { cwd, agentDir, sessionManager })

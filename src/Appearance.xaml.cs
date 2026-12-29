@@ -6,6 +6,47 @@ namespace PiLite;
 
 internal partial class Appearance : UserControl
 {
+    static readonly FontFamily DefaultFace = (FontFamily)Application.Current.FindResource("UIFont");
+    static readonly FontFamily DefaultMono = (FontFamily)Application.Current.FindResource("MonoFont");
+
+    internal void LoadFonts(FontSettings fonts)
+    {
+        Face.Text = fonts.Face;
+        FaceWeight.Value = fonts.FaceWeight;
+        Mono.Text = fonts.Mono;
+        MonoWeight.Value = fonts.MonoWeight;
+        SizeSlider.Value = fonts.Size;
+        WidthSlider.Value = fonts.Width;
+    }
+
+    internal FontSettings SelectedFonts => new(Face.Text.Trim(), (int)FaceWeight.Value,
+        Mono.Text.Trim(), (int)MonoWeight.Value, (int)SizeSlider.Value, (int)WidthSlider.Value);
+
+    // 只接受本机字体名，避免把用户输入当作外部字体文件地址。
+    static FontFamily Family(string names, FontFamily fallback) =>
+        string.IsNullOrWhiteSpace(names) || names.IndexOfAny([':', '/', '\\', '#']) >= 0
+            ? fallback : new FontFamily(names.Trim() + ", " + fallback.Source);
+
+    internal static T Monospace<T>(T element) where T : FrameworkElement
+    {
+        element.SetResourceReference(Control.FontFamilyProperty, "MonoFont");
+        element.SetResourceReference(Control.FontWeightProperty, "MonoWeight");
+        return element;
+    }
+
+    internal static void ApplyFonts(FontSettings fonts)
+    {
+        var resources = Application.Current.Resources;
+        resources["UIFont"] = Family(fonts.Face, DefaultFace);
+        resources["MonoFont"] = Family(fonts.Mono, DefaultMono);
+        resources["UIWeight"] = FontWeight.FromOpenTypeWeight(Math.Clamp(fonts.FaceWeight, 100, 600));
+        resources["MonoWeight"] = FontWeight.FromOpenTypeWeight(Math.Clamp(fonts.MonoWeight, 100, 600));
+        resources["ChatSize"] = (double)Math.Clamp(fonts.Size, 12, 24);
+        double width = Math.Clamp(fonts.Width, 820, 1400);
+        resources["ChatWidth"] = width;
+        resources["BubbleWidth"] = width * 690 / 820;
+    }
+
     public Appearance()
     {
         InitializeComponent();
@@ -29,9 +70,7 @@ internal partial class Appearance : UserControl
     void ChangeFace(object sender, TextChangedEventArgs e)
     {
         var input = (TextBox)sender;
-        input.FontFamily = string.IsNullOrWhiteSpace(input.Text)
-            ? (FontFamily)FindResource(input == Mono ? "MonoFont" : "UIFont")
-            : new FontFamily(input.Text);
+        input.FontFamily = Family(input.Text, input == Mono ? DefaultMono : DefaultFace);
     }
 
     void Weight(object sender, RoutedPropertyChangedEventArgs<double> e)

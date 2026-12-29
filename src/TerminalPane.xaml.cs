@@ -75,6 +75,24 @@ internal sealed partial class TerminalPane : UserControl, IDisposable
         if (mode == 0 && console.IsLoaded) ApplyTheme();
     }
 
+    internal void RefreshFont()
+    {
+        if (console.IsLoaded) ApplyTheme();
+    }
+
+    string TerminalFont()
+    {
+        // 原生终端只接受一个系统字体名，遇到内置字体包即结束用户指定的列表。
+        var source = ((FontFamily)FindResource("MonoFont")).Source;
+        foreach (var name in source.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (name.StartsWith("pack:", StringComparison.OrdinalIgnoreCase)) break;
+            var font = Fonts.SystemFontFamilies.FirstOrDefault(f => f.FamilyNames.Values.Contains(name, StringComparer.OrdinalIgnoreCase));
+            if (font != null) return font.Source;
+        }
+        return "Consolas";
+    }
+
     void ApplyTheme()
     {
         ThemeIcon.Kind = mode switch { 1 => "sun", 2 => "moon", _ => "monitor" };
@@ -96,6 +114,8 @@ internal sealed partial class TerminalPane : UserControl, IDisposable
             button.BorderBrush = border;
             ((Icon)button.Content).Stroke = Foreground;
         }
+        // WPF 使用 96 DPI 逻辑像素，终端按整数磅设置字号并自行处理显示缩放。
+        var points = Convert.ToInt16((double)FindResource("ChatSize") * 72 / 96);
         console.SetTheme(new TerminalTheme
         {
             DefaultBackground = EasyTerminalControl.ColorToVal(bg),
@@ -107,7 +127,7 @@ internal sealed partial class TerminalPane : UserControl, IDisposable
                    0x80726B,0xA5A5FC,0xACEF86,0x47E0FD,0xFDC593,0xFEB4D8,0xF9E867,0xFFFFFF]
                 : [0x2F2924,0x2E22CF,0x296311,0x004E7D,0xDA6909,0xDF5082,0x837C1B,0x81776E,
                    0x6A6057,0x260EA4,0x377F1A,0x013C63,0xFF8B21,0xF975A4,0xAA9231,0x9F958C]
-        }, "Consolas", 10, bg);
+        }, TerminalFont(), points, bg);
     }
 
     static string PowerShell()

@@ -105,6 +105,8 @@ export default function (pi, cacheMiss = false, providers = []) {
     const shell = toolName === "bash" || toolName === "powershell"
     if (mode === "full" || mode === "auto" && await (shell ? readOnlyGit(input.command, ctx.cwd) : projectRead(event, ctx.cwd))) return
     let target = shell ? input.command : input.path ?? "."
+    if (toolName === "web_search") target = "FreeSerp · " + input.query
+    if (toolName === "web_fetch") target = input.url
     if (toolName === "grep" || toolName === "find") target += "\n" + input.pattern
     if (ctx.hasUI && await ctx.ui.confirm("允许执行 " + event.toolName + "？", ctx.cwd + "\n" + target)) return
     return { block: true, reason: "未获用户授权" }

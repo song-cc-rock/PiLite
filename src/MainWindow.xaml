@@ -1,7 +1,7 @@
 <Window x:Class="PiLite.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:p="clr-namespace:PiLite"
     Title="PiLite" Icon="PiTaskbar.ico" Width="1350" Height="804" MinHeight="520" MinWidth="850"
-    WindowStartupLocation="CenterScreen" FontFamily="{StaticResource UIFont}" FontSize="12"
+    WindowStartupLocation="CenterScreen" FontFamily="{DynamicResource UIFont}" FontWeight="{DynamicResource UIWeight}" FontSize="12"
     Foreground="{DynamicResource Ink}" Background="{DynamicResource Surface}" UseLayoutRounding="True"
     Loaded="CleanInstallPackage" Closing="OnClosing" PreviewKeyDown="Keys" SizeChanged="OnResize">
     <Window.Resources>
@@ -89,7 +89,7 @@
                                 </Button>
                             </StackPanel>
                             <Grid Margin="0,0,6,0">
-                                <TextBlock x:Name="SideTitle" Text="PiLite" Margin="4,0" VerticalAlignment="Center" FontSize="15" FontFamily="{StaticResource MonoFont}" FontWeight="Bold"/>
+                                <TextBlock x:Name="SideTitle" Text="PiLite" Margin="4,0" VerticalAlignment="Center" FontSize="15" FontFamily="{DynamicResource MonoFont}" FontWeight="Bold"/>
                                 <TextBox x:Name="Filter" Visibility="Collapsed" Height="28" Padding="7,0" VerticalContentAlignment="Center"
                                          TextChanged="FilterChanged" AutomationProperties.Name="{DynamicResource '搜索项目和会话'}"/>
                                 <TextBlock x:Name="FilterHint" Text="{DynamicResource '搜索会话'}" Margin="11,0,6,0" VerticalAlignment="Center"
@@ -171,10 +171,10 @@
                     </DockPanel>
                 </Border>
                 <ScrollViewer Grid.Row="1" x:Name="History" FocusVisualStyle="{x:Null}" VerticalScrollBarVisibility="Auto" ScrollChanged="Scrolled">
-                    <StackPanel x:Name="Messages" PreviewMouseLeftButtonUp="SelectionActions" Margin="16,22,16,4" MaxWidth="820"/>
+                    <StackPanel x:Name="Messages" PreviewMouseLeftButtonUp="SelectionActions" Margin="16,22,16,4" MaxWidth="{DynamicResource ChatWidth}"/>
                 </ScrollViewer>
                 <StackPanel x:Name="Welcome" Grid.Row="2" Margin="16,0" MaxWidth="{Binding MaxWidth, ElementName=ComposerColumn}"
-                            TextElement.FontFamily="{DynamicResource MonoFont}" Loaded="LoadWelcome">
+                            TextElement.FontFamily="{DynamicResource MonoFont}" TextElement.FontWeight="{DynamicResource MonoWeight}" Loaded="LoadWelcome">
                     <DockPanel Margin="0,0,0,20">
                         <Image Width="40" Height="40" Source="PiTaskbar.ico" RenderOptions.BitmapScalingMode="NearestNeighbor" Margin="0,0,12,0"/>
                         <StackPanel VerticalAlignment="Center">
@@ -225,13 +225,13 @@
                         </ControlTemplate>
                     </Button.Template>
                 </Button>
-                <Grid Grid.Row="1" Grid.RowSpan="2" x:Name="Suggestions" Visibility="Collapsed" Margin="16,5,16,2" VerticalAlignment="Bottom" MaxWidth="820">
+                <Grid Grid.Row="1" Grid.RowSpan="2" x:Name="Suggestions" Visibility="Collapsed" Margin="16,5,16,2" VerticalAlignment="Bottom" MaxWidth="{DynamicResource ChatWidth}">
                     <Border Style="{StaticResource PanelShadow}" CornerRadius="8"/>
                     <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8">
                         <DockPanel>
                             <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="10,8">
                                 <DockPanel TextElement.Foreground="{DynamicResource Muted}" TextElement.FontSize="11">
-                                    <TextBlock DockPanel.Dock="Right" FontFamily="{StaticResource MonoFont}" Text="Tab / Enter"/>
+                                    <TextBlock DockPanel.Dock="Right" FontFamily="{DynamicResource MonoFont}" FontWeight="{DynamicResource MonoWeight}" Text="Tab / Enter"/>
                                     <TextBlock x:Name="SuggestionTitle" TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
                             </Border>
@@ -242,7 +242,7 @@
                     </Border>
                 </Grid>
                 <Grid Grid.Row="3" Margin="16,6,16,6">
-                    <StackPanel x:Name="ComposerColumn" MaxWidth="820">
+                    <StackPanel x:Name="ComposerColumn" MaxWidth="{DynamicResource ChatWidth}">
                         <Border x:Name="CompactBanner" Visibility="Collapsed" Margin="6,0,6,8" Padding="9,4,4,4" CornerRadius="7">
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Width="22" Height="22" Click="DismissCompaction"
@@ -311,10 +311,10 @@
                                     <Button x:Name="Stop" Click="Interrupt" Foreground="{DynamicResource Danger}" Background="{DynamicResource DangerBg}" Content="{DynamicResource '停止'}" Height="34" Padding="12,0" Margin="6,0,0,0" Visibility="Collapsed"/>
                                 </StackPanel>
                                 <Grid Margin="0,0,8,0">
-                                    <TextBlock x:Name="Placeholder" Text="{DynamicResource '输入任务…'}" FontSize="14" Foreground="{DynamicResource Ink}" Opacity=".5"
+                                    <TextBlock x:Name="Placeholder" Text="{DynamicResource '输入任务…'}" FontSize="{DynamicResource ChatSize}" Foreground="{DynamicResource Ink}" Opacity=".5"
                                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="3,0,0,0" IsHitTestVisible="False"/>
                                     <TextBox x:Name="Input" MinHeight="34" MaxHeight="130" AcceptsReturn="True" TextWrapping="Wrap"
-                                             FontSize="14" Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center"
+                                             FontSize="{DynamicResource ChatSize}" Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center"
                                              AutomationProperties.Name="{DynamicResource '任务内容'}" VerticalScrollBarVisibility="Auto"
                                              PreviewKeyDown="InputKey" TextChanged="Changed" SelectionChanged="Suggest" GotKeyboardFocus="Suggest" LostKeyboardFocus="DismissSuggestions"/>
                                 </Grid>

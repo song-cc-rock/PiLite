@@ -128,8 +128,7 @@ public partial class MainWindow
         var kind = path.EndsWith('/') ? "folder" : PiLite.Icon.FileKind(path);
         var row = new DockPanel();
         row.Children.Add(new Icon { Kind = kind, Margin = new(0, 0, 9, 0) });
-        var label = new TextBlock { FontFamily = (FontFamily)FindResource("MonoFont"),
-            FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis };
+        var label = Appearance.Monospace(new TextBlock { FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis });
         var name = path.TrimEnd('/').LastIndexOf('/') + 1;
         if (name > 0) label.Inlines.Add(new System.Windows.Documents.Run(path[..name]) { Foreground = Theme.Muted });
         label.Inlines.Add(path[name..]);
@@ -156,8 +155,8 @@ public partial class MainWindow
         foreach (var (name, description) in choices)
         {
             var label = new StackPanel();
-            label.Children.Add(new TextBlock { Text = "/" + name, FontSize = 13, FontFamily = (FontFamily)FindResource("MonoFont"),
-                TextTrimming = TextTrimming.CharacterEllipsis });
+            label.Children.Add(Appearance.Monospace(new TextBlock { Text = "/" + name, FontSize = 13,
+                TextTrimming = TextTrimming.CharacterEllipsis }));
             label.Children.Add(new TextBlock { Text = description, FontSize = 11, Foreground = Theme.Muted, Margin = new(0, 4, 0, 0),
                 TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 30 });
             var button = Suggestion("/" + name, label);

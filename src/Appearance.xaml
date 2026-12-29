@@ -114,7 +114,7 @@
         </StackPanel>
         <StackPanel Margin="0,26,0,0">
             <TextBlock Text="{DynamicResource '字体与排版'}" FontSize="13" FontWeight="SemiBold"/>
-            <TextBlock Text="{DynamicResource '填写本机已安装的字体名，多个用逗号分隔。等宽字体用于代码和终端。'}" Foreground="{DynamicResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,14"/>
+            <TextBlock Text="{DynamicResource '填写本机字体名，多个用逗号分隔。代码和终端使用等宽字体，终端字重由系统控制。'}" Foreground="{DynamicResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,14"/>
             <DockPanel Height="26">
                 <Button Tag="{Binding ElementName=FaceWeight}" ToolTip="{DynamicResource '重置界面字体'}"/>
                 <TextBlock x:Name="FaceLabel" Text="{DynamicResource '字重常规'}" Style="{StaticResource Value}"/>
@@ -130,7 +130,7 @@
                 <TextBlock x:Name="MonoLabel" Text="{DynamicResource '字重常规'}" Style="{StaticResource Value}"/>
                 <TextBlock Width="72" Text="{DynamicResource '等宽字体'}" VerticalAlignment="Center"/>
                 <Grid>
-                    <TextBox x:Name="Mono" FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="{DynamicResource '等宽字体'}" TextChanged="ChangeFace"/>
+                    <TextBox x:Name="Mono" FontFamily="{DynamicResource MonoFont}" FontWeight="{DynamicResource MonoWeight}" AutomationProperties.Name="{DynamicResource '等宽字体'}" TextChanged="ChangeFace"/>
                     <TextBlock DataContext="{Binding ElementName=Mono}" Text="{DynamicResource '默认 Noto Sans Mono'}" Style="{StaticResource InputHint}"/>
                 </Grid>
             </DockPanel>
