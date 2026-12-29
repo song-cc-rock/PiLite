@@ -1,6 +1,6 @@
 # PiLite
 
-[English](README.md) · **简体中文**
+[English](README.md)
 
 极简的 Windows AI 编程客户端，基于 [pi-agent-core](https://github.com/earendil-works/pi/tree/main/packages/agent) 和 [pi-ai](https://github.com/earendil-works/pi/tree/main/packages/ai) 构建。
 
