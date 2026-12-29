@@ -221,6 +221,18 @@ class AppearanceTest
         Emit("meta", """{"role":"toolResult","command":"git status","output":"clean","durationMs":1700}""");
         Emit("tool", "bash");
         var messages = (StackPanel)window.FindName("Messages");
+        if (((ScrollViewer)window.FindName("History")).FocusVisualStyle != null)
+            throw new Exception("消息区获得焦点时不应整块变灰");
+        var messageTime = typeof(MainWindow).GetMethod("MessageTime", BindingFlags.NonPublic | BindingFlags.Static)!;
+        string Stamp(DateTime date) => ((TextBlock)messageTime.Invoke(null,
+            [new DateTimeOffset(date.AddHours(19).AddMinutes(11)).ToUnixTimeMilliseconds()])!).Text;
+        var today = DateTime.Today;
+        var otherDay = today.AddDays(today.DayOfYear == 1 ? 1 : -1);
+        string expectedDay = window.Language.IetfLanguageTag == "en"
+            ? otherDay.ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture) : $"{otherDay.Month}月{otherDay.Day}日";
+        if (Stamp(today) != "19:11" || Stamp(otherDay) != expectedDay + " 19:11"
+            || !Stamp(today.AddYears(-1)).Contains((today.Year - 1).ToString()))
+            throw new Exception("消息时间应按本地日期区分今天、同年和跨年");
         void CheckMarkdown(string stage)
         {
             var frame = new DispatcherFrame();
@@ -264,7 +276,9 @@ class AppearanceTest
         var steps = messages.Children.OfType<StackPanel>().Single();
         if (steps.Visibility != Visibility.Collapsed)
             throw new Exception("中间步骤应收起，最终回答及用量应单独显示");
-        var input = Children(messages).OfType<TextBlock>().Single(t => t.Text == "↑321");
+        var input = Children(messages).OfType<TextBlock>().Single(t => t.Text == "321");
+        if (input.Parent is not StackPanel metric || metric.Children[0] is not Icon { Kind: "arrowUp" })
+            throw new Exception("输入用量应使用矢量箭头");
         var cost = Children(messages).OfType<TextBlock>().Single(t => t.Text.StartsWith(" · $"));
         var display = typeof(MainWindow).GetMethod("ApplyUsageDisplay", flags)!;
         foreach (bool enabled in new[] { true, false })

@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace PiLite;
 
@@ -41,12 +42,39 @@ public partial class MainWindow
         _ => $"{ms:0}ms"
     };
 
+    // 托盘中的窗口也可能跨天。所有已加载的时间标签共用一次午夜刷新。
+    static TimeSpan UntilMidnight()
+    {
+        var now = DateTimeOffset.Now;
+        return new DateTimeOffset(now.Date.AddDays(1)) - now + TimeSpan.FromSeconds(1);
+    }
+
+    static readonly DispatcherTimer Midnight = new(UntilMidnight(), DispatcherPriority.Background,
+        (sender, _) => ((DispatcherTimer)sender!).Interval = UntilMidnight(), Dispatcher.CurrentDispatcher);
+
+    static string TimeLabel(DateTimeOffset local)
+    {
+        var today = DateTime.Today;
+        string format = "HH:mm";
+        if (local.Date != today)
+        {
+            bool sameYear = local.Year == today.Year;
+            format = UiLanguage.Current == "en" ? (sameYear ? "MMM d HH:mm" : "MMM d, yyyy HH:mm")
+                : (sameYear ? "M月d日 HH:mm" : "yyyy年M月d日 HH:mm");
+        }
+        return local.ToString(format, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     static TextBlock MessageTime(long timestamp)
     {
         var local = DateTimeOffset.FromUnixTimeMilliseconds(timestamp).ToLocalTime();
-        return new TextBlock { Text = local.ToString("HH:mm"), ToolTip = local.ToString("G"),
+        var label = new TextBlock { Text = TimeLabel(local), ToolTip = local.ToString("G"),
             FontSize = 10.5, Foreground = Theme.Muted, HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center, Margin = new(6, 0, 0, 12) };
+        void Refresh(object? sender, EventArgs e) => label.Text = TimeLabel(local);
+        label.Loaded += (_, _) => { label.Text = TimeLabel(local); Midnight.Tick += Refresh; };
+        label.Unloaded += (_, _) => Midnight.Tick -= Refresh;
+        return label;
     }
 
     void ReadMessageInfo(string json)
@@ -209,23 +237,23 @@ public partial class MainWindow
         }
         var row = new WrapPanel();
         footer.Children.Add(row);
-        void Add(string label, string tip, string setting)
+        void Add(string label, string tip, string setting, string? icon = null)
         {
-            var value = new TextBlock { Text = label, ToolTip = tip, Foreground = Theme.Muted,
-                FontSize = 11, Margin = text == null ? new(0, 7, 8, 15) : new(0, 3, 8, 3) };
+            var value = UsageMetric(label, tip, icon, compact: true);
+            value.Margin = text == null ? new(0, 7, 7, 15) : new(0, 3, 7, 3);
             value.SetResourceReference(VisibilityProperty, setting);
             row.Children.Add(value);
         }
-        void Tokens(string label, string tip, long? count, string setting)
+        void Tokens(string tip, long? count, string setting, string? icon = null, string prefix = "")
         {
-            if (count != null) Add(label + TokenCount(count.Value), UiLanguage.T(tip) + " " + count, setting);
+            if (count != null) Add(prefix + TokenCount(count.Value), UiLanguage.T(tip) + " " + count, setting, icon);
         }
         if (info?.Usage is { } usage)
         {
-            Tokens("↑", "输入", usage.Input, nameof(Preferences.ShowInput));
-            Tokens("↓", "输出", usage.Output, nameof(Preferences.ShowOutput));
-            if (usage.CacheRead > 0) Tokens("R", "缓存读取", usage.CacheRead, nameof(Preferences.ShowCache));
-            if (usage.CacheWrite > 0) Tokens("W", "缓存写入", usage.CacheWrite, nameof(Preferences.ShowCache));
+            Tokens("输入", usage.Input, nameof(Preferences.ShowInput), "arrowUp");
+            Tokens("输出", usage.Output, nameof(Preferences.ShowOutput), "arrowDown");
+            if (usage.CacheRead > 0) Tokens("缓存读取", usage.CacheRead, nameof(Preferences.ShowCache), prefix: "R");
+            if (usage.CacheWrite > 0) Tokens("缓存写入", usage.CacheWrite, nameof(Preferences.ShowCache), prefix: "W");
             if (usage.Cost?.Total is > 0) Add($"${usage.Cost.Total:F4}", UiLanguage.T("估算费用"), nameof(Preferences.ShowCost));
         }
         if (text != null)

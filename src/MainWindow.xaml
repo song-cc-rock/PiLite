@@ -150,13 +150,15 @@
                                 Margin="0,0,6,0" Click="ToggleFilePane" ToolTip="{DynamicResource '切换文件面板'}">
                             <p:Icon Kind="panelRight"/>
                         </Button>
-                        <Button DockPanel.Dock="Right" x:Name="Usage" Visibility="Collapsed" Click="ShowUsage" Padding="10,0" MaxWidth="302">
-                            <TextBlock x:Name="UsageText" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                        <Button DockPanel.Dock="Right" x:Name="Usage" Visibility="Collapsed" Click="ShowUsage" Padding="10,0" MaxWidth="360">
+                            <Viewbox StretchDirection="DownOnly">
+                                <StackPanel x:Name="UsageItems" Orientation="Horizontal"/>
+                            </Viewbox>
                         </Button>
                         <TextBlock x:Name="Heading" Margin="13,0" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
                     </DockPanel>
                 </Border>
-                <ScrollViewer Grid.Row="1" x:Name="History" VerticalScrollBarVisibility="Auto" ScrollChanged="Scrolled">
+                <ScrollViewer Grid.Row="1" x:Name="History" FocusVisualStyle="{x:Null}" VerticalScrollBarVisibility="Auto" ScrollChanged="Scrolled">
                     <StackPanel x:Name="Messages" PreviewMouseLeftButtonUp="SelectionActions" Margin="16,22,16,4" MaxWidth="820"/>
                 </ScrollViewer>
                 <StackPanel x:Name="Welcome" Grid.Row="2" Margin="16,0" MaxWidth="{Binding MaxWidth, ElementName=ComposerColumn}"

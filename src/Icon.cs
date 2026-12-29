@@ -119,6 +119,9 @@ public sealed class Icon : Viewbox
         { "settings", "M2 6H5 M11 6H22 M11 6A3 3 0 1 1 5 6A3 3 0 1 1 11 6Z M2 18H13 M19 18H22 M19 18A3 3 0 1 1 13 18A3 3 0 1 1 19 18Z" },
         { "paperclip", "M21.5 10L11 20.5A5.5 5.5 0 0 1 3.2 12.7L13.2 2.7A3.8 3.8 0 0 1 18.6 8.1L9 17.7A2 2 0 0 1 6.2 14.9L15 6.1" },
         { "arrowRight", "M4 12H20 M13 5L20 12L13 19" },
+        { "arrowUp", "M12 21V3 M5 10L12 3L19 10" },
+        { "arrowDown", "M12 3V21 M5 14L12 21L19 14" },
+        { "context", "M3 21V12A9 9 0 0 1 21 12V21Z" },
         { "lightbulb", "M9 17C9 13 5 13 5 9A7 7 0 1 1 19 9C19 13 15 13 15 17Z M9.5 20H14.5 M11 22H13" },
         { "compress", "M3 9H9V3 M15 3V9H21 M3 15H9V21 M15 21V15H21 M3 3L9 9 M15 9L21 3 M3 21L9 15 M15 15L21 21" },
         { "square", "M6 4H18Q20 4 20 6V18Q20 20 18 20H6Q4 20 4 18V6Q4 4 6 4Z" },
@@ -155,7 +158,8 @@ public sealed class Icon : Viewbox
         set
         {
             field = value;
-            shape.StrokeThickness = FileSymbols.TryGetValue(value, out var path) ? 1.5 : 2;
+            shape.StrokeThickness = FileSymbols.TryGetValue(value, out var path) ? 1.5
+                : value is "arrowUp" or "arrowDown" or "context" ? 2.8 : 2;
             shape.Data = Geometry.Parse(path ?? Symbols[value]);
         }
     } = "";

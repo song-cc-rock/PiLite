@@ -1,13 +1,31 @@
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 
 namespace PiLite;
 
 public partial class MainWindow
 {
     int usageVersion;
+
+    static StackPanel UsageMetric(string label, string tip, string? icon, bool compact, Brush? color = null)
+    {
+        var item = new StackPanel { Orientation = Orientation.Horizontal, ToolTip = tip };
+        AutomationProperties.SetName(item, tip);
+        color ??= Theme.Muted;
+        if (icon != null)
+        {
+            int size = compact ? 9 : 12;
+            item.Children.Add(new Icon { Kind = icon, Width = size, Height = size, Stroke = color,
+                Margin = new(0, 0, compact ? 1 : 4, 0) });
+        }
+        item.Children.Add(new TextBlock { Text = label, FontSize = 11, Foreground = color,
+            FontFamily = (FontFamily)Application.Current.FindResource("UIFont"), VerticalAlignment = VerticalAlignment.Center });
+        return item;
+    }
 
     void ApplyUsageDisplay()
     {
@@ -26,7 +44,7 @@ public partial class MainWindow
         if (Usage.ContextMenu is { } menu) menu.IsOpen = false;
         Usage.ContextMenu = null;
         Usage.ToolTip = null;
-        UsageText.Text = "";
+        UsageItems.Children.Clear();
         Usage.Visibility = Visibility.Collapsed;
     }
 
@@ -52,11 +70,20 @@ public partial class MainWindow
             double cost = stats.GetProperty("cost").GetDouble();
             long write = tokens.GetProperty("cacheWrite").GetInt64();
             var summary = new List<string>();
-            if (state.ShowInput) summary.Add($"↑ {TokenCount(input)}");
-            if (state.ShowOutput) summary.Add($"↓ {TokenCount(output)}");
-            if (state.ShowCache && read > 0) summary.Add($"↻ {TokenCount(read)}");
-            if (state.ShowCache && write > 0) summary.Add($"W {TokenCount(write)}");
-            if (state.ShowCost && cost > 0) summary.Add(cost < 0.01 ? "<$0.01" : $"${cost:F2}");
+            UsageItems.Children.Clear();
+            void Add(string name, string value, string? icon = null, Brush? color = null)
+            {
+                string tip = UiLanguage.T(name) + " " + value;
+                var item = UsageMetric(value, tip, icon, false, color);
+                if (summary.Count > 0) item.Margin = new(10, 0, 0, 0);
+                UsageItems.Children.Add(item);
+                summary.Add(tip);
+            }
+            if (state.ShowInput) Add("输入", TokenCount(input), "arrowUp");
+            if (state.ShowOutput) Add("输出", TokenCount(output), "arrowDown");
+            if (state.ShowCache && read > 0) Add("缓存读取", TokenCount(read), "refresh");
+            if (state.ShowCache && write > 0) Add("缓存写入", $"W{TokenCount(write)}");
+            if (state.ShowCost && cost > 0) Add("估算费用", cost < 0.01 ? "<$0.01" : $"${cost:F2}", color: Theme.Ink);
 
             var details = new StackPanel { MinWidth = 216 };
             void Row(string name, string value)
@@ -80,7 +107,11 @@ public partial class MainWindow
                 long limit = context.GetProperty("contextWindow").GetInt64();
                 Row("上下文", $"{used.GetInt64():N0} / {limit:N0}");
                 if (state.ShowContext && context.TryGetProperty("percent", out var percent) && percent.ValueKind == JsonValueKind.Number)
-                    summary.Add($"{percent.GetDouble():0}% / {TokenCount(limit)}");
+                {
+                    double ratio = percent.GetDouble();
+                    Add("上下文", $"{ratio:0}% / {TokenCount(limit)}", "context",
+                        ratio > 90 ? Theme.Danger : ratio > 70 ? Theme.Warning : Theme.Muted);
+                }
             }
             details.Children.Add(new Border { Height = 1, Background = Theme.Line, Margin = new(0, 6, 0, 6) });
             Row("用户消息", stats.GetProperty("userMessages").ToString());
@@ -89,8 +120,7 @@ public partial class MainWindow
             string counts = string.Format(UiLanguage.T("{0} 条消息"), messages) + " · " +
                 string.Format(UiLanguage.T("{0} 次工具调用"), stats.GetProperty("toolCalls").GetInt64());
             details.Children.Add(new TextBlock { Text = counts, Margin = new(0, 6, 0, 0) });
-            UsageText.Text = string.Join("  ", summary);
-            Usage.ToolTip = UiLanguage.T("会话统计") + "\n" + UsageText.Text + "\n" + counts;
+            Usage.ToolTip = UiLanguage.T("会话统计") + "\n" + string.Join("  ", summary) + "\n" + counts;
             Usage.Visibility = summary.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             var menu = Usage.ContextMenu ??= new ContextMenu { Placement = PlacementMode.Bottom };
             menu.PlacementTarget = summary.Count > 0 ? Usage : Heading;
