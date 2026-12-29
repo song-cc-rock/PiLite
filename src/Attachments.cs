@@ -123,7 +123,7 @@ public partial class MainWindow
             throw new IOException(UiLanguage.T("图片分辨率过高。"));
     }
 
-    static Image Thumbnail(Stream file, int size)
+    static BitmapImage DecodeImage(Stream file, int? size = null)
     {
         var frame = BitmapFrame.Create(file, BitmapCreateOptions.DelayCreation, BitmapCacheOption.OnDemand);
         CheckPixels(frame);
@@ -132,11 +132,69 @@ public partial class MainWindow
         image.BeginInit();
         image.CacheOption = BitmapCacheOption.OnLoad;
         image.StreamSource = file;
-        if (frame.PixelWidth >= frame.PixelHeight) image.DecodePixelWidth = Math.Min(frame.PixelWidth, size * 2);
-        else image.DecodePixelHeight = Math.Min(frame.PixelHeight, size * 2);
+        if (size is int limit)
+        {
+            if (frame.PixelWidth >= frame.PixelHeight) image.DecodePixelWidth = Math.Min(frame.PixelWidth, limit * 2);
+            else image.DecodePixelHeight = Math.Min(frame.PixelHeight, limit * 2);
+        }
         image.EndInit();
         image.Freeze();
-        return new Image { Source = image, MaxWidth = size, MaxHeight = size, Stretch = Stretch.Uniform };
+        return image;
+    }
+
+    static Image Thumbnail(Stream file, int size) => new()
+    {
+        Source = DecodeImage(file, size), MaxWidth = size, MaxHeight = size, Stretch = Stretch.Uniform
+    };
+
+    Button PreviewButton(UIElement content, string label, Func<Stream> open)
+    {
+        var button = new Button { Content = content, Padding = new(2), ToolTip = UiLanguage.T("预览") + " " + label };
+        AutomationProperties.SetName(button, (string)button.ToolTip);
+        button.Click += (_, _) =>
+        {
+            try
+            {
+                BitmapImage source;
+                using (var stream = open())
+                {
+                    if (stream.Length > ImageLimit) throw new IOException(UiLanguage.T("每次发送的图片合计不能超过 20 MB。"));
+                    source = DecodeImage(stream);
+                }
+                ShowImage(source, label);
+            }
+            catch (Exception ex) when (AttachmentError(ex)) { Notify(ex.Message, true); }
+        };
+        return button;
+    }
+
+    void ShowImage(BitmapImage source, string label)
+    {
+        var image = new Image { Source = source, Stretch = Stretch.Uniform, Cursor = System.Windows.Input.Cursors.Hand };
+        var viewer = new ScrollViewer { Content = image, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        var dialog = new Window { Owner = this, Title = label, Content = viewer, Background = Theme.Paper,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
+            Width = ActualWidth * .9, Height = ActualHeight * .9 };
+        image.MouseLeftButtonDown += (_, e) =>
+        {
+            if (!double.IsNaN(image.Width))
+            {
+                image.Width = image.Height = double.NaN;
+                viewer.HorizontalScrollBarVisibility = viewer.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+                return;
+            }
+            var point = e.GetPosition(image);
+            double scale = Math.Max(2, source.PixelWidth / image.ActualWidth);
+            image.Width = image.ActualWidth * scale;
+            image.Height = image.ActualHeight * scale;
+            viewer.HorizontalScrollBarVisibility = viewer.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            viewer.UpdateLayout();
+            viewer.ScrollToHorizontalOffset(point.X * scale - viewer.ViewportWidth / 2);
+            viewer.ScrollToVerticalOffset(point.Y * scale - viewer.ViewportHeight / 2);
+        };
+        dialog.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) dialog.Close(); };
+        dialog.ShowDialog();
     }
 
     void AddAttachment(Attachment attachment)
@@ -161,11 +219,29 @@ public partial class MainWindow
         caption.Children.Add(new TextBlock { FontSize = 11, Foreground = Theme.Muted, Text = UiLanguage.T(
             attachment.Quote != null ? "引用" : attachment.Image ? "图片" : attachment.FileText == null ? "本地路径引用" : "随消息发送") });
         content.Children.Add(caption);
-        content.Children.Add(new Icon { Kind = "close" });
-        var tag = new Button { Tag = attachment, ToolTip = UiLanguage.T("移除") + " " + (attachment.Title ?? attachment.Path),
-            BorderBrush = Theme.Line, BorderThickness = new(1), Content = content, Padding = new(5, 4, 8, 4), Margin = new(0, 0, 6, 6) };
-        AutomationProperties.SetName(tag, UiLanguage.T("移除") + " " + attachment.Label);
-        tag.Click += (_, _) => { Pictures.Children.Remove(tag); DeleteScreenshot(attachment); Changed(); Input.Focus(); };
+        var close = new Icon { Kind = "close" };
+        var remove = new Button { ToolTip = UiLanguage.T("移除") + " " + (attachment.Title ?? attachment.Path) };
+        AutomationProperties.SetName(remove, UiLanguage.T("移除") + " " + attachment.Label);
+        var tag = new Border { Tag = attachment, CornerRadius = new(7), BorderBrush = Theme.Line,
+            BorderThickness = new(1), Margin = new(0, 0, 6, 6) };
+        if (attachment.Image)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var show = PreviewButton(content, attachment.Label, () => File.OpenRead(attachment.Path));
+            show.Padding = new(5, 4, 0, 4);
+            row.Children.Add(show);
+            remove.Content = close;
+            row.Children.Add(remove);
+            tag.Child = row;
+        }
+        else
+        {
+            content.Children.Add(close);
+            remove.Content = content;
+            remove.Padding = new(5, 4, 8, 4);
+            tag.Child = remove;
+        }
+        remove.Click += (_, _) => { Pictures.Children.Remove(tag); DeleteScreenshot(attachment); Changed(); Input.Focus(); };
         Pictures.Children.Add(tag);
         Changed();
     }

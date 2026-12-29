@@ -239,10 +239,12 @@ public partial class MainWindow
                 try
                 {
                     if (history && picture.Length > ImageLimit * 4 / 3 + 4) throw new FormatException();
-                    using Stream stream = history ? new MemoryStream(Convert.FromBase64String(picture)) : File.OpenRead(picture);
-                    var image = Thumbnail(stream, 160);
-                    image.Margin = new(2);
-                    images.Children.Add(image);
+                    // 发送成功后临时截图会被删除。只保留编码数据，点击时才解码原图。
+                    var bytes = history ? Convert.FromBase64String(picture) : File.ReadAllBytes(picture);
+                    if (bytes.Length > ImageLimit) throw new FormatException();
+                    using var stream = new MemoryStream(bytes, writable: false);
+                    images.Children.Add(PreviewButton(Thumbnail(stream, 160), UiLanguage.T("图片"),
+                        () => new MemoryStream(bytes, writable: false)));
                 }
                 catch (Exception ex) when (AttachmentError(ex))
                 {
@@ -345,7 +347,7 @@ public partial class MainWindow
         if (e != null) Suggest(Input, e);
     }
 
-    Attachment[] Attachments() => Pictures.Children.OfType<Button>().Select(b => (Attachment)b.Tag).ToArray();
+    Attachment[] Attachments() => Pictures.Children.OfType<Border>().Select(b => (Attachment)b.Tag).ToArray();
 
     async void InsertSession(Session session)
     {
