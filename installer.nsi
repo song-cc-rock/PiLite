@@ -7,8 +7,9 @@ SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 !include "x64.nsh"
 !include "WinVer.nsh"
+!include "FileFunc.nsh"
 
-!define VERSION "0.1.4"
+!define VERSION "0.2.0"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PiLite"
 !define MUI_ICON "assets\Pi.ico"
 !define MUI_UNICON "assets\Pi.ico"
@@ -18,6 +19,7 @@ OutFile "dist\PiLite-${VERSION}-win-x64-setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\PiLite"
 !ifndef PORTABLE_TEST
 Var PreviousDir
+Var Updating
 !endif
 AllowSkipFiles off
 VIProductVersion "${VERSION}.0"
@@ -33,6 +35,7 @@ VIAddVersionKey "LegalCopyright" "PiLite contributors"
 !insertmacro MUI_PAGE_INSTFILES
 !ifndef PORTABLE_TEST
 !define MUI_FINISHPAGE_RUN "$INSTDIR\app\PiLite.exe"
+!define MUI_PAGE_CUSTOMFUNCTION_PRE FinishUpdate
 !endif
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -43,6 +46,15 @@ VIAddVersionKey "LegalCopyright" "PiLite contributors"
 Function SkipUpgradeDirectory
     ${If} $PreviousDir != ""
         Abort
+    ${EndIf}
+FunctionEnd
+
+Function FinishUpdate
+    ${If} $Updating == 1
+        Exec '"$INSTDIR\app\PiLite.exe"'
+        ${IfNot} ${Errors}
+            Abort
+        ${EndIf}
     ${EndIf}
 FunctionEnd
 !endif
@@ -62,6 +74,17 @@ Function .onInit
         StrCpy $PreviousDir "$0"
         StrCpy $INSTDIR "$0"
     ${EndIf}
+    ${GetParameters} $0
+    ${If} $0 == "/UPDATE"
+        ReadEnvStr $0 "PILITE_UPDATE_DIR"
+        ${If} $PreviousDir == ""
+        ${OrIf} $PreviousDir != $0
+            MessageBox MB_ICONSTOP "原安装目录已变更，无法更新 PiLite。" /SD IDOK
+            Abort
+        ${EndIf}
+        StrCpy $Updating 1
+        SetAutoClose true
+    ${EndIf}
 !endif
 FunctionEnd
 
@@ -73,9 +96,20 @@ Section
         Abort
     ${EndIf}
     ${If} ${FileExists} "$INSTDIR\app\PiLite.exe"
+        StrCpy $1 0
+        waitForExit:
         ClearErrors
         FileOpen $0 "$INSTDIR\app\PiLite.exe" a
         ${If} ${Errors}
+!ifndef PORTABLE_TEST
+            ; 主窗口已通过退出确认，给原进程留出释放文件的时间。
+            ${If} $Updating == 1
+            ${AndIf} $1 < 40
+                IntOp $1 $1 + 1
+                Sleep 250
+                Goto waitForExit
+            ${EndIf}
+!endif
             MessageBox MB_ICONSTOP "请先退出 PiLite，再覆盖安装。若已收进系统托盘，请右键点击图标并选择「退出 PiLite」。" /SD IDOK
             Abort
         ${EndIf}

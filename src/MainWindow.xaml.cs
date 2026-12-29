@@ -451,6 +451,8 @@ public partial class MainWindow : Window
             SetOverlay(null);
             if (saved)
             {
+                if (settings.ModelPanel.Content != null && pendingModel is { } id &&
+                    !state.Providers.Any(p => id.StartsWith(p.Id + "/", StringComparison.Ordinal))) pendingModel = null;
                 if (!state.Notifications) ClearReminder();
                 UiLanguage.Apply(this, state.Language);
                 RebuildList();
@@ -483,7 +485,12 @@ public partial class MainWindow : Window
         if (Overlay.Child is FolderPicker) return;
         if (Overlay.Child is Settings settings)
         {
-            if (e.Key == Key.Escape) { settings.Close?.Invoke(false); e.Handled = true; }
+            if (e.Key == Key.Escape)
+            {
+                if (settings.Picker.IsVisible) settings.DismissPicker(sender, e);
+                else settings.Close?.Invoke(false);
+                e.Handled = true;
+            }
             return;
         }
         if (Keyboard.FocusedElement is Microsoft.Terminal.Wpf.TerminalControl || Tree.IsKeyboardFocusWithin && e.Key == Key.Escape) return;

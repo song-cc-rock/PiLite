@@ -49,7 +49,7 @@ internal sealed partial class Settings : UserControl
         else if (tab == Models)
         {
             Hint.Text = UiLanguage.T("已打开的会话，重选该模型后生效。");
-            ModelPanel.Content ??= new ModelPanel(options);
+            ModelPanel.Content ??= new ModelPanel(options, this);
         }
         else if (tab == SkillsTab)
         {

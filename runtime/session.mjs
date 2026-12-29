@@ -6,14 +6,23 @@ import {
   runRpcMode, SessionManager, SettingsManager
 } from "@earendil-works/pi-coding-agent"
 import { InMemorySettingsStorage } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/settings-manager.js"
+import { ModelRuntime } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/model-runtime.js"
+import { ModelConfig } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/model-config.js"
+import { FileModelsStore } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/models-store.js"
+import { AuthStorage } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/auth-storage.js"
 import { applyHttpProxySettings, configureHttpDispatcher } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/http-dispatcher.js"
 import approval from "./approval.mjs"
 
 // 在加载项目资源前取出临时密钥，只交给 Pi 的进程内凭据存储。
 const keys = new Map()
-for (const { id, key } of [JSON.parse(process.env.PILITE_PROVIDER || "[]")].flat()) {
+const providers = [JSON.parse(process.env.PILITE_PROVIDER || "[]")].flat()
+delete process.env.PILITE_PROVIDER
+const importing = process.env.PILITE_IMPORT_PI === "1"
+const legacy = importing || providers.some(p => p.api === "pi")
+const local = new Set(providers.filter(p => p.api !== "pi").map(p => p.id ?? "pilite"))
+for (const { id, key, api } of providers) {
   if (!key) continue
-  keys.set(id ?? "pilite", process.env[key])
+  if (api !== "oauth" && api !== "pi" && process.env[key]) keys.set(id ?? "pilite", process.env[key])
   delete process.env[key]
 }
 
@@ -50,15 +59,42 @@ const runtime = await createAgentSessionRuntime(async ({ cwd, sessionManager, se
   if (process.platform === "win32" && !source.getShellPath()) settings.shellPath = gitBash(cwd)
   memory.withLock("global", () => JSON.stringify(settings))
   memory.withLock("project", () => JSON.stringify(source.getProjectSettings()))
+  const modelRuntime = await ModelRuntime.create({
+    modelsPath: legacy && !local.size ? undefined : null, refreshOnCreate: false,
+    modelsStore: process.env.PILITE_CATALOG ? new FileModelsStore(process.env.PILITE_CATALOG) : undefined,
+    credentials: legacy || providers.some(p => p.api === "oauth") ? undefined : AuthStorage.inMemory()
+  })
+  // 混用旧配置时只导入保留的 Pi 供应商，避免 models.json 覆盖新凭据的请求地址。
+  if (legacy && local.size) {
+    const config = await ModelConfig.load(join(agentDir, "models.json"))
+    const ids = config.getProviderIds().filter(id => !local.has(id) && (importing || providers.some(p => p.id === id)))
+    if (ids.length) {
+      const pi = await ModelRuntime.create({ credentials: AuthStorage.inMemory(), refreshOnCreate: false })
+      for (const id of ids) {
+        const provider = pi.getProvider(id)
+        if (provider) modelRuntime.registerNativeProvider(provider)
+      }
+      await pi.dispose()
+    }
+  }
+  // 订阅只认 OAuth。账号退出或改用密钥后，不借用环境变量或 Pi 保存的密钥。
+  for (const { id, api } of providers) {
+    const provider = modelRuntime.getProvider(id)
+    if (provider && (api === "oauth" || api === "api_key" && !keys.has(id))) {
+      const auth = api === "oauth" ? { oauth: provider.auth.oauth } : {}
+      modelRuntime.registerNativeProvider({ ...provider, auth })
+    }
+  }
   const services = await createAgentSessionServices({
+    modelRuntime,
     cwd, agentDir, settingsManager: SettingsManager.fromStorage(memory, { projectTrusted }),
     modelRuntimeSignal: AbortSignal.timeout(15000),
     resourceLoaderOptions: {
       noExtensions: true, noSkills: args.noSkills, additionalSkillPaths: args.skills,
-      extensionFactories: [pi => approval(pi, args.unknownFlags.has("cache-miss"))]
+      extensionFactories: [pi => approval(pi, args.unknownFlags.has("cache-miss"), providers)]
     }
   })
-  for (const [id, key] of keys) await services.modelRuntime.setRuntimeApiKey(id, key)
+  for (const [id, key] of keys) await modelRuntime.setRuntimeApiKey(id, key)
   const created = await createAgentSessionFromServices({
     services, sessionManager, sessionStartEvent, tools: args.tools, noTools: args.noTools ? "all" : undefined
   })

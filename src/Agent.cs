@@ -44,11 +44,14 @@ internal abstract class Agent : IDisposable
         start.ArgumentList.Add("--no-extensions");
         foreach (var flag in Skills.Arguments(cwd)) start.ArgumentList.Add(flag);
         start.Environment["PILITE_WINDOWS"] = JsonSerializer.Serialize(Options.Windows);
+        start.Environment["PILITE_CATALOG"] = Preferences.CatalogPath;
+        start.Environment["PILITE_IMPORT_PI"] = Options.ImportPi ? "1" : "0";
         start.Environment["PILITE_PROVIDER"] = JsonSerializer.Serialize(Options.Providers.Select((p, i) =>
         {
             var key = p.ProtectedKey == null ? "" : $"PILITE_API_KEY_{i}";
-            if (key != "") start.Environment[key] = p.Decrypt();
-            return new { id = p.Id, name = p.Name, api = p.Api, baseUrl = p.Endpoint, key, models = p.Models };
+            if (p.ProtectedKey != null) start.Environment[key] = p.Decrypt(p.ProtectedKey);
+            var headers = p.ProtectedHeaders == null ? null : p.Decrypt(p.ProtectedHeaders);
+            return new { id = p.Id, name = p.Name, api = p.Api, baseUrl = p.Endpoint, key, headers, models = p.Models };
         }));
         foreach (var arg in args) start.ArgumentList.Add(arg);
         ConfigureProxy(start, Options, true);

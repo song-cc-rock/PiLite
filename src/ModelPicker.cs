@@ -24,7 +24,7 @@ public partial class MainWindow
         var name = catalog.FirstOrDefault(m => m.Id == id)?.Name;
         ModelName.Text = string.IsNullOrWhiteSpace(name) ? id[(id.IndexOf('/') + 1)..] : name;
         if (catalog.Length == 0 && catalogRequest == null && agent == null &&
-            !state.Providers.Any(p => id.StartsWith(p.Id + "/", StringComparison.Ordinal)))
+            !state.Providers.Any(p => p.Custom && id.StartsWith(p.Id + "/", StringComparison.Ordinal)))
             _ = LoadModelCatalog();
     }
 
@@ -33,8 +33,8 @@ public partial class MainWindow
     {
         var request = catalogRequest ??= Task.Run(async () =>
         {
-            using var client = new PiAgent();
-            return await client.CatalogAsync();
+            using var client = new PiAgent { Options = state };
+            return ModelInfo.ForDisplay((await client.CatalogAsync()).Available);
         });
         ModelInfo[] local = [];
         string? error = null;
@@ -42,7 +42,7 @@ public partial class MainWindow
         catch (Exception ex) { error = ex.Message; }
         if (request == catalogRequest && catalog.Length == 0)
         {
-            catalog = [.. local, .. state.Providers.SelectMany(p => p.Models.Select(id => new ModelInfo(p.Id + "/" + id, id, null)))];
+            catalog = [.. local, .. state.Providers.Where(p => p.Custom).SelectMany(p => p.Models.Select(id => new ModelInfo(p.Id + "/" + id, id, null)))];
             RefreshModelName();
         }
         return error;
@@ -62,6 +62,12 @@ public partial class MainWindow
             matches = [];
             ModelScope.Visibility = ManageModels.Visibility = Visibility.Collapsed;
             ModelNotice.Visibility = Visibility.Visible;
+            if (!state.HasProviders)
+            {
+                ModelNotice.Text = UiLanguage.T("登录订阅账号、填写 API Key，或连接自定义端点。");
+                ManageModels.Visibility = Visibility.Visible;
+                return;
+            }
             ModelNotice.Text = UiLanguage.T("正在读取…");
             var session = active;
             if (catalogRequest?.IsCompleted == true) catalogRequest = null;

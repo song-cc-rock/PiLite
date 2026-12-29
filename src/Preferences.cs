@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace PiLite;
 
@@ -24,15 +25,47 @@ internal sealed class Session
     public DateTime? UpdatedAt { get; set; }
 }
 
-internal sealed record ModelInfo(string Id, string Name, int? ContextWindow);
-
-internal sealed record Provider(string Id, string Name, string Endpoint, string Api, string[] Models, byte[]? ProtectedKey)
+internal sealed record ModelInfo(string Id, string Name, int? ContextWindow)
 {
+    internal static ModelInfo[] ForDisplay(IEnumerable<ModelInfo> models, IEnumerable<string>? custom = null)
+    {
+        static (string Family, (int, int, int, DateOnly) Order) Release(string id)
+        {
+            var suffix = Regex.Match(id, @"-(20[0-9]{2}-?[0-9]{2}-?[0-9]{2})$");
+            if (DateOnly.TryParseExact(suffix.Groups[1].Value.Replace("-", ""), "yyyyMMdd", out var date))
+                id = id[..suffix.Index];
+            // 只认系列名后的首个版本，避免把 256k、70b 等规格当成版本号。
+            var version = Regex.Match(id, @"^(\D+)([0-9]{1,2})(?:[.-]([0-9]{1,2}))?(?:\.([0-9]+))?(?=o?(?:[-_:/]|$))");
+            int.TryParse(version.Groups[2].Value, out var major);
+            int.TryParse(version.Groups[3].Value, out var minor);
+            int.TryParse(version.Groups[4].Value, out var patch);
+            return (version.Success ? version.Groups[1].Value : id, (major, minor, patch, date));
+        }
+
+        IEnumerable<ModelInfo> Sort(IGrouping<string, ModelInfo> group)
+        {
+            if (custom?.Contains(group.Key) == true) return group;
+            bool openai = group.Key is "openai" or "openai-codex";
+            return group.Where(m => !openai || !m.Id.EndsWith("-healthcare", StringComparison.Ordinal))
+                .Select(m => (Model: m, Release: Release(m.Id[(m.Id.IndexOf('/') + 1)..])))
+                .GroupBy(item => openai ? "" : item.Release.Family, StringComparer.OrdinalIgnoreCase)
+                .SelectMany(family => family.OrderByDescending(item => item.Release.Order))
+                .Select(item => item.Model);
+        }
+
+        return models.GroupBy(m => m.Id.Split('/', 2)[0]).SelectMany(Sort).ToArray();
+    }
+}
+
+internal sealed record Provider(string Id, string Name, string Endpoint, string Api, string[] Models, byte[]? ProtectedKey,
+    byte[]? ProtectedHeaders = null)
+{
+    internal bool Custom => Api is not ("api_key" or "oauth" or "pi");
     // 密钥与当前 Windows 用户及目标地址绑定，切换地址时不能沿用旧密钥。
     public static byte[] Encrypt(string url, string key) => ProtectedData.Protect(
         Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(url), DataProtectionScope.CurrentUser);
-    public string Decrypt() => Encoding.UTF8.GetString(ProtectedData.Unprotect(
-        ProtectedKey!, Encoding.UTF8.GetBytes(Endpoint), DataProtectionScope.CurrentUser));
+    public string Decrypt(byte[] value) => Encoding.UTF8.GetString(ProtectedData.Unprotect(
+        value, Encoding.UTF8.GetBytes(Endpoint), DataProtectionScope.CurrentUser));
 }
 
 internal sealed class Preferences
@@ -40,7 +73,10 @@ internal sealed class Preferences
     static readonly string DirectoryPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PiLite");
     static readonly string Location = Path.Combine(DirectoryPath, "state.json");
     internal static readonly string SessionsPath = Path.Combine(DirectoryPath, "sessions");
-    public string DefaultProvider { get; set; } = "openai";
+    internal static readonly string CatalogPath = Path.Combine(DirectoryPath, "models-store.json");
+    public string DefaultProvider { get; set; } = "";
+    public bool ImportPi { get; set; }
+    internal bool HasProviders => ImportPi || Providers.Count != 0;
     public string? DefaultModel { get; set; }
     public bool SystemProxy { get; set; } = true;
     public string ThemeName { get; set; } = Theme.System;
@@ -79,7 +115,10 @@ internal sealed class Preferences
     public static Preferences Load()
     {
         if (!File.Exists(Location)) return new();
-        var state = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(Location)) ?? throw new InvalidDataException("配置为空。");
+        using var json = JsonDocument.Parse(File.ReadAllBytes(Location));
+        var state = json.Deserialize<Preferences>() ?? throw new InvalidDataException("配置为空。");
+        // 旧版自动列出本机 Pi 的供应商，首次保存模型设置时把它们转为显式列表。
+        if (!json.RootElement.TryGetProperty(nameof(ImportPi), out _)) state.ImportPi = true;
         if (state.DefaultProvider == "codex") state.DefaultProvider = "openai";
         return state;
     }

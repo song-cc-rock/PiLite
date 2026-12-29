@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { spawn } from "node:child_process"
+import { execFileSync, spawn } from "node:child_process"
 import { once } from "node:events"
 import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
@@ -62,6 +62,7 @@ const server = createServer(async (req, res) => {
   try {
     assert.equal(req.url, "/v1/chat/completions")
     assert.equal(req.headers.authorization, "Bearer !mock$test")
+    assert.equal(req.headers["x-pilite"], "!literal$PATH")
     let raw = ""
     for await (const part of req.setEncoding("utf8")) raw += part
     const data = JSON.parse(raw)
@@ -107,6 +108,18 @@ try {
   await checkApprovals()
   mkdirSync(dirname(settings))
   writeFileSync(settings, "{}")
+  // 新装不自动连接环境中的凭据。订阅失效时不可以同名的 API Key 替代。
+  const catalog = (saved, refresh = "") => JSON.parse(execFileSync(process.execPath, [
+    join(runtime, "catalog.mjs"), JSON.stringify([["openai", "deepseek"], saved, false, refresh])
+  ], { cwd, windowsHide: true, env: {
+    SystemRoot: process.env.SystemRoot, HOME: cwd, USERPROFILE: cwd, PI_CODING_AGENT_DIR: dirname(settings),
+    PILITE_CATALOG: join(cwd, "models-store.json"), OPENAI_API_KEY: "test", PI_OFFLINE: "1", PILITE_SYNC_KEY: "test"
+  } }))
+  assert.deepEqual(catalog([]).Available, [])
+  const list = catalog([["openai", "oauth"], ["deepseek", "api_key"]], "deepseek")
+  assert.ok(list.Offline && list.Reserved.includes("openai") && list.Available.length > 0)
+  assert.ok(list.Available.every(m => m.Id.startsWith("deepseek/")))
+  assert.ok(list.Builtins.some(m => m.Id.startsWith("openai/")))
   mkdirSync(dirname(skill))
   writeFileSync(skill, "---\nname: pilite-test\ndescription: 离线测试\n---\n示例")
   server.listen(0, "127.0.0.1")
@@ -120,7 +133,7 @@ try {
     HOME: cwd, USERPROFILE: cwd, APPDATA: cwd, LOCALAPPDATA: cwd, TEMP: cwd, TMP: cwd,
     PI_CODING_AGENT_DIR: join(cwd, "agent"), PI_CODING_AGENT_SESSION_DIR: sessions, PI_OFFLINE: "1",
     PILITE_API_KEY_0: "!mock$test",
-    PILITE_PROVIDER: JSON.stringify({ api: "openai-completions",
+    PILITE_PROVIDER: JSON.stringify({ api: "openai-completions", headers: JSON.stringify({ "X-PiLite": "!literal$PATH" }),
       baseUrl: "http://127.0.0.1:" + server.address().port + "/v1", key: "PILITE_API_KEY_0", models: ["mock"] })
   } })
   const pi = start()

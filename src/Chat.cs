@@ -407,6 +407,7 @@ public partial class MainWindow
         if (!Send.IsEnabled || active == null) return;
         DismissSuggestions();
         if (await RunCommand()) return;
+        if (!state.HasProviders) { ShowSettings(Model, e); return; }
         if (!await ConnectForInput() || agent == null || active == null) return;
         if (active.Model == null || !EnabledModels.Contains(active.Model)) { SelectModel(Model, e); return; }
         string text = Input.Text.Trim();

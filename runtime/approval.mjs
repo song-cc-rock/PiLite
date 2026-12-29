@@ -31,17 +31,20 @@ async function projectRead({ toolName, input }, cwd) {
   }
 }
 
-export default function (pi, cacheMiss = false) {
+export default function (pi, cacheMiss = false, providers = []) {
   const windows = JSON.parse(process.env.PILITE_WINDOWS || "{}")
-  const custom = JSON.parse(process.env.PILITE_PROVIDER || "[]")
   const windowFor = (provider, id) => {
     const value = windows[provider + "/" + id]
     return Number.isSafeInteger(value) && value > 0 ? value : undefined
   }
-  for (const { id, name, api, baseUrl, key, models } of [custom].flat()) {
+  for (const { id, name, api, baseUrl, key, headers, models } of providers) {
+    if (["api_key", "oauth", "pi"].includes(api)) continue
     const provider = id ?? "pilite"
+    // Pi 的配置语法会展开环境变量并执行以 ! 开头的命令，手填请求头只按字面量发送。
+    const literal = value => value.replaceAll("$", () => "$$").replace(/^!/, () => "$!")
     pi.registerProvider(provider, {
       name, api, baseUrl, apiKey: key ? "$" + key : "local",
+      headers: headers ? Object.fromEntries(Object.entries(JSON.parse(headers)).map(([k, v]) => [k, literal(v)])) : undefined,
       models: models.map(id => ({
         id, name: id, type: "chat", input: ["text"], reasoning: false,
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },

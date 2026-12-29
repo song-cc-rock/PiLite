@@ -5,6 +5,9 @@ using System.Text.Json;
 
 namespace PiLite;
 
+internal sealed record ModelCatalog(ModelInfo[] Available, ModelInfo[] Builtins, Dictionary<string, string> Auth,
+    string[]? Reserved = null, bool Offline = false, bool ImportFailed = false);
+
 internal sealed class PiAgent : Agent
 {
     readonly Dictionary<string, string> tools = [];
@@ -14,39 +17,40 @@ internal sealed class PiAgent : Agent
 
     static string ModelId(JsonElement model) => $"{Field(model, "provider")}/{Field(model, "id")}";
 
-    internal string? OpenAIAuth { get; private set; }
     internal ModelInfo[] Models { get; private set; } = [];
     internal bool AutoCompaction { get; private set; }
+    internal string? RefreshProvider { get; init; }
 
-    internal async Task<ModelInfo[]> CatalogAsync()
+    internal async Task<ModelCatalog> CatalogAsync()
     {
-        // CLI 即使用 --no-session 也会执行迁移，设置页改用 Pi 自带的只读认证检查。
-        const string script = """
-            import { createAuthCheckModelRuntime } from './cli/auth-check.js'
-            import { ReadOnlyAuthStorage } from './core/auth-storage.js'
-            const auth = new ReadOnlyAuthStorage()
-            const runtime = await createAuthCheckModelRuntime(auth)
-            const models = await runtime.getAvailable()
-            if (runtime.getError()) process.exit(1)
-            const openai = (await auth.list()).find(c => c.providerId === 'openai')
-            process.stdout.write(JSON.stringify({ auth: openai?.type ?? null, models: models.map(m => ({
-              Id: m.provider + '/' + m.id, Name: m.name || m.id, ContextWindow: m.contextWindow || null
-            })) }))
-            """;
-        using var process = Process.Start(new ProcessStartInfo(Node)
+        var query = JsonSerializer.Serialize(new object[] {
+            ModelPanel.PresetIds, Options.Providers.Select(p => new[] { p.Id, p.Api }), Options.ImportPi, RefreshProvider ?? ""
+        });
+        var start = new ProcessStartInfo(Node)
         {
-            WorkingDirectory = Path.Combine(Runtime, "node_modules", "@earendil-works", "pi-coding-agent", "dist"),
-            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
-            StandardOutputEncoding = Encoding.UTF8, Environment = { ["PI_OFFLINE"] = "1" },
-            ArgumentList = { "--input-type=module", "-e", script }
-        })!;
+            WorkingDirectory = Runtime, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
+            StandardOutputEncoding = Encoding.UTF8, Environment = { ["PILITE_CATALOG"] = Preferences.CatalogPath },
+            ArgumentList = { "catalog.mjs", query }
+        };
+        start.Environment.Remove("PILITE_SYNC_KEY");
+        if (RefreshProvider == null) start.Environment["PI_OFFLINE"] = "1";
+        else
+        {
+            ConfigureProxy(start, Options, true);
+            if (Options.Providers.Find(p => p.Id == RefreshProvider && p.Api == "api_key") is { ProtectedKey: { } key } provider)
+                start.Environment["PILITE_SYNC_KEY"] = provider.Decrypt(key);
+        }
+        return await ReadResult<ModelCatalog>(start);
+    }
+
+    internal static async Task<T> ReadResult<T>(ProcessStartInfo start)
+    {
+        using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync();
         try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15)); }
-        catch (TimeoutException) { process.Kill(true); throw new TimeoutException("读取 Pi 模型超时。"); }
+        catch (TimeoutException) { process.Kill(true); throw new TimeoutException("读取 Pi 数据超时。"); }
         if (process.ExitCode != 0) throw new InvalidOperationException("无法读取 Pi 模型，请检查本机 Pi 配置。");
-        using var catalog = JsonDocument.Parse(await output);
-        OpenAIAuth = catalog.RootElement.GetProperty("auth").GetString();
-        return catalog.RootElement.GetProperty("models").Deserialize<ModelInfo[]>()!;
+        return JsonSerializer.Deserialize<T>(await output)!;
     }
 
     public override async Task OpenAsync(string cwd, string? sessionId)
@@ -65,8 +69,11 @@ internal sealed class PiAgent : Agent
         Start(cwd, [.. args]);
         Emit("session", await ReadSessionAsync());
         var models = (await RequestAsync("get_available_models")).GetProperty("models");
-        Models = models.EnumerateArray().Select(m => new ModelInfo(ModelId(m), Field(m, "name") ?? Field(m, "id")!, null)).ToArray();
-        if (Models.Length != 0 && currentModel != null) Emit("model", currentModel, currentEffort);
+        Models = ModelInfo.ForDisplay(models.EnumerateArray()
+            .Where(m => Options.ImportPi || Options.Providers.Any(p => p.Id == Field(m, "provider")))
+            .Select(m => new ModelInfo(ModelId(m), Field(m, "name") ?? Field(m, "id")!, null)),
+            Options.Providers.Where(p => p.Custom).Select(p => p.Id));
+        if (Models.Any(m => m.Id == currentModel) && currentModel != null) Emit("model", currentModel, currentEffort);
         if (sessionId == null) return;
 
         // get_messages 会省略压缩前的历史，只沿当前分支回溯，避免混入已放弃的分支。
