@@ -2,7 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Net.Http;
 using System.Security.Cryptography;
-using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -10,30 +10,22 @@ using Microsoft.Win32;
 
 namespace PiLite;
 
-internal sealed record AppUpdate(Version Number)
+internal sealed record AppUpdate(Version Number, string Digest = "")
 {
     public const string Repository = "https://github.com/song-cc-rock/PiLite";
-    public const string Latest = "https://api.github.com/repos/song-cc-rock/PiLite/releases/latest";
+    public const string Latest = Repository + "/releases/latest/download/SHA256SUMS.txt";
     public static readonly AppUpdate Current = new(new Version(typeof(MainWindow).Assembly.GetName().Version!.ToString(3)));
     string FileName => $"PiLite-{Number}-win-x64-setup.exe";
-    string DownloadUrl => $"{Repository}/releases/download/v{Number}/";
+    string DownloadUrl => $"{Repository}/releases/download/v{Number}/{FileName}";
     public string Package => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PiLite", "updates", FileName);
 
-    public static AppUpdate? Parse(JsonElement release)
+    public static AppUpdate? Parse(string checksum)
     {
-        string? tag = release.GetProperty("tag_name").GetString();
-        if (release.GetProperty("draft").GetBoolean() || release.GetProperty("prerelease").GetBoolean() ||
-            tag is not { Length: > 1 } || !Version.TryParse(tag[1..], out var version) ||
-            version.Build < 0 || version.Revision != -1 || tag != $"v{version}")
+        // 发布流程只生成一条校验记录。安装包锁定该版本，避免后续发布切换 latest。
+        var match = Regex.Match(checksum, @"\A([0-9a-f]{64})  PiLite-([0-9]+\.[0-9]+\.[0-9]+)-win-x64-setup\.exe(?:\r?\n)?\z");
+        if (!match.Success || !Version.TryParse(match.Groups[2].Value, out var version) || version.ToString() != match.Groups[2].Value)
             throw new InvalidDataException(UiLanguage.T("无法识别正式版本。"));
-        if (version <= Current.Number) return null;
-        var update = new AppUpdate(version);
-        var assets = release.GetProperty("assets").EnumerateArray();
-        foreach (var name in new[] { update.FileName, "SHA256SUMS.txt" })
-            if (!assets.Any(asset => asset.GetProperty("name").GetString() == name &&
-                asset.GetProperty("browser_download_url").GetString() == update.DownloadUrl + name))
-                throw new InvalidDataException(UiLanguage.T("未找到对应的安装包或校验文件。"));
-        return update;
+        return version > Current.Number ? new AppUpdate(version, match.Groups[1].Value) : null;
     }
 
     public static string? InstallDirectory()
@@ -45,10 +37,9 @@ internal sealed record AppUpdate(Version Number)
         return dir;
     }
 
-    public async Task<string> Download(HttpClient client, Action<string> status, CancellationToken token)
+    public async Task Download(HttpClient client, Action<string> status, CancellationToken token)
     {
-        string checksum = (await client.GetStringAsync(DownloadUrl + "SHA256SUMS.txt", token)).TrimEnd('\r', '\n');
-        using var response = await client.GetAsync(DownloadUrl + FileName, HttpCompletionOption.ResponseHeadersRead, token);
+        using var response = await client.GetAsync(DownloadUrl, HttpCompletionOption.ResponseHeadersRead, token);
         response.EnsureSuccessStatusCode();
         await using var input = await response.Content.ReadAsStreamAsync(token);
         Directory.CreateDirectory(Path.GetDirectoryName(Package)!);
@@ -67,13 +58,12 @@ internal sealed record AppUpdate(Version Number)
                 last = percent;
             }
         }
-        return checksum;
     }
 
-    public async Task Verify(Stream input, string checksum)
+    public async Task Verify(Stream input)
     {
         string digest = Convert.ToHexStringLower(await SHA256.HashDataAsync(input));
-        if (input.Length == 0 || checksum != $"{digest}  {FileName}")
+        if (input.Length == 0 || digest != Digest)
             throw new InvalidDataException(UiLanguage.T("安装包 SHA256 校验失败，已取消更新。"));
     }
 }
@@ -119,15 +109,14 @@ public partial class MainWindow
         var handler = new HttpClientHandler { UseProxy = state.SystemProxy };
         if (state.SystemProxy && Uri.TryCreate(state.ProxyUrl, UriKind.Absolute, out var proxy))
             handler.Proxy = new System.Net.WebProxy(proxy);
-        using var client = new HttpClient(handler);
+        using var client = new HttpClient(handler) { MaxResponseContentBufferSize = 1024 };
         client.DefaultRequestHeaders.UserAgent.ParseAdd($"PiLite/{AppUpdate.Current.Number}");
         string? package = null;
         bool closed = false;
         void ClosedForUpdate(object? sender, EventArgs e) => closed = true;
         try
         {
-            using var release = JsonDocument.Parse(await client.GetStringAsync(AppUpdate.Latest));
-            var update = AppUpdate.Parse(release.RootElement);
+            var update = AppUpdate.Parse(await client.GetStringAsync(AppUpdate.Latest));
             UpdateStatus.Text = "";
             if (!IsLoaded) return;
             if (update == null)
@@ -144,11 +133,11 @@ public partial class MainWindow
             package = update.Package;
             UpdateStatus.Text = UiLanguage.T("正在下载");
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
-            string checksum = await update.Download(client, text => UpdateStatus.Text = text, timeout.Token);
+            await update.Download(client, text => UpdateStatus.Text = text, timeout.Token);
             UpdateStatus.Text = UiLanguage.T("正在校验…");
             // 校验实际下载的文件，保持只读锁直到启动安装程序。
             using var file = File.OpenRead(package);
-            await update.Verify(file, checksum);
+            await update.Verify(file);
             if (!IsLoaded) return;
             UpdateStatus.Text = "";
             if (!Dialog.InstallUpdate(update.Number, dir)) return;
@@ -164,10 +153,18 @@ public partial class MainWindow
             package = null;
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or InvalidDataException
-            or UnauthorizedAccessException or JsonException or KeyNotFoundException or InvalidOperationException or Win32Exception)
+            or UnauthorizedAccessException or InvalidOperationException or Win32Exception)
         {
-            if (closed) MessageBox.Show(ex.Message, UiLanguage.T("更新失败"));
-            else if (IsLoaded) Dialog.Error("更新失败", ex.Message);
+            UpdateStatus.Text = "";
+            var message = ex switch
+            {
+                HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound } => UiLanguage.T("未找到对应的安装包或校验文件。"),
+                HttpRequestException { StatusCode: { } code } => string.Format(UiLanguage.T("GitHub 请求失败（{0}）。请稍后重试，或从仓库的 Releases 页面手动下载。"), (int)code),
+                HttpRequestException or OperationCanceledException => UiLanguage.T("无法连接 GitHub，请检查网络或代理设置后重试。"),
+                _ => ex.Message
+            };
+            if (closed) MessageBox.Show(message, UiLanguage.T("更新失败"));
+            else if (IsLoaded) Dialog.Error("更新失败", message);
         }
         finally
         {

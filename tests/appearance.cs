@@ -127,6 +127,10 @@ class AppearanceTest
         splitter.RaiseEvent(new DragDeltaEventArgs(40, 0) { RoutedEvent = Thumb.DragDeltaEvent });
         window.UpdateLayout();
         if (Math.Abs(side.ActualWidth - width - 40) > 1) throw new Exception("左分隔线没有实时调整侧栏宽度");
+        var moreButton = (Button)window.FindName("MoreButton");
+        var gap = moreButton.TranslatePoint(new Point(), settings).X - settings.ActualWidth;
+        if (gap is < 2 or > 8 || settings.ActualHeight != moreButton.ActualHeight || ToolTipService.GetPlacement(settings) != PlacementMode.Top)
+            throw new Exception("设置应填满底栏到更多按钮前，等高留间距，提示显示在上方");
         splitter.RaiseEvent(new DragCompletedEventArgs(40, 0, false) { RoutedEvent = Thumb.DragCompletedEvent });
         var model = (Button)window.FindName("Model");
         model.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

@@ -42,8 +42,8 @@
         <Border Width="240" Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
             <DockPanel>
                 <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Height="47">
-                    <Button x:Name="Add" Click="AddProvider" HorizontalContentAlignment="Left" Padding="14,0">
-                        <StackPanel Orientation="Horizontal"><p:Icon Kind="plus" Margin="0,0,5,0"/><TextBlock Text="{DynamicResource '添加 Provider'}"/></StackPanel>
+                    <Button x:Name="Add" Click="AddProvider" HorizontalContentAlignment="Left" Margin="6,8" Padding="8,0">
+                        <StackPanel Orientation="Horizontal"><p:Icon Kind="plus" Width="16" Height="16" Margin="0,0,7,0"/><TextBlock Text="{DynamicResource '添加 Provider'}" VerticalAlignment="Center"/></StackPanel>
                     </Button>
                 </Border>
                 <ScrollViewer VerticalScrollBarVisibility="Auto">

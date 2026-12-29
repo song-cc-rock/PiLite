@@ -97,16 +97,18 @@
                             </Grid>
                         </DockPanel>
                     </Border>
-                    <DockPanel DockPanel.Dock="Bottom" Height="39">
-                        <Button x:Name="MoreButton" DockPanel.Dock="Right" Width="29" Height="28" Margin="5,0,11,0" Click="ShowMore"
+                    <DockPanel DockPanel.Dock="Bottom" Height="32" Margin="6">
+                        <Button x:Name="MoreButton" DockPanel.Dock="Right" Width="32" Margin="4,0,0,0" Click="ShowMore"
+                                ToolTipService.Placement="Top" ToolTipService.VerticalOffset="-5"
                                 ToolTip="{DynamicResource '更多操作'}" AutomationProperties.Name="{DynamicResource '更多操作'}">
                             <p:Icon Kind="more" Width="16" Height="16"/>
                         </Button>
-                        <Button Click="ShowSettings" HorizontalContentAlignment="Left" Padding="18,0" ToolTip="{DynamicResource '设置 (Ctrl+,)'}">
-                            <StackPanel Orientation="Horizontal"><p:Icon Kind="settings" Margin="0,0,7,0"/><TextBlock Text="{DynamicResource '设置'}"/></StackPanel>
-                        </Button>
-                        <TextBlock x:Name="UpdateStatus" Foreground="{DynamicResource Muted}" FontSize="11" VerticalAlignment="Center"
+                        <TextBlock x:Name="UpdateStatus" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" FontSize="11" VerticalAlignment="Center"
                                    TextAlignment="Right" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                        <Button Click="ShowSettings" HorizontalContentAlignment="Left" Padding="8,0"
+                                ToolTipService.Placement="Top" ToolTipService.VerticalOffset="-5" ToolTip="{DynamicResource '设置 (Ctrl+,)'}">
+                            <StackPanel Orientation="Horizontal"><p:Icon Kind="settings" Width="16" Height="16" Margin="0,0,7,0"/><TextBlock Text="{DynamicResource '设置'}" VerticalAlignment="Center"/></StackPanel>
+                        </Button>
                     </DockPanel>
                     <UniformGrid x:Name="SideTabs" DockPanel.Dock="Top" Margin="8,7" Rows="1" Height="29" Visibility="Collapsed">
                         <Button x:Name="SessionsButton" Click="SidePage" Content="{DynamicResource '会话'}"/>

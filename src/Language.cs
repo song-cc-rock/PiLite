@@ -370,6 +370,8 @@ internal static class UiLanguage
         ["正在下载"] = ("正在下載", "Downloading"),
         ["正在校验…"] = ("正在驗證…", "Verifying…"),
         ["更新失败"] = ("更新失敗", "Update failed"),
+        ["GitHub 请求失败（{0}）。请稍后重试，或从仓库的 Releases 页面手动下载。"] = ("GitHub 請求失敗（{0}）。請稍後再試，或從儲存庫的 Releases 頁面手動下載。", "GitHub request failed ({0}). Try again later or download the installer from the repository’s Releases page."),
+        ["无法连接 GitHub，请检查网络或代理设置后重试。"] = ("無法連線至 GitHub，請檢查網路或代理設定後再試。", "Could not reach GitHub. Check your network or proxy settings and try again."),
         ["无法识别正式版本。"] = ("無法辨識正式版本。", "Could not identify a stable release."),
         ["未找到对应的安装包或校验文件。"] = ("找不到對應的安裝程式或驗證檔。", "The installer or checksum file is missing."),
         ["安装包 SHA256 校验失败，已取消更新。"] = ("安裝程式 SHA256 驗證失敗，已取消更新。", "Update canceled. The installer failed SHA256 verification."),
