@@ -318,11 +318,13 @@ internal static class UiLanguage
         ["信任并打开此项目？"] = ("信任並開啟這個專案？", "Trust and open this project?"),
         ["Agent 可读取项目文件，并按所选引擎的权限运行工具。"] = ("Agent 可讀取專案檔案，並依所選引擎的權限執行工具。", "The agent can read project files and run tools with the selected engine’s permissions."),
 
+        ["收起所有文件夹"] = ("收合所有資料夾", "Collapse all folders"),
         ["刷新文件和工作树"] = ("重新整理檔案與工作樹", "Refresh files and worktrees"),
         ["文件"] = ("檔案", "Files"),
         ["打开终端"] = ("開啟終端機", "Open terminal"),
         ["导入文件或文件夹"] = ("匯入檔案或資料夾", "Import files or folders"),
         ["新建文件夹"] = ("新增資料夾", "New folder"),
+        ["隐藏忽略项"] = ("隱藏忽略項目", "Hide ignored items"),
         ["显示忽略项"] = ("顯示忽略項目", "Show ignored items"),
         ["查看变更"] = ("檢視變更", "Show changes"),
         ["{0} 个文件"] = ("{0} 個檔案", "{0} files"),

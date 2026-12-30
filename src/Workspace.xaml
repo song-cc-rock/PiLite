@@ -10,8 +10,8 @@
     </UserControl.Resources>
     <DockPanel>
         <Border DockPanel.Dock="Top" Height="30" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
-            <DockPanel Margin="6,0,9,0" SizeChanged="FitTools">
-                <UniformGrid x:Name="Tools" DockPanel.Dock="Right" Rows="1" Width="168" IsEnabled="False">
+            <DockPanel Margin="6,0,9,0" SizeChanged="FitBranch">
+                <UniformGrid x:Name="Tools" DockPanel.Dock="Right" Rows="1" Width="120" IsEnabled="False">
                     <UniformGrid.Resources>
                         <Style TargetType="Button" BasedOn="{StaticResource FileAction}">
                             <Setter Property="Width" Value="Auto"/>
@@ -21,23 +21,17 @@
                     <Button Click="OpenTerminal" ToolTip="{DynamicResource '打开终端'}">
                         <local:Icon Kind="terminal" Width="13" Height="13"/>
                     </Button>
-                    <Button Click="Import" ToolTip="{DynamicResource '导入文件或文件夹'}">
-                        <local:Icon Kind="upload" Width="13" Height="13"/>
-                    </Button>
-                    <Button Click="NewFolder" ToolTip="{DynamicResource '新建文件夹'}">
-                        <local:Icon Kind="folderPlus" Width="13" Height="13"/>
-                    </Button>
-                    <Button Click="Refresh" ToolTip="{DynamicResource '刷新文件和工作树'}">
-                        <local:Icon Kind="refresh" Width="13" Height="13"/>
-                    </Button>
-                    <Button x:Name="HiddenButton" Click="ToggleHidden" ToolTip="{DynamicResource '显示忽略项'}">
-                        <local:Icon Kind="eye" Width="13" Height="13"/>
-                    </Button>
                     <Button x:Name="ChangesButton" Click="ToggleChanges" ToolTip="{DynamicResource '查看变更'}" IsEnabled="False">
                         <local:Icon Kind="changes" Width="13" Height="13"/>
                     </Button>
                     <Button x:Name="SearchButton" Click="ToggleSearch" ToolTip="{DynamicResource '搜索文件'}">
                         <local:Icon Kind="search" Width="13" Height="13"/>
+                    </Button>
+                    <Button x:Name="CollapseAllButton" Click="CollapseAll" ToolTip="{DynamicResource '收起所有文件夹'}">
+                        <local:Icon Kind="collapseAll" Width="13" Height="13"/>
+                    </Button>
+                    <Button x:Name="WorkspaceMore" Click="ShowWorkspaceMenu" ToolTip="{DynamicResource '更多操作'}">
+                        <local:Icon Kind="more" Width="14" Height="14"/>
                     </Button>
                 </UniformGrid>
                 <Button Click="Toggle" Padding="5,0,7,0" HorizontalAlignment="Left" Height="22" FontSize="11">

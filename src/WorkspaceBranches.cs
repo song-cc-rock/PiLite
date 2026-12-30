@@ -70,7 +70,7 @@ internal sealed partial class Workspace
             if (Location.Text != root || sender is not Button { IsVisible: true } button) return;
             ShowBranch(repo);
             var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom,
-                VerticalOffset = 4, MinWidth = 280, MaxWidth = 500, MaxHeight = 460 };
+                VerticalOffset = 4, MinWidth = 280, MaxWidth = 500, MaxHeight = 260 };
             AddBranches(menu, root, repo);
             AddCreateTree(menu, root, repo.Trees[0].Path);
             menu.IsOpen = true;

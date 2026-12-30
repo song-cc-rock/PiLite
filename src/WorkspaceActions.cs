@@ -65,11 +65,19 @@ internal sealed partial class Workspace
         menu.Items.Add(item);
     }
 
-    void Import(object sender, RoutedEventArgs e)
+    void ShowWorkspaceMenu(object sender, RoutedEventArgs e)
     {
-        var menu = new ContextMenu { PlacementTarget = (Button)sender, Placement = PlacementMode.Bottom, MinWidth = 208, VerticalOffset = 4 };
+        var menu = new ContextMenu { PlacementTarget = WorkspaceMore, Placement = PlacementMode.Bottom, MinWidth = 208, VerticalOffset = 4 };
+        AddAction(menu, "新建文件夹", "folderPlus", () => { BeginEdit(Files); return Task.CompletedTask; });
         AddAction(menu, "上传文件", "document", () => ImportItems(false));
         AddAction(menu, "上传文件夹", "folder", () => ImportItems(true));
+        menu.Items.Add(new Separator());
+        AddAction(menu, "刷新文件和工作树", "refresh", RefreshAsync);
+        AddAction(menu, showHidden ? "隐藏忽略项" : "显示忽略项", "eye", () =>
+        {
+            showHidden = !showHidden;
+            return RenderAsync();
+        });
         menu.IsOpen = true;
     }
 
@@ -102,8 +110,6 @@ internal sealed partial class Workspace
         if (Location.Text == root) await RefreshAsync();
         if (Location.Text == root && errors.Count > 0) ShowProblem(string.Join("\n", errors));
     }
-
-    void NewFolder(object sender, RoutedEventArgs e) => BeginEdit(Files);
 
     void InsertPath(FileSystemInfo file) =>
         Mention?.Invoke(Path.GetRelativePath(Location.Text, file.FullName).Replace('\\', '/') + (file is DirectoryInfo ? "/" : ""));

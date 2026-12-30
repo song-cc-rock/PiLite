@@ -117,8 +117,8 @@ internal sealed partial class Workspace : UserControl
         listing.Dispose();
         listing = new();
         var token = listing.Token;
-        Highlight(HiddenButton, showHidden);
         Highlight(ChangesButton, changes);
+        CollapseAllButton.IsEnabled = !changes || !flat;
         Highlight(SearchButton, SearchBar.Visibility == Visibility.Visible);
         Hint.Visibility = Query.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         ClearQuery.Visibility = Query.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -315,11 +315,26 @@ internal sealed partial class Workspace : UserControl
         else if (node.Tag is DirectoryInfo) node.IsExpanded = !node.IsExpanded;
     }
 
-    void FitTools(object sender, SizeChangedEventArgs e)
+    void CollapseAll(object sender, RoutedEventArgs e)
     {
-        Tools.Width = Math.Clamp(e.NewSize.Width - 70, 140, 168);
-        Branch.MaxWidth = e.NewSize.Width * .55;
+        if (editing != null) return;
+        // 从子目录开始，连同已折叠父节点下保留的展开状态一起清除。
+        void Collapse(ItemsControl parent)
+        {
+            foreach (var node in parent.Items.OfType<TreeViewItem>())
+            {
+                if (node.Tag is not DirectoryInfo folder) continue;
+                Collapse(node);
+                if (changes) collapsedChanges.Add(folder.FullName);
+                node.IsExpanded = false;
+            }
+        }
+        if (!Searching && !changes) expanded.Clear();
+        Collapse(Files);
+        if (Files.Template.FindName("FileScroll", Files) is ScrollViewer scroll) scroll.ScrollToTop();
     }
+
+    void FitBranch(object sender, SizeChangedEventArgs e) => Branch.MaxWidth = e.NewSize.Width * .55;
 
     internal void SetOpen(bool open)
     {
@@ -328,8 +343,6 @@ internal sealed partial class Workspace : UserControl
     }
 
     void Toggle(object sender, RoutedEventArgs e) => SetOpen(Body.Visibility != Visibility.Visible);
-
-    async void Refresh(object sender, RoutedEventArgs e) => await RefreshAsync();
 
     internal async void LocateFolder(string path)
     {
@@ -349,12 +362,6 @@ internal sealed partial class Workspace : UserControl
         var root = Path.TrimEndingDirectorySeparator(Location.Text);
         for (var dir = new DirectoryInfo(path); dir != null && !dir.FullName.Equals(root, StringComparison.OrdinalIgnoreCase); dir = dir.Parent)
             expanded.Add(dir.FullName);
-    }
-
-    async void ToggleHidden(object sender, RoutedEventArgs e)
-    {
-        showHidden = !showHidden;
-        await RenderAsync();
     }
 
     async void ToggleChanges(object sender, RoutedEventArgs e)

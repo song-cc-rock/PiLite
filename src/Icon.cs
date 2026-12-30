@@ -118,6 +118,7 @@ public sealed class Icon : Viewbox
         { "bot", "M5 7H19Q21 7 21 9V18Q21 20 19 20H5Q3 20 3 18V9Q3 7 5 7Z M12 7V3H9 M1 12V15 M23 12V15 M8 12V13 M16 12V13 M9 16H15" },
         { "document", "M6 2H14L20 8V20Q20 22 18 22H6Q4 22 4 20V4Q4 2 6 2Z M14 2V8H20 M8 12H16 M8 16H14" },
         { "refresh", "M21 4V10H15 M21 10A9 9 0 1 0 20.6 15" },
+        { "collapseAll", "M3 16V5Q3 3 5 3H16 M9 7H19Q21 7 21 9V19Q21 21 19 21H9Q7 21 7 19V9Q7 7 9 7Z M11 14H17" },
         { "folderPlus", "M2 7V6Q2 4 4 4H9L12 7H20Q22 7 22 9V18Q22 20 20 20H4Q2 20 2 18Z M9 13H15 M12 10V16" },
         { "chevDown", "M6 9L12 15L18 9" },
         { "chevRight", "M9 6L15 12L9 18" },

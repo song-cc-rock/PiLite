@@ -486,6 +486,20 @@ class AppearanceTest
             window.UpdateLayout();
         }
         ShowFiles(false, null);
+        // 只操作临时树，包含已折叠父目录下仍保留展开状态的子目录。
+        var sample = (UserControl)Activator.CreateInstance(tree.GetType())!;
+        var sampleFiles = (TreeView)sample.FindName("Files");
+        var outer = new TreeViewItem { Tag = new DirectoryInfo("outer") };
+        var inner = new TreeViewItem { Tag = new DirectoryInfo("outer/inner"), IsExpanded = true };
+        var sibling = new TreeViewItem { Tag = new DirectoryInfo("sibling"), IsExpanded = true };
+        outer.Items.Add(inner);
+        sampleFiles.Items.Add(outer);
+        sampleFiles.Items.Add(sibling);
+        var expandedFolders = (HashSet<string>)tree.GetType().GetField("expanded", flags)!.GetValue(sample)!;
+        expandedFolders.Add("unloaded");
+        ((Button)sample.FindName("CollapseAllButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (inner.IsExpanded || sibling.IsExpanded || expandedFolders.Count != 0 || sampleFiles.Items.Count != 2)
+            throw new Exception("一键收起应清除所有层级的展开状态，并保留顶层文件列表");
         // 使用真实文件树模板，避免改动当前工作区的展开和滚动位置。
         var fileTree = new TreeView { Template = ((TreeView)tree.FindName("Files")).Template };
         fileTree.Items.Add(new Border { Height = 500 });
