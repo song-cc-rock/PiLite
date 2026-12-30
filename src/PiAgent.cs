@@ -92,8 +92,33 @@ internal sealed class PiAgent : Agent
             if (entry.TryGetProperty("message", out var message)) branch.Push(message);
             leaf = Field(entry, "parentId");
         }
-        foreach (var message in branch) ShowMessage(message, true);
+        foreach (var message in branch) ShowMessage(message, true, Emit);
         tools.Clear();
+    }
+
+    // 启动 Pi 前在后台一次收集当前分支，避免逐条调度到界面线程。
+    internal List<(string Kind, string Text, string? Detail)> ReadHistory(Session session)
+    {
+        var items = new List<(string, string, string?)>();
+        Action<string, string, string?> collect = (kind, text, detail) => items.Add((kind, text, detail));
+        try
+        {
+            var rows = SessionFiles.Branch(session, false).Rows;
+            while (rows.TryPop(out var line))
+            {
+                using var doc = JsonDocument.Parse(line);
+                if (doc.RootElement.TryGetProperty("message", out var message))
+                    ShowMessage(message, true, collect);
+            }
+            return items;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or
+            JsonException or InvalidOperationException or KeyNotFoundException)
+        {
+            // 旧格式或不完整记录交给 Pi 恢复，不能混用半份历史。
+            return [];
+        }
+        finally { tools.Clear(); }
     }
 
     async Task<string> ReadSessionAsync()
@@ -228,7 +253,7 @@ internal sealed class PiAgent : Agent
                 else if (Field(update, "type") == "thinking_start") Emit("status", "正在思考…");
                 break;
             case "message_end":
-                ShowMessage(message.GetProperty("message"), false);
+                ShowMessage(message.GetProperty("message"), false, Emit);
                 break;
             case "tool_execution_start":
                 var id = Field(message, "toolCallId")!;
@@ -286,7 +311,7 @@ internal sealed class PiAgent : Agent
     static string ToolInput(JsonElement args) =>
         Field(args, "command") ?? Field(args, "path") ?? Field(args, "pattern") ?? Field(args, "query") ?? Field(args, "url") ?? "";
 
-    void ShowReasoning(JsonElement message, JsonElement content, bool history)
+    void ShowReasoning(JsonElement message, JsonElement content, bool history, Action<string, string, string?> output)
     {
         // Pi 的 thinking 可能混有原始推理。只取供应商明确标记为公开摘要的部分。
         foreach (var block in content.EnumerateArray())
@@ -300,7 +325,7 @@ internal sealed class PiAgent : Agent
                     parts.ValueKind != JsonValueKind.Array) continue;
                 foreach (var part in parts.EnumerateArray())
                     if (Field(part, "type") == "summary_text" && Field(part, "text") is { Length: > 0 } summary)
-                        Emit("thinking", summary);
+                        output("thinking", summary, null);
             }
             catch (JsonException) { } // 其他供应商的签名可能不是 JSON。
         }
@@ -319,7 +344,7 @@ internal sealed class PiAgent : Agent
         }
     }
 
-    void ShowMessage(JsonElement message, bool history)
+    void ShowMessage(JsonElement message, bool history, Action<string, string, string?> output)
     {
         var role = Field(message, "role");
         if (role is not ("assistant" or "user" or "toolResult")) return;
@@ -339,33 +364,33 @@ internal sealed class PiAgent : Agent
             tools.Remove(Field(message, "toolCallId")!, out var detail);
             var title = Field(message, "toolName") ?? "工具";
             bool isError = message.GetProperty("isError").GetBoolean();
-            Emit("meta", JsonSerializer.Serialize(new
+            output("meta", JsonSerializer.Serialize(new
             {
                 role, history, timestamp, durationMs, isError, command = Limit(detail ?? "", 16384), output = Limit(text, 32768)
-            }));
-            Emit("tool", isError ? title + "（未完成）" : title, Limit(detail ?? "", 320));
+            }), null);
+            output("tool", isError ? title + "（未完成）" : title, Limit(detail ?? "", 320));
             return;
         }
-        Emit("meta", JsonSerializer.Serialize(new
+        output("meta", JsonSerializer.Serialize(new
         {
             role, history, timestamp, durationMs,
             provider = Field(message, "provider"), model = Field(message, "model"),
             usage = Value("usage"), toolCalls = content.ValueKind == JsonValueKind.Array ?
                 content.EnumerateArray().Count(block => Field(block, "type") == "toolCall") : 0
-        }));
+        }), null);
         if (role == "user")
         {
             if (!history && !showNextUser) return;
             showNextUser = false;
             var images = content.ValueKind != JsonValueKind.Array ? "" : string.Join('\n', content.EnumerateArray()
                 .Where(part => Field(part, "type") == "image").Select(part => Field(part, "data")).OfType<string>());
-            if (text.Length > 0 || images.Length > 0) Emit(role, text, images);
+            if (text.Length > 0 || images.Length > 0) output(role, text, images);
             return;
         }
-        if (role == "assistant" && content.ValueKind == JsonValueKind.Array) ShowReasoning(message, content, history);
-        if (text.Length > 0) Emit(role, text);
+        if (role == "assistant" && content.ValueKind == JsonValueKind.Array) ShowReasoning(message, content, history, output);
+        if (text.Length > 0) output(role, text, null);
         if (role != "assistant") return;
-        if (history)
+        if (history && content.ValueKind == JsonValueKind.Array)
             foreach (var block in content.EnumerateArray())
                 if (Field(block, "type") == "toolCall")
                     tools[Field(block, "id")!] = ToolInput(block.GetProperty("arguments"));

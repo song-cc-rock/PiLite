@@ -3,6 +3,7 @@ RequestExecutionLevel user
 ManifestSupportedOS all
 ManifestLongPathAware true
 SetCompressor /SOLID lzma
+SetCompressorDictSize 2
 
 !include "MUI2.nsh"
 !include "x64.nsh"
@@ -96,6 +97,13 @@ Function .onInit
 !endif
 FunctionEnd
 
+; 同一份清单用于新包排除和覆盖安装清理，避免旧依赖留在原目录。
+!define SKIP_FRAMEWORK ""
+!macro OmitFrameworkFile NAME
+    !define /redef SKIP_FRAMEWORK "${SKIP_FRAMEWORK} /x ${NAME}"
+    Delete "$INSTDIR\app\${NAME}"
+!macroend
+
 Section
     ; 自选位置下只管理专用的 app 子目录，避免接管已有的其他程序。
     ${If} ${FileExists} "$INSTDIR\app\*.*"
@@ -127,8 +135,68 @@ Section
     !if ! /FileExists "dist\PiLite\PiLite.exe"
         !error "请先构建 dist\PiLite\PiLite.exe"
     !endif
-    ; 不分发终端调试符号、源码映射和 TypeScript 开发文件。保留运行代码、资源和许可证。
-    File /r /x *.pdb /x *.map /x *.ts /x *.mts /x *.cts /x *.tsbuildinfo "dist\PiLite\*.*"
+    ; 保留 WPF 动态资源和 AvalonEdit 使用的 WinForms，排除设计器、调试器及未使用的框架组件。
+    !insertmacro OmitFrameworkFile System.Windows.Forms.Design*.dll
+    !insertmacro OmitFrameworkFile System.Drawing.Design.dll
+    !insertmacro OmitFrameworkFile System.Design.dll
+    !insertmacro OmitFrameworkFile mscord*.dll
+    !insertmacro OmitFrameworkFile Microsoft.DiaSymReader.Native.*.dll
+    !insertmacro OmitFrameworkFile createdump.exe
+    !insertmacro OmitFrameworkFile System.Linq.AsyncEnumerable.dll
+    !insertmacro OmitFrameworkFile System.Linq.Parallel.dll
+    !insertmacro OmitFrameworkFile System.Threading.Tasks.Dataflow.dll
+    !insertmacro OmitFrameworkFile System.Formats.Tar.dll
+    !insertmacro OmitFrameworkFile System.Net.Mail.dll
+    !insertmacro OmitFrameworkFile System.Net.HttpListener.dll
+    !insertmacro OmitFrameworkFile System.Net.ServerSentEvents.dll
+    !insertmacro OmitFrameworkFile System.Net.WebSockets*.dll
+    !insertmacro OmitFrameworkFile System.Net.Http.Json.dll
+    !insertmacro OmitFrameworkFile System.IO.Compression.ZipFile.dll
+    Delete "$INSTDIR\app\zh-Hans\System.Windows.Forms.Design.resources.dll"
+    Delete "$INSTDIR\app\zh-Hant\System.Windows.Forms.Design.resources.dll"
+    Delete "$INSTDIR\app\runtime\package-lock.json"
+    File /r /x node_modules /x package-lock.json /x *.pdb ${SKIP_FRAMEWORK} "dist\PiLite\*.*"
+    !define MODULES "dist\PiLite\runtime\node_modules"
+    !define SKIP_DEV "/x *.map /x *.ts /x *.mts /x *.cts /x *.tsbuildinfo"
+    ; 使用压缩后的 Node 入口，不带构建工具、类型包、浏览器兼容层或 Google 分词器依赖。
+    ; 先在同一卷解出完整依赖，再替换安装器管理的目录，避免新旧模块混用。
+    StrCpy $R1 "$INSTDIR\app\runtime\node_modules"
+    ClearErrors
+    GetTempFileName $R0 "$INSTDIR\app\runtime"
+    ${If} ${Errors}
+        Abort "无法创建依赖临时目录。"
+    ${EndIf}
+    Delete "$R0"
+    SetOutPath "$R0\new"
+    File /r ${SKIP_DEV} /x .bin /x .packed /x @esbuild /x @earendil-works /x typebox /x openai /x @google /x @anthropic-ai \
+        /x @types /x undici-types /x json-schema-to-ts /x ts-algebra /x @babel /x dist-types \
+        /x web-streams-polyfill /x @protobufjs /x protobufjs /x long /x dist-es /x scss /x styles \
+        /x README.md /x CHANGELOG.md /x HISTORY.md "${MODULES}\*.*"
+    File /r "${MODULES}\.packed\*.*"
+    ; Pi 的系统提示会引用本地文档与示例，保留正文，跳过独立 CLI 和文档截图。
+    SetOutPath "$R0\new\@earendil-works"
+    File /r ${SKIP_DEV} /x bundle /x exy.png /x interactive-mode.png /x doom-extension.png /x tree-view.png "${MODULES}\@earendil-works\*.*"
+    SetOutPath "$INSTDIR\app"
+    ${If} ${FileExists} "$R1\@earendil-works\pi-coding-agent\package.json"
+    ${AndIf} ${FileExists} "$INSTDIR\Uninstall-PiLite.exe"
+        ClearErrors
+        Rename "$R1" "$R0\old"
+        ${If} ${Errors}
+            RMDir /r "$R0\new"
+            RMDir "$R0"
+            Abort "无法替换运行依赖，请退出 PiLite 后重试。"
+        ${EndIf}
+    ${EndIf}
+    ClearErrors
+    Rename "$R0\new" "$R1"
+    ${If} ${Errors}
+        Rename "$R0\old" "$R1"
+        RMDir /r "$R0\new"
+        RMDir "$R0"
+        Abort "无法安装运行依赖，请检查安装目录。"
+    ${EndIf}
+    RMDir /r "$R0\old"
+    RMDir "$R0"
     ; 旧版升级时移除曾随终端组件安装的调试符号。
     Delete "$INSTDIR\app\Microsoft.Terminal.Control.pdb"
     File "assets\PiDesktop.ico"

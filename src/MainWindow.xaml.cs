@@ -385,14 +385,14 @@ public partial class MainWindow : Window
     async void Select(string root, Session? saved = null, string sidePrompt = "", bool newWorkspace = false)
     {
         // 首次发送要等 Pi 确认接收并登记会话。只保留最后一次切换，不等模型回答。
-        if (connecting || sending)
+        if (sending)
         {
             pendingSelection = () => Select(root, saved, sidePrompt, newWorkspace);
             return;
         }
         pendingSelection = null;
         if (saved != null && !state.Sessions.Contains(saved)) return;
-        if (saved != null && saved == active && busy) { CloseSearch(); Input.Focus(); return; }
+        if (saved != null && saved == active && (busy || connecting)) { CloseSearch(); Input.Focus(); return; }
         if (root.Length > 0)
         {
             if (!Directory.Exists(root)) { Notify("找不到该项目目录。", true); return; }

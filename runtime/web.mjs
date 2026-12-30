@@ -2,16 +2,21 @@ import dns from "node:dns/promises"
 import { aborted } from "node:util"
 import { EnvHttpProxyAgent } from "undici"
 import ipaddr from "ipaddr.js"
-import { compile } from "html-to-text"
 
-const extract = compile({
-  wordwrap: false, limits: { maxDepth: 100 },
-  baseElements: { selectors: ["main", "article"], orderBy: "occurrence" },
-  selectors: [
-    ...["head", "nav", "footer", "script", "style", "noscript", "template", "svg", "img"].map(selector => ({ selector, format: "skip" })),
-    { selector: "a", options: { ignoreHref: true } }
-  ]
-})
+// 首次读取 HTML 时才加载并编译正文提取器，同一会话后续复用。
+let extract
+async function htmlText(html) {
+  const { compile } = await import("html-to-text")
+  extract ??= compile({
+    wordwrap: false, limits: { maxDepth: 100 },
+    baseElements: { selectors: ["main", "article"], orderBy: "occurrence" },
+    selectors: [
+      ...["head", "nav", "footer", "script", "style", "noscript", "template", "svg", "img"].map(selector => ({ selector, format: "skip" })),
+      { selector: "a", options: { ignoreHref: true } }
+    ]
+  })
+  return extract(html)
+}
 
 function publicUrl(value, base) {
   const url = new URL(value, base)
@@ -114,7 +119,7 @@ export const webTools = [
     },
     async execute(_, { url }, signal) {
       const page = await download(publicUrl(url), timeout(signal))
-      const body = (page.type.includes("html") ? extract(page.text) : page.text).trim()
+      const body = (page.type.includes("html") ? await htmlText(page.text) : page.text).trim()
       if (!body) throw Error("未提取到正文，网页可能需要运行脚本。")
       return result(page.url.href + "\n\n" + (body.length > 16000 ? body.slice(0, 16000) + "\n[正文已截断]" : body))
     }

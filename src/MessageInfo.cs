@@ -23,6 +23,21 @@ public partial class MainWindow
         public TextBlock? Summary, CostLabel;
         public int Calls;
         public double? Cost;
+
+        // 收起时只统计步骤和费用。首次展开后释放待渲染内容，后续消息直接显示。
+        List<Action>? pending = [];
+
+        public void RenderWhenExpanded(Action render)
+        {
+            if (pending == null) render();
+            else pending.Add(render);
+        }
+
+        public void Expand()
+        {
+            foreach (var render in pending!) render();
+            pending = null;
+        }
     }
 
     Turn turn = new();
@@ -96,7 +111,7 @@ public partial class MainWindow
         }
     }
 
-    Button Disclosure(DockPanel row, FrameworkElement content, bool tool, Action? load = null)
+    Button Disclosure(DockPanel row, FrameworkElement content, bool tool, bool expanded, Action? load)
     {
         var arrow = new Icon { Kind = tool ? "chevDown" : "chevRight", Margin = tool ? new(6, 0, 0, 0) : new(0, 0, 6, 0) };
         DockPanel.SetDock(arrow, tool ? Dock.Right : Dock.Left);
@@ -114,7 +129,7 @@ public partial class MainWindow
             else arrow.Kind = expand ? "chevDown" : "chevRight";
             content.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
         }
-        SetExpanded(tool ? state.ExpandThinking : state.ExpandSteps);
+        SetExpanded(expanded);
         button.Click += (_, _) =>
         {
             bool expand = content.Visibility == Visibility.Collapsed;
@@ -134,7 +149,8 @@ public partial class MainWindow
             turn.CostLabel = new TextBlock { FontSize = 11.5, Foreground = Theme.Muted };
             turn.CostLabel.SetResourceReference(VisibilityProperty, nameof(state.ShowCost));
             DockPanel.SetDock(turn.CostLabel, Dock.Right);
-            var toggle = Disclosure(new DockPanel { Children = { turn.CostLabel, turn.Summary } }, turn.Steps, false);
+            var toggle = Disclosure(new DockPanel { Children = { turn.CostLabel, turn.Summary } },
+                turn.Steps, false, state.ExpandSteps, turn.Expand);
             AutomationProperties.SetLabeledBy(toggle, turn.Summary);
             toggle.HorizontalAlignment = HorizontalAlignment.Left;
             toggle.Background = Brushes.Transparent;
@@ -150,7 +166,7 @@ public partial class MainWindow
         if (info?.ToolCalls > 0)
         {
             if (info.Usage?.Cost?.Total is double cost) turn.Cost = (turn.Cost ?? 0) + cost;
-            step.Children.Add(Footer(info, null));
+            turn.RenderWhenExpanded(() => step.Children.Add(Footer(info, null)));
         }
         UpdateSummary();
         return turn.Block;
@@ -175,7 +191,8 @@ public partial class MainWindow
     {
         if (turn.Assistant?.ToolCalls > 0)
         {
-            Intermediate().Children.Add(Markdown.Render(text));
+            var panel = Intermediate();
+            turn.RenderWhenExpanded(() => panel.Children.Add(Markdown.Render(text)));
             return;
         }
         UpdateSummary();
@@ -190,6 +207,12 @@ public partial class MainWindow
         if (!thinking) turn.Tool = null;
         var panel = Intermediate();
         if (!thinking && turn.Assistant is not { ToolCalls: > 0 }) { turn.Calls++; UpdateSummary(); }
+        var expanded = state.ExpandThinking;
+        turn.RenderWhenExpanded(() => panel.Children.Add(Detail(title, detail, thinking, info, expanded)));
+    }
+
+    Border Detail(string title, string? detail, bool thinking, MessageInfo? info, bool expanded)
+    {
         var failed = info?.IsError ?? title.EndsWith("（未完成）");
         if (failed) title = title.Replace("（未完成）", UiLanguage.T("（未完成）"));
         var row = Appearance.Monospace(new DockPanel());
@@ -206,7 +229,7 @@ public partial class MainWindow
         row.Children.Add(new TextBlock { Text = detail?.ReplaceLineEndings(" "), Foreground = Theme.Muted,
             FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis });
         var body = Appearance.Monospace(new StackPanel());
-        var button = Disclosure(row, body, true, () =>
+        var button = Disclosure(row, body, true, expanded, () =>
         {
             var output = !thinking && info?.Output == "" ? UiLanguage.T("无输出") : info?.Output;
             foreach (var part in new[] { info?.Command ?? detail, output })
@@ -215,10 +238,10 @@ public partial class MainWindow
                     MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new(6, 0, 6, 6) });
         });
         AutomationProperties.SetName(button, title + " " + detail);
-        panel.Children.Add(new Border { CornerRadius = (CornerRadius)Application.Current.FindResource("HoverRadius"),
+        return new Border { CornerRadius = (CornerRadius)Application.Current.FindResource("HoverRadius"),
             BorderThickness = new(1), Margin = new(0, 2, 0, 6),
             BorderBrush = failed ? Theme.Danger : Theme.Line, Background = thinking ? Theme.Surface : failed ? Theme.DangerBg : Theme.SuccessBg,
-            Child = new StackPanel { Children = { button, body } } });
+            Child = new StackPanel { Children = { button, body } } };
     }
 
     static DockPanel Footer(MessageInfo? info, string? text)

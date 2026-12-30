@@ -1,11 +1,16 @@
 import { realpathSync, statSync } from "node:fs"
 import { isAbsolute, join, relative } from "node:path"
+// 每个会话都常驻一个进程，按需导入，避免经总入口加载交互式终端和可选扩展。
+import { parseArgs } from "./node_modules/@earendil-works/pi-coding-agent/dist/cli/args.js"
+import { getAgentDir } from "./node_modules/@earendil-works/pi-coding-agent/dist/config.js"
 import {
-  createAgentSessionFromServices, createAgentSessionRuntime, createAgentSessionServices,
-  getAgentDir, hasTrustRequiringProjectResources, initTheme, parseArgs, ProjectTrustStore,
-  runRpcMode, SessionManager, SettingsManager
-} from "@earendil-works/pi-coding-agent"
-import { InMemorySettingsStorage } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/settings-manager.js"
+  createAgentSessionFromServices, createAgentSessionRuntime, createAgentSessionServices
+} from "./node_modules/@earendil-works/pi-coding-agent/dist/core/sdk.js"
+import { hasTrustRequiringProjectResources, ProjectTrustStore } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/trust-manager.js"
+import { initTheme } from "./node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js"
+import { runRpcMode } from "./node_modules/@earendil-works/pi-coding-agent/dist/modes/rpc/rpc-mode.js"
+import { SessionManager } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/session-manager.js"
+import { InMemorySettingsStorage, SettingsManager } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/settings-manager.js"
 import { ModelRuntime } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/model-runtime.js"
 import { ModelConfig } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/model-config.js"
 import { FileModelsStore } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/models-store.js"

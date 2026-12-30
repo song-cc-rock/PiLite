@@ -71,7 +71,7 @@ class AppearanceTest
             var storage = state.GetType().GetField("DirectoryPath", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null);
             if (Environment.GetEnvironmentVariable("PILITE_SMOKE") is { Length: > 0 } local && Equals(storage, Path.Combine(local, "PiLite")))
             {
-                CheckRetention(window, state, active.FieldType, local, note);
+                CheckSessions(window, state, active.FieldType, local, note);
                 input.Text = "首页草稿";
                 if (!(bool)typeof(MainWindow).GetMethod("StartWorkspace", flags)!.Invoke(window, null)! ||
                     active.GetValue(window) is not { } session || active.FieldType.GetProperty("Independent")!.GetValue(session) is not true)
@@ -84,6 +84,25 @@ class AppearanceTest
                     throw new Exception("独立工作区应在指定目录创建并保留文字和附件");
                 if (((TextBlock)window.FindName("WelcomeProject")).Text != (string)window.FindResource("选择项目"))
                     throw new Exception("独立对话不应显示临时目录名");
+
+                // 挂起连接，检查界面无需等待 Pi，并模拟连接失败。
+                var opening = typeof(MainWindow).GetField("opening", flags)!;
+                var connect = new TaskCompletionSource<bool>();
+                var messages = (Panel)window.FindName("Messages");
+                var import = state.GetType().GetProperty("ImportPi")!;
+                var original = import.GetValue(state);
+                import.SetValue(state, true);
+                opening.SetValue(window, connect.Task);
+                send.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (input.Text != "" || pictures.Children.Count != 0 || messages.Children.Count != 2)
+                    throw new Exception("连接完成前应同步清空草稿、附件并显示一条消息");
+                connect.SetResult(false);
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+                import.SetValue(state, original);
+                if (input.Text != "首页草稿" || messages.Children.Count != 0 || !send.IsEnabled ||
+                    !Paths(true).SequenceEqual(shots) || !shots.All(File.Exists) || !Paths(false).SequenceEqual([image, note]))
+                    throw new Exception("连接失败应撤回消息及时间栏，并恢复完整草稿");
+
                 var sessions = (System.Collections.IList)state.GetType().GetProperty("Sessions")!.GetValue(state)!;
                 var roots = (List<string>)state.GetType().GetProperty("Roots")!.GetValue(state)!;
                 var older = Activator.CreateInstance(active.FieldType)!;
@@ -138,7 +157,7 @@ class AppearanceTest
             throw new Exception("独立工作区新建对话后应回到空白首页");
     }
 
-    static void CheckRetention(MainWindow window, object state, Type sessionType, string local, string note)
+    static void CheckSessions(MainWindow window, object state, Type sessionType, string local, string note)
     {
         var folder = Path.Combine(local, "PiLite", "sessions");
         var sessions = (System.Collections.IList)state.GetType().GetProperty("Sessions")!.GetValue(state)!;
@@ -202,6 +221,22 @@ class AppearanceTest
             throw new Exception("应仅回收超期普通及已归档会话，保留置顶、新近、无效会话和工作区文件");
         days.SetValue(state, 0);
         sessions.Clear();
+
+        // 复用隔离目录中的会话，未启动 Pi 时也应能读取当前分支。
+        File.AppendAllText(open.Path, "\n" + """
+            {"type":"message","id":"a","parentId":null,"message":{"role":"user","content":[{"type":"image","data":"YWJj"}]}}
+            {"type":"message","id":"b","parentId":"a","message":{"role":"assistant","content":"旁支"}}
+            {"type":"message","id":"c","parentId":"a","message":{"role":"assistant","content":"答复"}}
+            {"type":"session_info","id":"d","parentId":"c","name":"标题"}
+            """);
+        using var client = (IDisposable)Activator.CreateInstance(typeof(MainWindow).GetField("agent", flags)!.FieldType)!;
+        List<(string Kind, string Text, string? Detail)> Read() =>
+            (List<(string, string, string?)>)client.GetType().GetMethod("ReadHistory", flags)!.Invoke(client, [open.Row])!;
+        var history = Read().Where(item => item.Kind != "meta");
+        if (!history.SequenceEqual([("user", "", "YWJj"), ("assistant", "答复", (string?)null)]))
+            throw new Exception("本地回放应保留图片、只显示当前分支");
+        File.AppendAllText(open.Path, "\n{");
+        if (Read().Count != 0) throw new Exception("不完整记录应交给 Pi 恢复，不能显示半份历史");
     }
 
     static IEnumerable<DependencyObject> Children(DependencyObject root)
@@ -488,6 +523,7 @@ class AppearanceTest
         expandSteps.SetValue(state, false);
         expandThinking.SetValue(state, false);
         Emit("meta", """{"role":"assistant","toolCalls":1,"usage":{"cost":{"total":0.12}}}""");
+        Emit("assistant", "先查看 **工作区**");
         Emit("meta", """{"role":"toolResult","command":"git status","output":"clean","durationMs":1700}""");
         Emit("tool", "bash");
         var messages = (StackPanel)window.FindName("Messages");
@@ -567,6 +603,8 @@ class AppearanceTest
         var steps = messages.Children.OfType<StackPanel>().Single();
         if (steps.Visibility != Visibility.Collapsed)
             throw new Exception("中间步骤应收起，最终回答及用量应单独显示");
+        if (Children(steps).Any(c => c is Button or FlowDocumentScrollViewer or TextBlock))
+            throw new Exception("首次展开前不应创建工具按钮、中间回复或用量明细");
         var input = Children(messages).OfType<TextBlock>().Single(t => t.Text == "321");
         if (input.Parent is not StackPanel metric || metric.Children[0] is not Icon { Kind: "arrowUp" })
             throw new Exception("输入用量应使用矢量箭头");
@@ -581,10 +619,17 @@ class AppearanceTest
             if (input.IsVisible != enabled || cost.IsVisible == enabled)
                 throw new Exception("用量开关应独立控制已显示的回答和步骤摘要");
         }
-        messages.Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var stepsButton = messages.Children.OfType<Button>().Single();
+        stepsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Children(steps).OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (!steps.IsVisible || !Children(steps).OfType<TextBox>().Any(t => t.IsVisible && t.Text == "clean"))
             throw new Exception("展开工具应显示执行输出");
+        var intermediate = Children(steps).OfType<FlowDocumentScrollViewer>().Single();
+        stepsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        stepsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (Children(steps).OfType<FlowDocumentScrollViewer>().Single() != intermediate ||
+            !Children(steps).OfType<TextBox>().Any(t => t.IsVisible && t.Text == "clean"))
+            throw new Exception("再次展开应保留中间回复与工具展开状态");
         expandSteps.SetValue(state, true);
         Emit("meta", """{"role":"assistant","toolCalls":1}""");
         Emit("meta", """{"role":"toolResult","command":"git status","output":"clean"}""");
