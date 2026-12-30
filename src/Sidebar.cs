@@ -113,9 +113,10 @@ public partial class MainWindow
             if (saved == active) row.Background = Theme.Selected;
         }
         if (pinned) line.Children.Add(new Icon { Kind = "pin", Width = 12, Height = 12, Margin = new(0, 0, 4, 0) });
-        var entry = RowButton(saved?.Title ?? ProjectName(root), saved == null ? root : $"{saved.Engine} · {saved.Title}");
+        var entry = RowButton(saved?.Title ?? ProjectName(root), saved == null ? (root == "" ? T("独立对话") : root) : $"{saved.Engine} · {saved.Title}");
         entry.Background = Brushes.Transparent;
         if (project) entry.FontWeight = FontWeights.SemiBold;
+        if (project && root == "") entry.Foreground = Theme.Muted;
         ToolTipService.SetPlacement(entry, PlacementMode.Right);
         ToolTipService.SetHorizontalOffset(entry, 8);
         entry.Click += (_, _) => Select(root, saved);
@@ -135,7 +136,7 @@ public partial class MainWindow
             SessionSignal? shown = null;
             void Refresh()
             {
-                var next = saved != null ? Signal(saved) : state.Sessions.Where(s => s.Root == root && s.ArchivedAt == null)
+                var next = saved != null ? Signal(saved) : state.Sessions.Where(s => GroupKey(s) == root && s.ArchivedAt == null)
                     .Select(Signal).DefaultIfEmpty().Max();
                 if (next == shown) return;
                 shown = next;
@@ -181,7 +182,7 @@ public partial class MainWindow
         line.MouseRightButtonUp += (_, e) => { e.Handled = true; OpenMenu(true); };
         line.PreviewKeyDown += (_, e) =>
         {
-            if (e.Key == Key.F2) RenameRow(row, root, saved);
+            if (e.Key == Key.F2 && root != "") RenameRow(row, root, saved);
             else if (e.Key == Key.Apps || e.Key == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift) OpenMenu(false);
             else return;
             e.Handled = true;
@@ -190,7 +191,7 @@ public partial class MainWindow
 
     void SaveSidebar()
     {
-        if (archiveRoot != null && !state.Sessions.Any(s => s.Root == archiveRoot && s.ArchivedAt != null)) archiveRoot = null;
+        if (archiveRoot != null && !state.Sessions.Any(s => GroupKey(s) == archiveRoot && s.ArchivedAt != null)) archiveRoot = null;
         RebuildList();
         UpdateHeading();
         UpdateWelcomeProject();
@@ -322,7 +323,8 @@ public partial class MainWindow
             }
             Add("插入到对话", "chat", () =>
             {
-                if (active == null) Select(root);
+                if (active == null && saved.Independent) { if (!StartWorkspace()) return; }
+                else if (active == null) Select(root);
                 InsertSession(saved);
             }, Key.I, !saved.IsArchive && active?.IsArchive != true && !sending);
             Add("复制会话 ID", "copy", () => CopySessionId(saved), Key.C, !string.IsNullOrWhiteSpace(saved.Id));
@@ -331,6 +333,12 @@ public partial class MainWindow
             return menu;
         }
 
+        if (root == "")
+        {
+            Add("查看已归档", "archive", () => { archiveRoot = root; CloseSearch(); RebuildList(); },
+                count: state.Sessions.Count(s => s.Independent && s.ArchivedAt != null));
+            return menu;
+        }
         bool pinned = state.PinnedRoots.Contains(root);
         Add(pinned ? "取消置顶项目" : "置顶项目", pinned ? "unpin" : "pin", () =>
         {
@@ -356,7 +364,7 @@ public partial class MainWindow
         }, enabled: Directory.Exists(root));
 
         menu.Items.Add(new Separator());
-        var band = state.Roots.Where(r => state.PinnedRoots.Contains(r) == pinned).ToList();
+        var band = ProjectRoots().Where(r => state.PinnedRoots.Contains(r) == pinned).ToList();
         int index = band.IndexOf(root);
         void Move(int offset)
         {
@@ -368,14 +376,14 @@ public partial class MainWindow
         Add("下移", "chevDown", () => Move(1), enabled: index < band.Count - 1);
         Add("折叠其他项目", "chevRight", () =>
         {
-            collapsed.UnionWith(state.Roots);
+            collapsed.UnionWith(ProjectRoots());
             collapsed.Remove(root);
             RebuildList();
-        }, enabled: collapsed.Contains(root) || state.Roots.Any(r => r != root && !collapsed.Contains(r)));
+        }, enabled: collapsed.Contains(root) || ProjectRoots().Any(r => r != root && !collapsed.Contains(r)));
         Add("展开全部项目", "chevDown", () => { collapsed.Clear(); RebuildList(); }, enabled: collapsed.Count > 0);
 
         menu.Items.Add(new Separator());
-        var all = state.Sessions.Where(s => s.Root == root).ToArray();
+        var all = state.Sessions.Where(s => GroupKey(s) == root).ToArray();
         var ready = all.Where(CanBatchArchive).ToArray();
         var cutoff = DateTime.UtcNow.AddDays(-7);
         var older = ready.Where(s => Modified(s) < cutoff).ToArray();
@@ -455,7 +463,7 @@ public partial class MainWindow
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { error = ex.Message; break; }
             }
-            if (active != null && sessions.Contains(active) && !state.Sessions.Contains(active)) Select(root);
+            if (active != null && sessions.Contains(active) && !state.Sessions.Contains(active)) Select(GroupKey(active));
             SaveSidebar();
             if (error != null) Notify(error, true);
         };

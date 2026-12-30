@@ -256,7 +256,24 @@ public partial class MainWindow : Window
         ArrangePanes();
     }
 
-    string ProjectName(string root) => state.ProjectNames.GetValueOrDefault(root) ?? new DirectoryInfo(root).Name;
+    // 空键只用于侧栏分组，打开会话时仍使用它自己的工作目录。
+    static string GroupKey(Session session) => session.Independent ? "" : session.Root;
+
+    string ProjectName(string root) => root == "" ? UiLanguage.T("独立对话") :
+        state.ProjectNames.GetValueOrDefault(root) ?? new DirectoryInfo(root).Name;
+
+    IEnumerable<string> ProjectRoots()
+    {
+        // Roots 同时记录已信任的目录。旧版独立对话删除后可能只剩时间戳目录。
+        var independent = state.Sessions.Where(s => s.Independent).Select(s => s.Root).ToHashSet();
+        if (active is { Independent: true }) independent.Add(active.Root);
+        var projects = state.Sessions.Where(s => !s.Independent).Select(s => s.Root).ToHashSet();
+        if (active is { Independent: false }) projects.Add(active.Root);
+        return state.Roots.Where(root => projects.Contains(root) || !independent.Contains(root) &&
+            !(Path.GetFileName(Path.GetDirectoryName(root)) == "workspaces" &&
+              DateTime.TryParseExact(Path.GetFileName(root), "yyyy-MM-dd HH-mm-ss-fff", null, System.Globalization.DateTimeStyles.None, out _)))
+            .OrderByDescending(state.PinnedRoots.Contains);
+    }
 
     string? archiveRoot;
 
@@ -271,19 +288,24 @@ public partial class MainWindow : Window
             back.Click += (_, _) => { archiveRoot = null; RebuildList(); };
             Projects.Children.Add(back);
         }
-        foreach (string root in state.Roots.OrderByDescending(state.PinnedRoots.Contains))
+        var projects = ProjectRoots().ToList();
+        var groups = state.Sessions.ToLookup(GroupKey);
+        IEnumerable<string> keys = projects;
+        if (groups.Contains("")) keys = keys.Append("");
+        foreach (string root in keys)
         {
             if (archiveRoot != null && archiveRoot != root) continue;
             bool match = root.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
                 ProjectName(root).Contains(filter, StringComparison.OrdinalIgnoreCase);
-            var rows = state.Sessions.Where(s => s.Root == root && (s.ArchivedAt != null) == (archiveRoot != null) &&
-                (match || s.Title.Contains(filter, StringComparison.OrdinalIgnoreCase))).OrderByDescending(s => s.Pinned).ToList();
+            var rows = groups[root].Where(s => (s.ArchivedAt != null) == (archiveRoot != null) &&
+                (match || s.Title.Contains(filter, StringComparison.OrdinalIgnoreCase))).OrderByDescending(s => s.Pinned)
+                .ThenByDescending(s => s.Independent ? Modified(s) : null).ToList();
             if (!match && rows.Count == 0) continue;
             bool hidden = archiveRoot == null && filter == "" && collapsed.Contains(root);
             if (archiveRoot == null) AddSidebarRow(root, null, hidden);
-            if (!hidden) foreach (var saved in rows) AddSidebarRow(root, saved, false);
+            if (!hidden) foreach (var saved in rows) AddSidebarRow(saved.Root, saved, false);
         }
-        OpenLabel.Text = UiLanguage.T(state.Roots.Count == 0 ? "打开项目…" : "打开其他项目…");
+        OpenLabel.Text = UiLanguage.T(projects.Count == 0 ? "打开项目…" : "打开其他项目…");
     }
 
     static Button RowButton(string text, string tip) => new()
@@ -343,7 +365,7 @@ public partial class MainWindow : Window
 
     void Pick(object sender, RoutedEventArgs e)
     {
-        var start = active?.Root ?? state.Roots.FirstOrDefault() ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var start = active is { Independent: false } ? active.Root : ProjectRoots().FirstOrDefault() ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         SetOverlay(new FolderPicker(start, path =>
         {
             SetOverlay(null);
@@ -360,12 +382,12 @@ public partial class MainWindow : Window
 
     Action? pendingSelection;
 
-    async void Select(string root, Session? saved = null, string sidePrompt = "")
+    async void Select(string root, Session? saved = null, string sidePrompt = "", bool newWorkspace = false)
     {
         // 首次发送要等 Pi 确认接收并登记会话。只保留最后一次切换，不等模型回答。
         if (connecting || sending)
         {
-            pendingSelection = () => Select(root, saved, sidePrompt);
+            pendingSelection = () => Select(root, saved, sidePrompt, newWorkspace);
             return;
         }
         pendingSelection = null;
@@ -375,7 +397,7 @@ public partial class MainWindow : Window
         {
             if (!Directory.Exists(root)) { Notify("找不到该项目目录。", true); return; }
             root = state.Roots.Find(p => p.Equals(root, StringComparison.OrdinalIgnoreCase)) ?? root;
-            if (!state.Roots.Contains(root) && !Dialog.Trust(root)) return;
+            if (!newWorkspace && !state.Roots.Contains(root) && !Dialog.Trust(root)) return;
         }
         bool changed = root != active?.Root;
         if (changed)
@@ -393,14 +415,14 @@ public partial class MainWindow : Window
             string from = active?.Root ?? (saved == null && !drafts.ContainsKey((root, null)) ? root : "");
             drafts[(from, active != null && state.Sessions.Contains(active) ? active.Id : null)] = (Input.Text, Attachments(), SelectedApproval);
         }
-        active = root.Length == 0 ? null : saved ?? new Session { Root = root, Model = pendingModel ?? state.DefaultModel, Approval = pendingApproval,
+        active = root.Length == 0 ? null : saved ?? new Session { Root = root, Independent = newWorkspace, Model = pendingModel ?? state.DefaultModel, Approval = pendingApproval,
             OutsideScope = pendingModel != null && state.Disabled.Contains(pendingModel) };
         pendingApproval = Session.NewApproval;
         if (saved != null) saved.Unread = saved.CompletedUnread = false;
         else if (active != null) pendingModel = null;
         if (saved?.ArchivedAt == null) archiveRoot = null;
         if (root.Length > 0 && !state.Roots.Contains(root)) state.Roots.Insert(0, root);
-        collapsed.Remove(root);
+        collapsed.Remove(active == null ? "" : GroupKey(active));
         CloseSearch();
         RebuildList();
         SaveState();
@@ -464,7 +486,7 @@ public partial class MainWindow : Window
 
     void UpdateHeading()
     {
-        Heading.Text = active == null ? "" : ProjectName(active.Root) + "  /  " +
+        Heading.Text = active == null ? "" : ProjectName(GroupKey(active)) + "  /  " +
             (!state.Sessions.Contains(active) && active.Title == "新任务" ? UiLanguage.T("新任务") : active.Title);
     }
 

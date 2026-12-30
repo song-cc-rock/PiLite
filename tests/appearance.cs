@@ -68,6 +68,32 @@ class AppearanceTest
                 if (!Directory.Exists(root) || Path.GetDirectoryName(root) != Path.Combine(temp.FullName, "workspaces") || input.Text != "首页草稿" ||
                     !Paths(true).SequenceEqual(shots) || !Paths(false).SequenceEqual([image, note]))
                     throw new Exception("独立工作区应在指定目录创建并保留文字和附件");
+                if (((TextBlock)window.FindName("WelcomeProject")).Text != (string)window.FindResource("选择项目"))
+                    throw new Exception("独立对话不应显示临时目录名");
+                var sessions = (System.Collections.IList)state.GetType().GetProperty("Sessions")!.GetValue(state)!;
+                var roots = (List<string>)state.GetType().GetProperty("Roots")!.GetValue(state)!;
+                var older = Activator.CreateInstance(active.FieldType)!;
+                active.FieldType.GetProperty("Root")!.SetValue(older, root + "-old");
+                active.FieldType.GetProperty("Independent")!.SetValue(older, true);
+                active.FieldType.GetProperty("Title")!.SetValue(older, "旧对话");
+                active.FieldType.GetProperty("Title")!.SetValue(session, "新对话");
+                active.FieldType.GetProperty("UpdatedAt")!.SetValue(session, DateTime.UtcNow);
+                roots.Add(root + "-old");
+                sessions.Add(older);
+                sessions.Add(session);
+                typeof(MainWindow).GetMethod("RebuildList", flags)!.Invoke(window, null);
+                var list = (Panel)window.FindName("Projects");
+                list.UpdateLayout();
+                var labels = Children(list).OfType<Button>().Select(b => b.Content).OfType<TextBlock>().Select(t => t.Text);
+                if (!labels.SequenceEqual([(string)window.FindResource("独立对话"), "新对话", "旧对话"]))
+                    throw new Exception("独立对话应合并为一组并按最近活动排序");
+                ((Button)window.FindName("StartButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (((Panel)window.FindName("ProjectChoices")).Children.Count != 0)
+                    throw new Exception("项目选择器不应列出独立工作目录");
+                ((Popup)window.FindName("ProjectPopup")).IsOpen = false;
+                sessions.Remove(older);
+                sessions.Remove(session);
+                roots.Remove(root + "-old");
             }
             foreach (var card in pictures.Children.Cast<Border>().ToArray())
             {
