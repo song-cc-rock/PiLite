@@ -278,6 +278,13 @@ public partial class MainWindow : Window
             .OrderByDescending(state.PinnedRoots.Contains);
     }
 
+    List<string> SidebarGroups()
+    {
+        var keys = ProjectRoots().ToList();
+        if (state.Sessions.Any(s => GroupKey(s) == "")) keys.Add("");
+        return keys;
+    }
+
     string? archiveRoot;
 
     void RebuildList()
@@ -291,11 +298,8 @@ public partial class MainWindow : Window
             back.Click += (_, _) => { archiveRoot = null; RebuildList(); };
             Projects.Children.Add(back);
         }
-        var projects = ProjectRoots().ToList();
         var groups = state.Sessions.ToLookup(GroupKey);
-        IEnumerable<string> keys = projects;
-        if (groups.Contains("")) keys = keys.Append("");
-        foreach (string root in keys)
+        foreach (string root in SidebarGroups())
         {
             if (archiveRoot != null && archiveRoot != root) continue;
             bool match = root.Contains(filter, StringComparison.OrdinalIgnoreCase) ||

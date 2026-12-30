@@ -338,8 +338,22 @@ public partial class MainWindow
             return menu;
         }
 
+        var groups = SidebarGroups();
+        void AddGroupActions()
+        {
+            Add("折叠其他项目", "chevRight", () =>
+            {
+                collapsed.UnionWith(groups);
+                collapsed.Remove(root);
+                RebuildList();
+            }, enabled: collapsed.Contains(root) || groups.Any(r => r != root && !collapsed.Contains(r)));
+            Add("展开全部项目", "chevDown", () => { collapsed.Clear(); RebuildList(); }, enabled: groups.Any(collapsed.Contains));
+        }
+
         if (root == "")
         {
+            AddGroupActions();
+            menu.Items.Add(new Separator());
             Add("查看已归档", "archive", () => { archiveRoot = root; CloseSearch(); RebuildList(); },
                 count: state.Sessions.Count(s => s.Independent && s.ArchivedAt != null));
             return menu;
@@ -369,7 +383,7 @@ public partial class MainWindow
         }, enabled: Directory.Exists(root));
 
         menu.Items.Add(new Separator());
-        var band = ProjectRoots().Where(r => state.PinnedRoots.Contains(r) == pinned).ToList();
+        var band = groups.Where(r => r != "" && state.PinnedRoots.Contains(r) == pinned).ToList();
         int index = band.IndexOf(root);
         void Move(int offset)
         {
@@ -379,13 +393,7 @@ public partial class MainWindow
         }
         Add("上移", "chevUp", () => Move(-1), enabled: index > 0);
         Add("下移", "chevDown", () => Move(1), enabled: index < band.Count - 1);
-        Add("折叠其他项目", "chevRight", () =>
-        {
-            collapsed.UnionWith(ProjectRoots());
-            collapsed.Remove(root);
-            RebuildList();
-        }, enabled: collapsed.Contains(root) || ProjectRoots().Any(r => r != root && !collapsed.Contains(r)));
-        Add("展开全部项目", "chevDown", () => { collapsed.Clear(); RebuildList(); }, enabled: collapsed.Count > 0);
+        AddGroupActions();
 
         menu.Items.Add(new Separator());
         var all = state.Sessions.Where(s => GroupKey(s) == root).ToArray();
