@@ -306,7 +306,6 @@ public partial class MainWindow : Window
             if (archiveRoot == null) AddSidebarRow(root, null, hidden);
             if (!hidden) foreach (var saved in rows) AddSidebarRow(saved.Root, saved, false);
         }
-        OpenLabel.Text = UiLanguage.T(projects.Count == 0 ? "打开项目…" : "打开其他项目…");
     }
 
     static Button RowButton(string text, string tip) => new()

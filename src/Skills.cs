@@ -24,7 +24,9 @@ internal static class Skills
     }
 
     // 复用随包 Pi 的项目信任、目录发现、忽略规则和 YAML 解析，不执行技能或安装缺失的软件包。
-    static Skill[] Discover(string? cwd, string[] added)
+    sealed record Prompt(string Name, string Description);
+    sealed record Resources(Skill[] Skills, Prompt[] Prompts);
+    static Resources Discover(string? cwd, string[] added, bool includePrompts = false)
     {
         const string script = """
             import {getAgentDir} from './config.js';
@@ -37,7 +39,7 @@ internal static class Skills
             if(process.argv[1]) settingsManager.setProjectTrusted(new ProjectTrustStore(agentDir).get(cwd) ?? settingsManager.getDefaultProjectTrust()==='always');
             const resources=await new DefaultPackageManager({cwd,agentDir,settingsManager}).resolve();
             const skills=[], seen=new Set();
-            const extra=process.argv.slice(2).map(path=>({path,enabled:true}));
+            const extra=process.argv.slice(3).map(path=>({path,enabled:true}));
             for(const item of [...resources.skills,...extra]){
               if(!item.enabled) continue;
               for(const s of loadSkills({cwd,agentDir,skillPaths:[item.path]}).skills){
@@ -46,14 +48,21 @@ internal static class Skills
                 skills.push({Name:s.name,Description:s.description,File:s.filePath,Scope:item.metadata?.scope==='project'?'项目':'全局'});
               }
             }
-            process.stdout.write(JSON.stringify(skills));
+            const prompts=[];
+            if(process.argv[2]==='commands'){
+              const {loadPromptTemplates}=await import('./core/prompt-templates.js');
+              const promptPaths=resources.prompts.filter(p=>p.enabled).map(p=>p.path);
+              for(const p of loadPromptTemplates({cwd,agentDir,promptPaths,includeDefaults:false}).templates)
+                prompts.push({Name:p.name,Description:p.description ?? ''});
+            }
+            process.stdout.write(JSON.stringify({Skills:skills,Prompts:prompts}));
             """;
         var start = new ProcessStartInfo(Agent.Node)
         {
             WorkingDirectory = Path.Combine(Agent.Runtime, "node_modules", "@earendil-works", "pi-coding-agent", "dist"),
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
             StandardOutputEncoding = Encoding.UTF8, Environment = { ["PI_OFFLINE"] = "1" },
-            ArgumentList = { "--input-type=module", "-e", script, "--", cwd ?? "" }
+            ArgumentList = { "--input-type=module", "-e", script, "--", cwd ?? "", includePrompts ? "commands" : "skills" }
         };
         foreach (var file in added) start.ArgumentList.Add(file);
         using var process = Process.Start(start)!;
@@ -64,7 +73,17 @@ internal static class Skills
             throw new TimeoutException("读取 Pi 技能超时。");
         }
         if (process.ExitCode != 0) throw new InvalidOperationException("无法读取 Pi 技能，请检查 Pi 配置。");
-        return JsonSerializer.Deserialize<Skill[]>(output.GetAwaiter().GetResult())!;
+        return JsonSerializer.Deserialize<Resources>(output.GetAwaiter().GetResult())!;
+    }
+
+    internal static (string Name, string Description, string Source)[] GlobalCommands()
+    {
+        if (!File.Exists(Agent.Node)) return [];
+        var settings = Read();
+        var resources = Discover(null, settings.Added, includePrompts: true);
+        return [.. resources.Skills.Where(s => !settings.Disabled.Contains(s.File, StringComparer.OrdinalIgnoreCase))
+            .Select(s => ("skill:" + s.Name, s.Description, "skill")),
+            .. resources.Prompts.Select(p => (p.Name, p.Description, "prompt"))];
     }
 
     public static string[] Arguments(string cwd)
@@ -72,7 +91,7 @@ internal static class Skills
         var settings = Read();
         if (settings.Disabled.Length == 0)
             return [.. settings.Added.Where(File.Exists).SelectMany(path => new[] { "--skill", path })];
-        var enabled = Discover(cwd, settings.Added).Where(s => !settings.Disabled.Contains(s.File, StringComparer.OrdinalIgnoreCase));
+        var enabled = Discover(cwd, settings.Added).Skills.Where(s => !settings.Disabled.Contains(s.File, StringComparer.OrdinalIgnoreCase));
         return ["--no-skills", .. enabled.SelectMany(s => new[] { "--skill", s.File })];
     }
 
@@ -185,7 +204,7 @@ internal static class Skills
             try
             {
                 var added = file == null ? settings.Added : settings.Added.Append(file).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-                var found = await Task.Run(() => Discover(cwd, added));
+                var found = await Task.Run(() => Discover(cwd, added).Skills);
                 var selected = file == null ? found.FirstOrDefault() : found.FirstOrDefault(s => string.Equals(s.File, file, StringComparison.OrdinalIgnoreCase));
                 if (file != null && selected == null) throw new InvalidDataException("请选择带有描述的有效技能文件，并检查名称是否重复。");
                 if (file != null && !skills.Contains(selected)) Save(settings with { Added = added });

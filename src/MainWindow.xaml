@@ -120,12 +120,7 @@
                         <Grid.RowDefinitions><RowDefinition/><RowDefinition x:Name="TreeRow" Height="Auto"/></Grid.RowDefinitions>
                         <DockPanel x:Name="ProjectList">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <StackPanel Margin="6,8">
-                                    <StackPanel x:Name="Projects"/>
-                                    <Button Click="Pick" Height="28" Padding="5,0,4,0" Margin="0,8,0,0" HorizontalContentAlignment="Left">
-                                        <StackPanel Orientation="Horizontal"><p:Icon Kind="folderPlus" Width="12" Height="12" Margin="0,0,3,0"/><TextBlock x:Name="OpenLabel" Text="{DynamicResource '打开项目…'}"/></StackPanel>
-                                    </Button>
-                                </StackPanel>
+                                <StackPanel x:Name="Projects" Margin="6,8"/>
                             </ScrollViewer>
                         </DockPanel>
                         <p:Workspace Grid.Row="1" x:Name="Tree" Visibility="Collapsed"/>
@@ -182,16 +177,30 @@
                             <TextBlock x:Name="Versions" FontSize="11" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </DockPanel>
-                    <Border Background="{DynamicResource Paper}" CornerRadius="12,12,4,4" Margin="8,0,8,2" Padding="2,0">
-                    <DockPanel Height="36">
+                    <DockPanel HorizontalAlignment="Left" LastChildFill="False" Margin="0,0,0,5">
                         <DockPanel.Resources>
                             <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                                <Setter Property="Height" Value="26"/>
-                                <Setter Property="Padding" Value="6,0"/>
-                                <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
+                                <Setter Property="Height" Value="30"/>
+                                <Setter Property="Padding" Value="10,0"/>
+                                <Setter Property="Background" Value="{DynamicResource Paper}"/>
+                                <Setter Property="FontFamily" Value="{DynamicResource UIFont}"/>
+                                <Setter Property="FontWeight" Value="{DynamicResource UIWeight}"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="15" Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter VerticalAlignment="Center"/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                                <Style.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+                                    <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource Selected}"/></Trigger>
+                                </Style.Triggers>
                             </Style>
                         </DockPanel.Resources>
-                        <Button x:Name="StartButton" Click="ChooseProject" MaxWidth="244" Margin="4,0" Padding="8,0" Foreground="{DynamicResource Muted}">
+                        <Button x:Name="StartButton" Click="ChooseProject" MaxWidth="244" Foreground="{DynamicResource Muted}">
                             <DockPanel>
                                 <p:Icon Kind="folder" Width="14" Height="14"/>
                                 <p:Icon DockPanel.Dock="Right" Kind="chevDown" Width="10" Height="10"/>
@@ -199,7 +208,7 @@
                                            Margin="6,0" TextTrimming="CharacterEllipsis"/>
                             </DockPanel>
                         </Button>
-                        <Button x:Name="WelcomeBranch" Click="ChooseWorktree" HorizontalAlignment="Left" MaxWidth="274" Margin="2,0,0,0"
+                        <Button x:Name="WelcomeBranch" Click="ChooseWorktree" HorizontalAlignment="Left" MaxWidth="274" Margin="6,0,0,0"
                                 ToolTip="{DynamicResource '本地分支和工作树'}" AutomationProperties.Name="{DynamicResource '本地分支和工作树'}">
                             <DockPanel>
                                 <p:Icon Kind="branch" Width="12" Height="12"/>
@@ -209,7 +218,6 @@
                             </DockPanel>
                         </Button>
                     </DockPanel>
-                    </Border>
                 </StackPanel>
                 <Button Grid.Row="1" x:Name="JumpToLatest" Visibility="Collapsed" Click="ShowLatest" Width="31" Height="31"
                         HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,5"

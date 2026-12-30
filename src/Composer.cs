@@ -41,11 +41,16 @@ public partial class MainWindow
 
     void SizeSuggestions() => Suggestions.MaxHeight = Math.Min(ActualHeight * (files ? .48 : .64), files ? 400 : 520);
 
-    async void Suggest(object sender, RoutedEventArgs e)
+    void Suggest(object sender, RoutedEventArgs e)
     {
-        if (inserting || !Input.IsKeyboardFocused) return;
+        if (!inserting && Input.IsKeyboardFocused) RefreshSuggestions();
+    }
+
+    async void RefreshSuggestions()
+    {
         DismissSuggestions();
-        if (active is not { IsArchive: false } session || Input.SelectionLength != 0 ||
+        var session = active;
+        if (session?.IsArchive == true || Input.SelectionLength != 0 ||
             Input.CaretIndex > Input.Text.Length || (!Input.Text.StartsWith('/') && !Input.Text.Contains('@'))) return;
         var before = Input.Text[..Input.CaretIndex];
         files = !before.StartsWith('/') || before.Any(char.IsWhiteSpace) || before.Length != Input.Text.Length;
@@ -59,6 +64,19 @@ public partial class MainWindow
                 if (!match.Success) return;
                 replaceAt = match.Index;
                 var query = before[(replaceAt + 1)..].TrimStart('"');
+                if (session == null)
+                {
+                    foreach (var file in Attachments().Where(a => !a.Temporary && a.Quote == null &&
+                        a.Path.Contains(query, StringComparison.OrdinalIgnoreCase)))
+                        AddFileRow(file.Path.Replace('\\', '/'));
+                    var label = UiLanguage.T("选择本地文件…");
+                    var browse = Suggestion("", new StackPanel { Orientation = Orientation.Horizontal, Children = {
+                        new Icon { Kind = "folder", Margin = new(0, 0, 9, 0) }, new TextBlock { Text = label } } });
+                    System.Windows.Automation.AutomationProperties.SetName(browse, label);
+                    SuggestionRows.Children.Add(browse);
+                    DisplaySuggestions();
+                    return;
+                }
                 if (query.Length > 0) await Task.Delay(70, request.Token);
                 var paths = await Task.Run(() => FileSuggestions.Find(session.Root, query, request.Token), request.Token);
                 if (request.IsCancellationRequested) return;
@@ -75,8 +93,12 @@ public partial class MainWindow
                 if (commands == null)
                 {
                     await Task.Delay(90, request.Token);
-                    if (!await Connect() || request.IsCancellationRequested || active != session || agent == null) return;
-                    commands ??= agent.CommandsAsync();
+                    if (session == null) commands ??= Task.Run(Skills.GlobalCommands);
+                    else
+                    {
+                        if (!await Connect() || request.IsCancellationRequested || active != session || agent == null) return;
+                        commands ??= agent.CommandsAsync();
+                    }
                 }
                 var extra = await commands;
                 if (request.IsCancellationRequested) return;
@@ -87,7 +109,8 @@ public partial class MainWindow
             DisplaySuggestions();
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
-        catch (Exception ex) when (ex is IOException or TimeoutException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or TimeoutException or InvalidOperationException or InvalidDataException
+            or UnauthorizedAccessException or System.Text.Json.JsonException or System.ComponentModel.Win32Exception)
         {
             if (!request.IsCancellationRequested) { commands = null; Notify(ex.Message, true); }
         }
@@ -97,7 +120,7 @@ public partial class MainWindow
     void DisplaySuggestions()
     {
         var count = suggestions.Count;
-        SuggestionTitle.Text = string.Format(UiLanguage.T(files ? "文件 · {0} 个匹配项" : "斜杠命令 · {0} 个命令"), count);
+        SuggestionTitle.Text = files && active == null ? UiLanguage.T("引用文件") : string.Format(UiLanguage.T(files ? "文件 · {0} 个匹配项" : "斜杠命令 · {0} 个命令"), count);
         if (Suggestions.IsVisible) return;
         SizeSuggestions();
         Suggestions.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -202,6 +225,18 @@ public partial class MainWindow
 
     void InsertSuggestion(string value)
     {
+        if (files && value.Length == 0)
+        {
+            DismissSuggestions();
+            var picker = new Microsoft.Win32.OpenFileDialog { Title = UiLanguage.T("引用文件") };
+            inserting = true;
+            try
+            {
+                if (picker.ShowDialog(this) != true) return;
+                value = picker.FileName.Replace('\\', '/');
+            }
+            finally { Input.Focus(); inserting = false; }
+        }
         var directory = files && value.EndsWith('/');
         var quote = files && (value.Contains(' ') || Input.Text.AsSpan(replaceAt).StartsWith("@\""));
         var text = !files ? value : quote ? "@\"" + value + (directory ? "" : "\"") : "@" + value;

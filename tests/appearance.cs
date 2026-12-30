@@ -33,6 +33,20 @@ class AppearanceTest
         if (((FrameworkElement)window.FindName("FullAccessShield")).Visibility != Visibility.Visible)
             throw new Exception("首页默认完全访问，应显示权限盾牌");
 
+        var refresh = typeof(MainWindow).GetMethod("RefreshSuggestions", flags)!;
+        var choices = (List<Button>)typeof(MainWindow).GetField("suggestions", flags)!.GetValue(window)!;
+        input.Text = "/sess";
+        input.CaretIndex = input.Text.Length;
+        refresh.Invoke(window, null);
+        if (!choices.Any(b => Equals(b.Tag, "/session"))) throw new Exception("首页应支持斜杠命令补全");
+        input.Text = "查看 @";
+        input.CaretIndex = input.Text.Length;
+        refresh.Invoke(window, null);
+        if (choices.Count != 1 || !Equals(choices[0].Tag, "") || active.GetValue(window) != null)
+            throw new Exception("首页 @ 应提供本地文件选择，不应创建工作区");
+        input.Clear();
+        refresh.Invoke(window, null);
+
         var chat = state.GetType().GetProperty("ChatDirectory")!;
         var previous = chat.GetValue(state);
         var temp = Directory.CreateTempSubdirectory("pilite-home-");

@@ -82,7 +82,7 @@ internal static class UiLanguage
         ["设置 (Ctrl+,)"] = ("設定 (Ctrl+,)", "Settings (Ctrl+,)"),
         ["搜索项目和会话"] = ("搜尋專案和對話", "Search projects and chats"),
         ["打开项目…"] = ("開啟專案…", "Open project…"),
-        ["打开其他项目…"] = ("開啟其他專案…", "Open another project…"),
+        ["选择本地文件…"] = ("選擇本機檔案…", "Choose a local file…"),
         ["置顶项目"] = ("釘選專案", "Pin project"),
         ["取消置顶项目"] = ("取消釘選專案", "Unpin project"),
         ["重命名…"] = ("重新命名…", "Rename…"),
