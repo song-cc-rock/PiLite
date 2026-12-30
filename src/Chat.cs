@@ -264,13 +264,21 @@ public partial class MainWindow
             message.SetResourceReference(Control.FontSizeProperty, "ChatSize");
             body.Children.Add(message);
         }
+        bool hasFooter = text.Length > 0 || turn.Started != null;
         var bubble = new Border { HorizontalAlignment = HorizontalAlignment.Right,
             Background = Theme.Paper, CornerRadius = new(12),
             Padding = new(13, 10, 13, 10), BorderThickness = new(1), BorderBrush = Theme.Line,
-            Margin = new(24, 5, 0, turn.Started == null ? 21 : 6), Child = body };
+            Margin = new(24, 5, 0, hasFooter ? 4 : 21), Child = body };
         bubble.SetResourceReference(MaxWidthProperty, "BubbleWidth");
         Messages.Children.Add(bubble);
-        if (turn.Started is long timestamp) Messages.Children.Add(MessageTime(timestamp));
+        if (hasFooter)
+        {
+            var footer = new StackPanel { Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 0, 0, 12) };
+            if (text.Length > 0) footer.Children.Add(CopyButton(text));
+            if (turn.Started is long timestamp) footer.Children.Add(MessageTime(timestamp));
+            Messages.Children.Add(footer);
+        }
         Welcome.Visibility = Visibility.Collapsed;
     }
 

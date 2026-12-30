@@ -37,12 +37,11 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Grid Background="Transparent">
-                            <Border x:Name="Tab" Margin="3,7" CornerRadius="7"/>
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             <Border x:Name="Mark" Background="{DynamicResource Accent}" Width="24" Height="2" CornerRadius="1" VerticalAlignment="Bottom" Visibility="Hidden"/>
                         </Grid>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tab" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
                                 <Setter Property="FontWeight" Value="SemiBold"/>
@@ -111,11 +110,11 @@
                                     <Setter Property="Template">
                                         <Setter.Value>
                                             <ControlTemplate TargetType="ToggleButton">
-                                                <Border x:Name="Key" Background="Transparent" Padding="10,4" CornerRadius="4" MinHeight="26">
+                                                <Border x:Name="Key" Background="Transparent" Padding="10,4" CornerRadius="{StaticResource HoverRadius}" MinHeight="26">
                                                     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                 </Border>
                                                 <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Key" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+                                                    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Trigger>
                                                     <Trigger Property="IsChecked" Value="True">
                                                         <Setter TargetName="Key" Property="Background" Value="{DynamicResource Selected}"/>
                                                         <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
@@ -268,7 +267,7 @@
                                         <Setter Property="Template">
                                             <Setter.Value>
                                                 <ControlTemplate TargetType="RadioButton">
-                                                    <Border x:Name="Row" Padding="10,0" Background="Transparent" CornerRadius="5" Height="44" Margin="0,2">
+                                                    <Border x:Name="Row" Padding="10,0" Background="Transparent" CornerRadius="{StaticResource HoverRadius}" Height="44" Margin="0,2">
                                                         <DockPanel VerticalAlignment="Center">
                                                             <TextBlock Text="{TemplateBinding Tag}" DockPanel.Dock="Right" FontFamily="{DynamicResource MonoFont}" FontWeight="{DynamicResource MonoWeight}" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
                                                             <Border x:Name="Ring" BorderThickness="1" BorderBrush="{DynamicResource Line}" CornerRadius="8" Width="16" Height="16" Padding="3" Margin="0,0,10,0">

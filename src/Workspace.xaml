@@ -66,7 +66,7 @@
                                    TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Ink}"/>
                     </DockPanel>
                 </Button>
-                <Border CornerRadius="7" Background="{DynamicResource Hover}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="9,0">
+                <Border CornerRadius="{StaticResource HoverRadius}" Background="{DynamicResource Hover}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="9,0">
                     <TextBlock x:Name="Location" VerticalAlignment="Center" Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis"/>
                 </Border>
             </DockPanel>
@@ -124,7 +124,7 @@
                             <Setter.Value>
                                 <ControlTemplate TargetType="TreeViewItem">
                                     <StackPanel>
-                                        <Border x:Name="PART_Header" Height="24" Background="Transparent" CornerRadius="4"
+                                        <Border x:Name="PART_Header" Height="24" Background="Transparent" CornerRadius="{StaticResource HoverRadius}"
                                                 MouseLeftButtonDown="OpenRow" MouseRightButtonUp="RowMenu"
                                                 Padding="{TemplateBinding Padding}" Cursor="Hand">
                                             <DockPanel>

@@ -70,7 +70,7 @@ public partial class MainWindow
         var local = DateTimeOffset.FromUnixTimeMilliseconds(timestamp).ToLocalTime();
         var label = new TextBlock { Text = TimeLabel(local), ToolTip = local.ToString("G"),
             FontSize = 10.5, Foreground = Theme.Muted, HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Center, Margin = new(6, 0, 0, 12) };
+            VerticalAlignment = VerticalAlignment.Center, Margin = new(6, 0, 0, 0) };
         void Refresh(object? sender, EventArgs e) => label.Text = TimeLabel(local);
         label.Loaded += (_, _) => { label.Text = TimeLabel(local); Midnight.Tick += Refresh; };
         label.Unloaded += (_, _) => Midnight.Tick -= Refresh;
@@ -215,7 +215,8 @@ public partial class MainWindow
                     MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new(6, 0, 6, 6) });
         });
         AutomationProperties.SetName(button, title + " " + detail);
-        panel.Children.Add(new Border { CornerRadius = new(7), BorderThickness = new(1), Margin = new(0, 2, 0, 6),
+        panel.Children.Add(new Border { CornerRadius = (CornerRadius)Application.Current.FindResource("HoverRadius"),
+            BorderThickness = new(1), Margin = new(0, 2, 0, 6),
             BorderBrush = failed ? Theme.Danger : Theme.Line, Background = thinking ? Theme.Surface : failed ? Theme.DangerBg : Theme.SuccessBg,
             Child = new StackPanel { Children = { button, body } } });
     }
@@ -226,7 +227,6 @@ public partial class MainWindow
         if (text != null && info?.Timestamp is long timestamp)
         {
             var time = MessageTime(timestamp);
-            time.Margin = new(6, 0, 0, 0);
             DockPanel.SetDock(time, Dock.Right);
             footer.Children.Add(time);
         }
@@ -251,21 +251,23 @@ public partial class MainWindow
             if (usage.CacheWrite > 0) Tokens("缓存写入", usage.CacheWrite, nameof(Preferences.ShowCache), prefix: "W");
             if (usage.Cost?.Total is > 0) Add($"${usage.Cost.Total:F4}", UiLanguage.T("估算费用"), nameof(Preferences.ShowCost));
         }
-        if (text != null)
-        {
-            var label = new TextBlock { Text = UiLanguage.T("复制"), FontSize = 11 };
-            var copy = new Button { Content = new StackPanel { Orientation = Orientation.Horizontal, Children = {
-                new Icon { Kind = "copy", Width = 12, Height = 12, Margin = new(0, 0, 4, 0) }, label } } };
-            AutomationProperties.SetName(copy, label.Text);
-            copy.Click += async (_, _) =>
-            {
-                try { Clipboard.SetText(text); label.Text = UiLanguage.T("已复制"); }
-                catch (System.Runtime.InteropServices.COMException) { label.Text = UiLanguage.T("剪贴板正忙，请重试。"); }
-                await Task.Delay(1500);
-                label.Text = UiLanguage.T("复制");
-            };
-            row.Children.Add(copy);
-        }
+        if (text != null) row.Children.Add(CopyButton(text));
         return footer;
+    }
+
+    static Button CopyButton(string text)
+    {
+        var label = new TextBlock { Text = UiLanguage.T("复制"), FontSize = 11 };
+        var copy = new Button { Background = Brushes.Transparent, Content = new StackPanel { Orientation = Orientation.Horizontal, Children = {
+            new Icon { Kind = "copy", Width = 12, Height = 12, Margin = new(0, 0, 4, 0) }, label } } };
+        AutomationProperties.SetName(copy, label.Text);
+        copy.Click += async (_, _) =>
+        {
+            try { Clipboard.SetText(text); label.Text = UiLanguage.T("已复制"); }
+            catch (System.Runtime.InteropServices.COMException) { label.Text = UiLanguage.T("剪贴板正忙，请重试。"); }
+            await Task.Delay(1500);
+            label.Text = UiLanguage.T("复制");
+        };
+        return copy;
     }
 }

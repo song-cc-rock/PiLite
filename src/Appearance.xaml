@@ -15,8 +15,8 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Grid>
-                            <Border x:Name="Ring" Margin="-4" CornerRadius="13" BorderThickness="2"/>
-                            <Border Background="{TemplateBinding Background}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="9">
+                            <Border x:Name="Ring" Margin="-4" CornerRadius="8" BorderThickness="2"/>
+                            <Border Background="{TemplateBinding Background}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="{StaticResource HoverRadius}">
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
                         </Grid>

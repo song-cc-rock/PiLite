@@ -48,7 +48,7 @@
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="ListBoxItem">
-                                        <Border x:Name="Row" Background="Transparent" Height="30" CornerRadius="7" Padding="12,0">
+                                        <Border x:Name="Row" Background="Transparent" Height="30" CornerRadius="{StaticResource HoverRadius}" Padding="12,0">
                                             <DockPanel>
                                                 <p:Icon Kind="folder" Margin="0,0,8,0"/>
                                                 <TextBlock Text="{Binding Name}" ToolTip="{Binding FullName}" Foreground="{DynamicResource Ink}"

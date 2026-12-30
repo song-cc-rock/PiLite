@@ -252,7 +252,7 @@ class AppearanceTest
         if (System.Windows.Shell.WindowChrome.GetWindowChrome(window).CornerRadius.TopLeft == 0)
             throw new Exception("窗口缺少圆角回退");
         var project = new Border { Style = (Style)window.FindResource("ProjectRow") };
-        if (project.CornerRadius.TopLeft != 7) throw new Exception("项目组需要整行圆角");
+        if (project.CornerRadius != new CornerRadius(4)) throw new Exception("项目组应使用统一的小圆角");
         var tip = new ToolTip { Content = @"D:\Projects\设置" };
         tip.Measure(new Size(480, 160));
         if (VisualTreeHelper.GetChild(tip, 0) is not Border { Child: TextBlock text } || text.Text != (string)tip.Content)
@@ -438,6 +438,17 @@ class AppearanceTest
         var stopButton = (Button)window.FindName("Stop");
         var queueRows = (StackPanel)window.FindName("QueueRows");
         var transcript = (StackPanel)window.FindName("Messages");
+        var addUser = typeof(MainWindow).GetMethod("AddUser", flags)!;
+        addUser.Invoke(window, ["用户消息", false, null]);
+        var userFooter = (StackPanel)transcript.Children[transcript.Children.Count - 1];
+        if (userFooter.HorizontalAlignment != HorizontalAlignment.Right || userFooter.Children.Count != 2 ||
+            userFooter.Children[0] is not Button copyMessage || userFooter.Children[1] is not TextBlock ||
+            System.Windows.Automation.AutomationProperties.GetName(copyMessage) != (string)window.FindResource("复制"))
+            throw new Exception("用户气泡下方应在时间左侧提供复制按钮");
+        copyMessage.ApplyTemplate();
+        if (VisualTreeHelper.GetChild(copyMessage, 0) is not Border copyBorder || copyBorder.CornerRadius != project.CornerRadius)
+            throw new Exception("复制按钮和侧栏应使用同一悬停圆角");
+        transcript.Children.RemoveRange(transcript.Children.Count - 2, 2);
         int beforeQueue = transcript.Children.Count;
         Emit("started", "");
         if (sendButton.Visibility != Visibility.Collapsed || stopButton.Visibility != Visibility.Visible || stopButton.Width != stopButton.Height)
