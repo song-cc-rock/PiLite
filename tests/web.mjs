@@ -1,7 +1,17 @@
 import assert from "node:assert/strict"
 import dns from "node:dns/promises"
+import { registerHooks } from "node:module"
 import { isIP } from "node:net"
-import { webTools } from "../runtime/web.mjs"
+
+// 注册工具、搜索和读取纯文本都不应加载 HTML 解析器。
+let loaded = false
+const hook = registerHooks({
+  resolve(name, context, next) {
+    if (name === "html-to-text") loaded = true
+    return next(name, context)
+  }
+})
+const { webTools } = await import("../runtime/web.mjs")
 
 const search = query => webTools[0].execute("test", { query })
 const read = (url, signal) => webTools[1].execute("test", { url }, signal)
@@ -39,15 +49,18 @@ try {
   assert.equal(hits, 1)
   const results = (await search("中文 & C++")).content[0].text
   assert(results.includes("标题\n" + page + "\n摘要") && !results.includes("javascript:"))
-  const text = (await read("https://example.org/")).content[0].text
-  assert(text.includes(page) && text.includes("中文 & 正文") && !/脚本|导航/.test(text))
   assert.match((await read("https://example.org/text")).content[0].text, /已截断/)
+  assert.equal(loaded, false)
+  const text = (await read("https://example.org/")).content[0].text
+  assert.equal(loaded, true)
+  assert(text.includes(page) && text.includes("中文 & 正文") && !/脚本|导航/.test(text))
   await assert.rejects(read("https://example.org/loop"), /重定向/)
   await assert.rejects(read("https://example.org/error"), /HTTP 403/)
   await assert.rejects(read("https://example.org/binary"), /文本/)
   await assert.rejects(read("https://example.org/large"), /3 MB/)
   console.log("网页工具离线验证通过。")
 } finally {
+  hook.deregister()
   dns.lookup = lookup
   globalThis.fetch = request
 }
