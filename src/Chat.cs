@@ -249,7 +249,7 @@ public partial class MainWindow
         popup.IsOpen = true;
     }
 
-    void AddUser(string text, bool history = false, string[]? pictures = null)
+    (Border Bubble, StackPanel? Footer) AddUser(string text, bool history = false, string[]? pictures = null)
     {
         if (!history) turn = new() { Started = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
         var body = new StackPanel();
@@ -289,15 +289,17 @@ public partial class MainWindow
             Margin = new(24, 5, 0, hasFooter ? 4 : 21), Child = body };
         bubble.SetResourceReference(MaxWidthProperty, "BubbleWidth");
         Messages.Children.Add(bubble);
+        StackPanel? footer = null;
         if (hasFooter)
         {
-            var footer = new StackPanel { Orientation = Orientation.Horizontal,
+            footer = new StackPanel { Orientation = Orientation.Horizontal,
                 HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 0, 0, 12) };
             if (text.Length > 0) footer.Children.Add(CopyButton(text));
             if (turn.Started is long timestamp) footer.Children.Add(MessageTime(timestamp));
             Messages.Children.Add(footer);
         }
         Welcome.Visibility = Visibility.Collapsed;
+        return (bubble, footer);
     }
 
     // 仅在向上翻页时为更早的消息创建 WPF 文档。
@@ -450,16 +452,16 @@ public partial class MainWindow
             {
                 if (connecting) await Connect();
                 Disconnect();
-                sending = true;
             }
             return await Connect() && active == session && Input.Text == draft && Attachments().SequenceEqual(attachments);
         }
         finally { sending = false; UpdateControls(); }
     }
 
-    static void ValidatePictures(PiAgent client, string model, string[] pictures)
+    static void ValidatePictures(PiAgent? client, string? model, string[] pictures)
     {
-        if (pictures.Length != 0 && client.Models.Any(m => m.Id == model && !m.SupportsImages))
+        if (pictures.Length == 0) return;
+        if (client?.Models.Any(m => m.Id == model && !m.SupportsImages) == true)
             throw new InvalidOperationException(UiLanguage.T("当前模型不支持图片，请切换模型。"));
         if (pictures.Sum(path => new FileInfo(path).Length) > ImageLimit)
             throw new InvalidOperationException(UiLanguage.T("每次发送的图片合计不能超过 20 MB。"));
@@ -476,39 +478,49 @@ public partial class MainWindow
         DismissSuggestions();
         if (await RunCommand()) return;
         if (!state.HasProviders) { ShowSettings(Model, e); return; }
-        if (!await ConnectForInput() || agent == null || active == null) return;
-        if (active.Model == null || !EnabledModels.Contains(active.Model)) { SelectModel(Model, e); return; }
-        string text = Input.Text.Trim();
+        if (active == null) return;
+        var session = active;
+        string draft = Input.Text, text = draft.Trim();
         var attachments = Attachments();
         var pictures = attachments.Where(a => a.Image).Select(a => a.Path).ToArray();
         var quotes = attachments.Where(a => !a.Image).Select(a => a.Prompt);
         var prompt = string.Join("\n\n", quotes.Prepend(text)).Trim();
         bool steer = busy;
-        bool queued = steer && state.QueueWhileBusy;
-        var client = agent;
+        var welcome = Welcome.Visibility;
+        var previous = turn;
+        (Border Bubble, StackPanel? Footer)? pending = null;
+        bool chooseModel = false;
         try
         {
-            ValidatePictures(client, active.Model, pictures);
-            if (queued)
+            var ready = connecting || reconnect && !steer ? null : agent;
+            ValidatePictures(ready, session.Model, pictures);
+            if (steer && state.QueueWhileBusy)
             {
-                Enqueue(active, text, prompt, attachments);
+                Enqueue(session, text, prompt, attachments);
                 Input.Clear();
                 Pictures.Children.Clear();
                 return;
             }
-            busy = sending = follow = true;
-            // Pi 接收成功前保留完整草稿，防止发送失败时旧引用混入下一条消息。
-            Input.IsReadOnly = true;
-            active.Compaction = null;
-            UpdateControls();
-            Notify(UiLanguage.T(steer ? "正在补充指令…" : "正在处理…"));
+            // 同一帧移交草稿和气泡。确认接收前保留原文和临时截图，失败时只撤回本条。
+            Input.IsReadOnly = sending = follow = true;
+            var connection = Connect();
             string display = SessionFiles.CompactQuotes(prompt);
-            AddUser(display, pictures: pictures);
-            await client.SendAsync(prompt, active.Model, active.Effort, pictures, steer);
-            if (client != agent) return;
+            pending = AddUser(display, pictures: pictures);
             Input.Clear();
             Pictures.Children.Clear();
+            if (!connection.IsCompleted) UpdateControls();
+            if (!await connection || agent == null || active != session) return;
+            if (session.Model == null || !EnabledModels.Contains(session.Model)) { chooseModel = true; return; }
+            var client = agent;
+            if (client != ready) ValidatePictures(client, session.Model, pictures);
+            busy = true;
+            session.Compaction = null;
+            UpdateControls();
+            Notify(UiLanguage.T(steer ? "正在补充指令…" : "正在处理…"));
+            await client.SendAsync(prompt, session.Model, session.Effort, pictures, steer);
+            pending = null;
             foreach (var attachment in attachments) DeleteScreenshot(attachment);
+            if (client != agent) return;
             if (!state.Sessions.Remove(active) && active.Title == "新任务")
             {
                 active.Title = SessionFiles.MessageTitle(text.Length > 0 ? text : display);
@@ -524,11 +536,27 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            if (client != agent) return;
+            if (active != session) return;
             if (!steer) { busy = false; ClearTools(); }
             Notify(ex.Message, true);
         }
-        finally { Input.IsReadOnly = sending = false; UpdateControls(); Input.Focus(); }
+        finally
+        {
+            if (pending is { } item && active == session)
+            {
+                Messages.Children.Remove(item.Bubble);
+                if (item.Footer != null) Messages.Children.Remove(item.Footer);
+                turn = previous;
+                if (Messages.Children.Count == 0) Welcome.Visibility = welcome;
+                Input.Text = draft;
+                Input.CaretIndex = draft.Length;
+                foreach (var attachment in attachments) AddAttachment(attachment);
+            }
+            Input.IsReadOnly = sending = false;
+            UpdateControls();
+            if (chooseModel) SelectModel(Model, e);
+            else Input.Focus();
+        }
     }
 
     async void Interrupt(object sender, RoutedEventArgs e)

@@ -70,6 +70,25 @@ class AppearanceTest
                     throw new Exception("独立工作区应在指定目录创建并保留文字和附件");
                 if (((TextBlock)window.FindName("WelcomeProject")).Text != (string)window.FindResource("选择项目"))
                     throw new Exception("独立对话不应显示临时目录名");
+
+                // 挂起连接，检查界面无需等待 Pi，并模拟连接失败。
+                var opening = typeof(MainWindow).GetField("opening", flags)!;
+                var connect = new TaskCompletionSource<bool>();
+                var messages = (Panel)window.FindName("Messages");
+                var import = state.GetType().GetProperty("ImportPi")!;
+                var original = import.GetValue(state);
+                import.SetValue(state, true);
+                opening.SetValue(window, connect.Task);
+                send.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (input.Text != "" || pictures.Children.Count != 0 || messages.Children.Count != 2)
+                    throw new Exception("连接完成前应同步清空草稿、附件并显示一条消息");
+                connect.SetResult(false);
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+                import.SetValue(state, original);
+                if (input.Text != "首页草稿" || messages.Children.Count != 0 || !send.IsEnabled ||
+                    !Paths(true).SequenceEqual(shots) || !shots.All(File.Exists) || !Paths(false).SequenceEqual([image, note]))
+                    throw new Exception("连接失败应撤回消息及时间栏，并恢复完整草稿");
+
                 var sessions = (System.Collections.IList)state.GetType().GetProperty("Sessions")!.GetValue(state)!;
                 var roots = (List<string>)state.GetType().GetProperty("Roots")!.GetValue(state)!;
                 var older = Activator.CreateInstance(active.FieldType)!;
