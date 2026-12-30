@@ -48,14 +48,16 @@ internal partial class Dialog : Window
 
     public enum UpdateChoice { Later, Restart, CloseApp }
 
-    public static UpdateChoice InstallUpdate(Version version)
+    public static UpdateChoice InstallUpdate(Version version, string? workspace, string chatRoot)
     {
-        var dialog = new Dialog("更新已就绪", UiLanguage.T("将在原目录升级，保留设置和会话。") + "\n" +
-            UiLanguage.T("更新会停止正在运行的任务并关闭终端，请先保存工作区。") + "\n\n" +
-            UiLanguage.T("选择稍后更新，下次退出 PiLite 时将自动安装，不会重启。"), "更新并重启");
+        var dialog = new Dialog("更新已就绪", UiLanguage.T("更新会停止正在运行的任务并关闭终端，请先保存工作区。"), "更新并重启");
+        dialog.UpdateFolder.Visibility = Visibility.Visible;
+        dialog.FolderLabel.Text = UiLanguage.T(workspace == null ? "对话工作目录" : "当前工作目录");
+        dialog.FolderPath.Text = workspace ?? chatRoot;
         dialog.UpdateIcon.Visibility = dialog.UpdateVersion.Visibility = dialog.UpdateOptions.Visibility = Visibility.Visible;
         dialog.UpdateVersion.Text = $"PiLite v{AppUpdate.Current.Number}  →  v{version}";
         dialog.Cancel.Content = UiLanguage.T("稍后更新");
+        dialog.Cancel.ToolTip = UiLanguage.T("下次退出 PiLite 时将自动安装，不会重启。");
         var choice = UpdateChoice.Restart;
         var menu = new ContextMenu { PlacementTarget = dialog.Accept, Placement = PlacementMode.Top };
         void AddOption(string label, UpdateChoice value)

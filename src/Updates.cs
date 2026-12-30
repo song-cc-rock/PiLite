@@ -245,7 +245,7 @@ public partial class MainWindow
     {
         if (pendingUpdate == null || !IsActive || quitting || WindowState == WindowState.Minimized) return;
         Activated -= PromptOnReturn;
-        var choice = Dialog.InstallUpdate(pendingUpdate.Number);
+        var choice = Dialog.InstallUpdate(pendingUpdate.Number, active?.Root, state.ChatRoot);
         if (choice == Dialog.UpdateChoice.Later) return;
         restartAfterUpdate = choice == Dialog.UpdateChoice.Restart;
         quitting = true;
