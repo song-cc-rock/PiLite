@@ -6,9 +6,10 @@
         <FontFamily x:Key="MonoFont">pack://application:,,,/Fonts/#Noto Sans Mono, Consolas, Noto Sans SC, Microsoft YaHei UI, Microsoft YaHei</FontFamily>
         <FontFamily x:Key="UIFont">Segoe UI, Noto Sans SC, Microsoft YaHei UI, Microsoft YaHei</FontFamily>
         <Style x:Key="SmoothText" TargetType="FrameworkElement">
-            <Setter Property="TextOptions.TextFormattingMode" Value="Ideal"/>
-            <Setter Property="TextOptions.TextHintingMode" Value="Animated"/>
-            <Setter Property="TextOptions.TextRenderingMode" Value="Grayscale"/>
+            <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
+            <Setter Property="TextOptions.TextHintingMode" Value="Fixed"/>
+            <Setter Property="TextOptions.TextRenderingMode" Value="Auto"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
         </Style>
         <Style x:Key="PanelShadow" TargetType="Border">
             <Setter Property="CornerRadius" Value="12"/>

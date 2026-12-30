@@ -389,10 +389,17 @@ class AppearanceTest
             if (window.Background.ToString() != option.Background.ToString() || heading.Foreground.ToString() != window.Foreground.ToString())
                 throw new Exception(name + "没有同步更新窗口和文字");
         }
-        if (heading.Foreground.ToString() != "#FF202E2B" || TextOptions.GetTextRenderingMode(heading) != TextRenderingMode.Grayscale ||
-            TextOptions.GetTextHintingMode((Grid)window.Content) != TextHintingMode.Animated ||
-            TextOptions.GetTextHintingMode(tip) != TextHintingMode.Animated)
-            throw new Exception("雾青标题或字体抗锯齿异常");
+        if (heading.Foreground.ToString() != "#FF202E2B") throw new Exception("雾青标题颜色异常");
+        foreach (var element in new FrameworkElement[] { heading, tip, (FrameworkElement)window.FindName("Messages"),
+            (FrameworkElement)window.FindName("Input"), (FrameworkElement)window.FindName("SideTitle") })
+        {
+            if (TextOptions.GetTextFormattingMode(element) != TextFormattingMode.Display ||
+                TextOptions.GetTextRenderingMode(element) != TextRenderingMode.Auto || !element.SnapsToDevicePixels)
+                throw new Exception($"{element.Name} 未使用屏幕像素对齐的文字渲染设置");
+        }
+        if (TextOptions.GetTextHintingMode((Grid)window.Content) != TextHintingMode.Fixed ||
+            TextOptions.GetTextHintingMode(tip) != TextHintingMode.Fixed)
+            throw new Exception("主窗口和提示框应使用静态文字微调");
         Children(window).OfType<Button>().Single(b => Equals(b.ToolTip, window.FindResource("关闭设置"))).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (window.Background.ToString() != before) throw new Exception("取消后没有还原主题");
         window.WindowStartupLocation = WindowStartupLocation.Manual;
