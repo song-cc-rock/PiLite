@@ -394,10 +394,17 @@ class AppearanceTest
         splitter.RaiseEvent(new DragDeltaEventArgs(40, 0) { RoutedEvent = Thumb.DragDeltaEvent });
         window.UpdateLayout();
         if (Math.Abs(side.ActualWidth - width - 40) > 1) throw new Exception("左分隔线没有实时调整侧栏宽度");
-        var moreButton = (Button)window.FindName("MoreButton");
-        var gap = moreButton.TranslatePoint(new Point(), settings).X - settings.ActualWidth;
-        if (gap is < 2 or > 8 || settings.ActualHeight != moreButton.ActualHeight || ToolTipService.GetPlacement(settings) != PlacementMode.Top)
-            throw new Exception("设置应填满底栏到更多按钮前，等高留间距，提示显示在上方");
+        var updateButton = (Button)window.FindName("ReviewUpdate");
+        var progress = typeof(MainWindow).GetMethod("UpdateProgress", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var ring = (System.Windows.Shapes.Ellipse)window.FindName("UpdateRing");
+        progress.Invoke(window, ["正在检查…", null]);
+        if (!ring.IsVisible || !ring.RenderTransform.HasAnimatedProperties) throw new Exception("检查时应旋转进度环");
+        progress.Invoke(window, ["正在下载", 33]);
+        if (ring.RenderTransform.HasAnimatedProperties || Math.Abs(ring.StrokeDashArray[0] / ring.StrokeDashArray[1] - .33) > .001)
+            throw new Exception("下载时应按实际百分比显示进度环");
+        var gap = updateButton.TranslatePoint(new Point(), settings).X - settings.ActualWidth;
+        if (gap is < 2 or > 8 || settings.ActualHeight != updateButton.ActualHeight || ToolTipService.GetPlacement(settings) != PlacementMode.Top)
+            throw new Exception("设置应填满底栏到更新按钮前，等高留间距，提示显示在上方");
         splitter.RaiseEvent(new DragCompletedEventArgs(40, 0, false) { RoutedEvent = Thumb.DragCompletedEvent });
         var model = (Button)window.FindName("Model");
         model.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

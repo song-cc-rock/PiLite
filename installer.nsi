@@ -52,6 +52,10 @@ FunctionEnd
 
 Function FinishUpdate
     ${If} $Updating == 1
+        ReadEnvStr $0 "PILITE_UPDATE_RESTART"
+        ${If} $0 != "1"
+            Abort
+        ${EndIf}
         Exec '"$INSTDIR\app\PiLite.exe"'
         ${IfNot} ${Errors}
             Abort

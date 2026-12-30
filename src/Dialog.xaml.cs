@@ -1,6 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
+using System.Windows.Controls.Primitives;
 
 namespace PiLite;
 
@@ -46,80 +46,28 @@ internal partial class Dialog : Window
     public static bool Confirm(string message, string action = "允许") =>
         new Dialog("确认操作", message, action).Run() == MessageBoxResult.Yes;
 
-    public static Dialog CheckUpdate()
-    {
-        var dialog = new Dialog("正在检查…", "", "重试") { Width = 432 };
-        dialog.UpdateIcon.Visibility = dialog.UpdateVersion.Visibility = dialog.Progress.Visibility = Visibility.Visible;
-        dialog.Badge.Visibility = dialog.Details.Visibility = dialog.Accept.Visibility = Visibility.Collapsed;
-        dialog.UpdateVersion.Text = $"PiLite v{AppUpdate.Current.Number}";
-        dialog.Cancel.Content = UiLanguage.T("收起到后台");
-        dialog.Cancel.Margin = new(0);
-        dialog.Cancel.Click += dialog.Dismiss;
-        dialog.Closing += dialog.CollapseUpdate;
-        dialog.Show();
-        return dialog;
-    }
+    public enum UpdateChoice { Later, Restart, CloseApp }
 
-    // 检查和下载期间关闭窗口只收起进度，结束后仍需明确确认安装。
-    void CollapseUpdate(object? sender, System.ComponentModel.CancelEventArgs e)
+    public static UpdateChoice InstallUpdate(Version version)
     {
-        e.Cancel = true;
-        Hide();
-    }
-
-    public void UpdateProgress(string text, int? percent = null)
-    {
-        Heading.Text = text;
-        Progress.IsIndeterminate = percent == null;
-        Progress.Value = percent ?? 0;
-    }
-
-    void FinishUpdate(string heading, string message)
-    {
-        Closing -= CollapseUpdate;
-        Cancel.Click -= Dismiss;
-        Hide();
-        Heading.Text = UiLanguage.T(heading);
-        Title = "PiLite · " + Heading.Text;
-        Progress.Visibility = Visibility.Collapsed;
-        Badge.Visibility = Visibility.Visible;
-        Description.Text = message;
-        if (message.Length > 0) Details.Visibility = Visibility.Visible;
-        Accept.Visibility = Visibility.Visible;
-        Cancel.Margin = new(0, 0, 10, 0);
-    }
-
-    public bool UpdateResult(string? error = null, bool retry = false)
-    {
-        FinishUpdate(error == null ? "已是最新版本" : "更新失败", error ?? "");
-        if (error != null)
+        var dialog = new Dialog("更新已就绪", UiLanguage.T("将在原目录升级，保留设置和会话。") + "\n" +
+            UiLanguage.T("更新会停止正在运行的任务并关闭终端，请先保存工作区。") + "\n\n" +
+            UiLanguage.T("选择稍后更新，下次退出 PiLite 时将自动安装，不会重启。"), "更新并重启");
+        dialog.UpdateIcon.Visibility = dialog.UpdateVersion.Visibility = dialog.UpdateOptions.Visibility = Visibility.Visible;
+        dialog.UpdateVersion.Text = $"PiLite v{AppUpdate.Current.Number}  →  v{version}";
+        dialog.Cancel.Content = UiLanguage.T("稍后更新");
+        var choice = UpdateChoice.Restart;
+        var menu = new ContextMenu { PlacementTarget = dialog.Accept, Placement = PlacementMode.Top };
+        void AddOption(string label, UpdateChoice value)
         {
-            Badge.Background = Theme.Danger;
-            Mark.Data = Geometry.Parse("M6 2V6.5 M6 9.5V9.6");
+            var item = new MenuItem { Header = UiLanguage.T(label) };
+            item.Click += (_, _) => { choice = value; dialog.Accept.Content = item.Header; };
+            menu.Items.Add(item);
         }
-        Cancel.Content = UiLanguage.T("关闭");
-        if (!retry)
-        {
-            Accept.Visibility = Visibility.Collapsed;
-            Cancel.Style = Accept.Style;
-            Cancel.Margin = new(0);
-        }
-        return Run() == MessageBoxResult.Yes;
-    }
-
-    public bool InstallUpdate(string directory)
-    {
-        FinishUpdate("更新已就绪", UiLanguage.T("将在原目录升级，保留设置和会话。") +
-            "\n" + UiLanguage.T("更新将关闭所有终端并重启 PiLite，请先保存工作。"));
-        Width = 516;
-        Accept.Content = UiLanguage.T("安装并重启");
-        Cancel.Content = UiLanguage.T("取消");
-        Project.Visibility = Visibility.Visible;
-        ProjectName.Visibility = Visibility.Collapsed;
-        System.Windows.Automation.AutomationProperties.SetLabeledBy(Location, UpdateVersion);
-        Location.Margin = new(-2, 0, 0, 0);
-        Location.Text = directory;
-        return Run() == MessageBoxResult.Yes;
+        AddOption("更新并重启", UpdateChoice.Restart);
+        AddOption("更新并关闭", UpdateChoice.CloseApp);
+        dialog.UpdateOptions.Click += (_, _) => menu.IsOpen = true;
+        return dialog.Run() == MessageBoxResult.Yes ? choice : UpdateChoice.Later;
     }
 
     public static MessageBoxResult SaveChanges(string file)

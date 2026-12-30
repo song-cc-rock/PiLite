@@ -15,6 +15,7 @@ public sealed class Icon : Viewbox
         if (name == "dockerfile" || name.StartsWith("dockerfile.", StringComparison.Ordinal)) return "docker";
         if (name is ".gitignore" or ".gitattributes" or ".gitmodules") return "git";
         if (name is ".eslintrc" or ".eslintrc.js" or ".eslintrc.json" or ".eslintrc.yml" or "eslint.config.js" or "eslint.config.mjs") return "eslint";
+        if (name is "license" or "license.txt" or "license.md") return "license";
         if (name == "package-lock.json") return "npmLock";
         if (name == "bun.lock") return "bunLock";
         if (name == "pnpm-lock.yaml") return "lock";
@@ -31,6 +32,8 @@ public sealed class Icon : Viewbox
             ".json" or ".jsonl" => "json", ".css" or ".less" => "css", ".scss" => "sass",
             ".html" or ".htm" => "html", ".md" or ".mdx" or ".markdown" => "markdown",
             ".yaml" or ".yml" => "yaml", ".toml" => "toml", ".lock" => "lock",
+            ".ps1" or ".psm1" or ".psd1" => "powershell", ".nsi" or ".nsh" => "package",
+            ".cs" or ".csx" => "csharp", ".xaml" or ".axaml" => "markup", ".csproj" or ".sln" => "project",
             ".sh" or ".bash" or ".zsh" or ".fish" => "bash", ".py" => "python", ".rs" => "rust", ".go" => "go",
             ".sql" => "database", ".graphql" or ".gql" => "graphql", ".tf" or ".hcl" => "terraform",
             ".docx" => "word", ".pdf" => "pdf", _ => "file"
@@ -43,9 +46,15 @@ public sealed class Icon : Viewbox
     const string LetterS = "M19 12Q18 10 16 11C12 14 21 14 19 17Q17 20 15 17";
     static readonly Dictionary<string, string> FileSymbols = new()
     {
-        { "file", "M6 2H13L20 9V20Q20 22 18 22H6Q4 22 4 20V4Q4 2 6 2Z M13 2V8Q13 9 14 9H20" },
-        { "folder", "M3 19Q1 19 1 17V6Q1 4 3 4H9L12 7H21Q23 7 23 9V17Q23 19 21 19Z M4 8V7H8" },
-        { "folderOpen", "M1 17V6Q1 4 3 4H9L12 7H20Q22 7 22 9 M1 17L4 10H23L20 19H3Q1 19 1 17Z" },
+        { "file", "M7 2H13L20 9V19Q20 22 17 22H7Q4 22 4 19V5Q4 2 7 2Z M13 2V7Q13 9 15 9H20 M8 13H16 M8 17H13" },
+        { "folder", "M5 4H9Q10 4 11 5L13 7H19Q22 7 22 10V17Q22 20 19 20H5Q2 20 2 17V7Q2 4 5 4Z M2 10H22" },
+        { "folderOpen", "M2 17V7Q2 4 5 4H9Q10 4 11 5L13 7H19Q21 7 21 9 M2 17L4 12Q4.5 11 6 11H21Q23 11 22.5 13L20.5 18Q20 20 18 20H5Q2 20 2 17Z" },
+        { "powershell", "M6 4H21Q23 4 22 7L19 18Q18.5 20 17 20H3Q1 20 2 17L5 6Q5.5 4 6 4Z M9 8L13 12L7 16 M13 16H16" },
+        { "package", "M12 2L21 7V17L12 22L3 17V7Z M3 7L12 12L21 7 M12 12V22 M7.5 4.5L16.5 9.5" },
+        { "license", "M8 15L6 22L12 19L18 22L16 15 M12 2A7 7 0 1 0 12 16A7 7 0 1 0 12 2 M9 9L11 11L15 7" },
+        { "csharp", "M10 6C-1 1 -1 23 10 18 M15 6L13 18 M20 6L18 18 M12 10H22 M11 14H21" },
+        { "markup", "M7 6L2 12L7 18 M17 6L22 12L17 18 M14 4L10 20" },
+        { "project", "M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z" },
         { "env", Box + "M8 6V8 M8 12V18 M16 6V12 M16 16V18 M6 10A2 2 0 1 0 10 10A2 2 0 1 0 6 10 M14 14A2 2 0 1 0 18 14A2 2 0 1 0 14 14" },
         { "typescript", Box + "M7 11H13 M10 11V18 " + LetterS },
         { "javascript", Box + "M12 11V16Q12 20 8 17 " + LetterS },
@@ -56,8 +65,8 @@ public sealed class Icon : Viewbox
         { "html", Shield + "M17 7H7L8 11H16L15.5 15L12 16.5L8 15" },
         { "css", Shield + "M7 7H17L16 11H9 M16 11L15 15L12 16.5L8 15" },
         { "toml", "M6 2H3V22H6 M18 2H21V22H18 M7 9V6H17V9 M12 6V18" },
-        { "markdown", "M3 4H21Q23 4 23 6V18Q23 20 21 20H3Q1 20 1 18V6Q1 4 3 4Z M5 16V8L8 12L11 8V16 M17 8V16 M14 13L17 16L20 13" },
-        { "yaml", "M4 3L10 12L16 3 M10 12V20 M20 4V14 M20 19V20" },
+        { "markdown", "M2 18V6L7 13L12 6V18 M18 6V18 M14 14L18 18L22 14" },
+        { "yaml", "M3 5H14 M6 12H17 M9 19H21 M18 5H21 M3 12H3.2 M6 19H6.2" },
         { "bash", Box + "M6 8L10 12L6 16 M12 16H18" },
         { "database", "M3 6C3 0 21 0 21 6S3 12 3 6V18C3 24 21 24 21 18V6 M3 12C3 18 21 18 21 12" },
         { "lock", "M4 10H20V21H4Z M7 10V7A5 5 0 0 1 17 7V10 M12 14V17" },
@@ -117,7 +126,7 @@ public sealed class Icon : Viewbox
         { "branch", "M6 3V16 M9 19A3 3 0 1 1 3 19A3 3 0 1 1 9 19Z M21 5A3 3 0 1 1 15 5A3 3 0 1 1 21 5Z M18 8C18 15 10 11 7 16" },
         { "chip", "M7 5H17Q19 5 19 7V17Q19 19 17 19H7Q5 19 5 17V7Q5 5 7 5Z M9 9H15V15H9Z M9 2V5 M15 2V5 M9 19V22 M15 19V22 M2 9H5 M2 15H5 M19 9H22 M19 15H22" },
         { "layers", "M2 7L12 2L22 7L12 12Z M2 12L12 17L22 12 M2 17L12 22L22 17" },
-        { "settings", "M2 6H5 M11 6H22 M11 6A3 3 0 1 1 5 6A3 3 0 1 1 11 6Z M2 18H13 M19 18H22 M19 18A3 3 0 1 1 13 18A3 3 0 1 1 19 18Z" },
+        { "settings", "M10 2H14L15 4.5L17 5.7L19.7 5.3L21.7 8.7L20 11V13L21.7 15.3L19.7 18.7L17 18.3L15 19.5L14 22H10L9 19.5L7 18.3L4.3 18.7L2.3 15.3L4 13V11L2.3 8.7L4.3 5.3L7 5.7L9 4.5Z M12 8.5A3.5 3.5 0 1 1 12 15.5A3.5 3.5 0 1 1 12 8.5Z" },
         { "paperclip", "M21.5 10L11 20.5A5.5 5.5 0 0 1 3.2 12.7L13.2 2.7A3.8 3.8 0 0 1 18.6 8.1L9 17.7A2 2 0 0 1 6.2 14.9L15 6.1" },
         { "arrowRight", "M4 12H20 M13 5L20 12L13 19" },
         { "external", "M13 3H21V11 M21 3L11 13 M9 4H5Q3 4 3 6V19Q3 21 5 21H18Q20 21 20 19V15" },
@@ -161,7 +170,7 @@ public sealed class Icon : Viewbox
         set
         {
             field = value;
-            shape.StrokeThickness = FileSymbols.TryGetValue(value, out var path) ? 1.5
+            shape.StrokeThickness = FileSymbols.TryGetValue(value, out var path) ? 1.75
                 : value is "arrowUp" or "arrowDown" or "context" ? 2.8 : 2;
             shape.Data = Geometry.Parse(path ?? Symbols[value]);
         }

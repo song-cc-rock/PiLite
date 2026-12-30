@@ -98,15 +98,19 @@
                         </DockPanel>
                     </Border>
                     <DockPanel DockPanel.Dock="Bottom" Height="32" Margin="6">
-                        <Button x:Name="MoreButton" DockPanel.Dock="Right" Width="32" Margin="4,0,0,0" Click="ShowMore"
+                        <Button x:Name="ReviewUpdate" DockPanel.Dock="Right" Click="CheckUpdate" Width="32" Margin="4,0,0,0" Foreground="{DynamicResource Muted}"
                                 ToolTipService.Placement="Top" ToolTipService.VerticalOffset="-5"
-                                ToolTip="{DynamicResource '更多操作'}" AutomationProperties.Name="{DynamicResource '更多操作'}">
-                            <p:Icon Kind="more" Width="16" Height="16"/>
+                                ToolTip="{DynamicResource '检查更新'}" AutomationProperties.Name="{DynamicResource '检查更新'}" AutomationProperties.LiveSetting="Polite">
+                            <Grid Width="20" Height="20">
+                                <Ellipse x:Name="UpdateTrack" Stroke="{Binding Foreground, ElementName=ReviewUpdate}" StrokeThickness="1.6"/>
+                                <Ellipse x:Name="UpdateRing" Width="20" Height="20" Stroke="{DynamicResource Accent}" StrokeThickness="1.6" Visibility="Collapsed"
+                                         RenderTransformOrigin="0.5,0.5">
+                                    <Ellipse.RenderTransform><RotateTransform Angle="-90"/></Ellipse.RenderTransform>
+                                </Ellipse>
+                                <Path x:Name="UpdateMark" Stroke="{Binding Foreground, ElementName=ReviewUpdate}" StrokeThickness="2.2"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M10 5.5V14 M6.5 10.5L10 14L13.5 10.5"/>
+                            </Grid>
                         </Button>
-                        <TextBlock x:Name="UpdateStatus" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" FontSize="11" VerticalAlignment="Center"
-                                   TextAlignment="Right" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
-                        <Button x:Name="ReviewUpdate" DockPanel.Dock="Right" Visibility="Collapsed" Click="CheckUpdate" Foreground="{DynamicResource Accent}"
-                                FontSize="11" Height="28" AutomationProperties.LiveSetting="Polite"/>
                         <Button Click="ShowSettings" HorizontalContentAlignment="Left" Padding="8,0"
                                 ToolTipService.Placement="Top" ToolTipService.VerticalOffset="-5" ToolTip="{DynamicResource '设置 (Ctrl+,)'}">
                             <StackPanel Orientation="Horizontal"><p:Icon Kind="settings" Width="16" Height="16" Margin="0,0,7,0"/><TextBlock Text="{DynamicResource '设置'}" VerticalAlignment="Center"/></StackPanel>

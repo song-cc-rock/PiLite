@@ -22,7 +22,7 @@ New installs prefer `D:\PiLite` on a fixed D: drive. Otherwise the app installs 
 
 PiLite saves chats locally and sends requests to your chosen model provider. Approved commands can access files outside the project.
 
-Before updating, right-click the tray icon and choose **Quit PiLite**. Updates keep your settings and chats.
+Click the circular download button next to **Settings** to check for updates. The ring shows download progress. Once verified, save your work and choose **Update and restart** or **Update and close**. If you dismiss the prompt, PiLite installs the update when you quit and stays closed. Minimizing to the tray does not count as quitting. Updates keep your settings and chats.
 
 ## Plugins
 

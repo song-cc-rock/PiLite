@@ -22,7 +22,8 @@ class FileIconsTest
             ("main.TS", "typescript"), ("babel.config.js", "config"), ("tailwind.config.mjs", "config"),
             ("eslint.config.js", "eslint"), ("next.config.ts", "next"), ("package.json", "json"),
             ("package-lock.json", "npmLock"), ("bun.lock", "bunLock"), ("Dockerfile.prod", "docker"),
-            (".gitignore", "git"), ("index.html", "html"),
+            (".gitignore", "git"), ("index.html", "html"), ("release.yml", "yaml"), ("build.ps1", "powershell"),
+            ("installer.nsi", "package"), ("LICENSE", "license"), ("App.xaml", "markup"), ("App.xaml.cs", "csharp"), ("PiLite.csproj", "project"),
             ("README.md", "markdown"), ("config.toml", "toml"), ("App.vue", "file"), ("a.xml", "file")
         })
         {

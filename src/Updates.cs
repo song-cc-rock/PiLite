@@ -4,15 +4,16 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
+using System.Windows.Automation;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using Microsoft.Win32;
 
 namespace PiLite;
 
 internal sealed record AppUpdate(Version Number, string Digest = "")
 {
-    public const string Repository = "https://github.com/song-cc-rock/PiLite";
+    const string Repository = "https://github.com/song-cc-rock/PiLite";
     public const string Latest = Repository + "/releases/latest/download/SHA256SUMS.txt";
     public static readonly AppUpdate Current = new(new Version(typeof(MainWindow).Assembly.GetName().Version!.ToString(3)));
     string FileName => $"PiLite-{Number}-win-x64-setup.exe";
@@ -35,6 +36,14 @@ internal sealed record AppUpdate(Version Number, string Digest = "")
             !string.Equals(Environment.ProcessPath, Path.Combine(dir, "app", "PiLite.exe"), StringComparison.OrdinalIgnoreCase) ||
             !File.Exists(Path.Combine(dir, "Uninstall-PiLite.exe"))) return null;
         return dir;
+    }
+
+    public ProcessStartInfo Installer(string directory, bool restart)
+    {
+        var start = new ProcessStartInfo(Package, "/UPDATE") { UseShellExecute = false };
+        start.Environment["PILITE_UPDATE_DIR"] = directory;
+        start.Environment["PILITE_UPDATE_RESTART"] = restart ? "1" : "0";
+        return start;
     }
 
     public async Task Download(HttpClient client, Action<int> status, CancellationToken token)
@@ -70,27 +79,12 @@ internal sealed record AppUpdate(Version Number, string Digest = "")
 
 public partial class MainWindow
 {
-    void ShowMore(object sender, RoutedEventArgs e)
-    {
-        var menu = new ContextMenu { PlacementTarget = MoreButton, Placement = PlacementMode.Top, MinWidth = 210, VerticalOffset = -5 };
-        var repo = new MenuItem { Header = UiLanguage.T("仓库地址"), Icon = new Icon { Kind = "git" },
-            InputGestureText = "GitHub", ToolTip = AppUpdate.Repository };
-        repo.Click += (_, _) =>
-        {
-            try { Process.Start(new ProcessStartInfo(AppUpdate.Repository) { UseShellExecute = true })?.Dispose(); }
-            catch (Win32Exception ex) { Dialog.Error("无法打开仓库", ex.Message); }
-        };
-        var check = new MenuItem { Header = UiLanguage.T("检查更新"), Icon = new Icon { Kind = "download" },
-            InputGestureText = $"v{AppUpdate.Current.Number}" };
-        check.Click += CheckUpdate;
-        menu.Items.Add(repo);
-        menu.Items.Add(check);
-        menu.IsOpen = true;
-    }
+    bool checkingUpdate, restartAfterUpdate;
+    AppUpdate? pendingUpdate;
 
     async void CleanInstallPackage(object sender, RoutedEventArgs e)
     {
-        // 安装程序启动新版后才退出，只清理当前版本专属的安装包。
+        UpdateHint("检查更新");
         if (!File.Exists(AppUpdate.Current.Package)) return;
         await Task.Delay(1500);
         RemovePackage(AppUpdate.Current.Package);
@@ -102,85 +96,65 @@ public partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    TaskCompletionSource<bool>? pendingUpdate;
+    void UpdateHint(string stage, string? detail = null)
+    {
+        string text = $"{UiLanguage.T(stage)} · v{pendingUpdate?.Number ?? AppUpdate.Current.Number}";
+        if (detail != null) text += "\n" + detail;
+        ReviewUpdate.ToolTip = text;
+        AutomationProperties.SetName(ReviewUpdate, text);
+    }
+
+    void UpdateProgress(string stage, int? percent = null)
+    {
+        UpdateHint(stage, percent == null ? null : $"{percent}%");
+        UpdateTrack.Opacity = .22;
+        UpdateRing.Visibility = Visibility.Visible;
+        var rotation = (RotateTransform)UpdateRing.RenderTransform;
+        // StrokeDashArray 的单位是线宽，按描边中心线的周长计算。
+        double length = Math.PI * (UpdateRing.Width - UpdateRing.StrokeThickness) / UpdateRing.StrokeThickness;
+        UpdateRing.StrokeDashArray = new DoubleCollection { length * (percent ?? 25) / 100, length };
+        if (percent == null)
+            rotation.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(-90, 270, TimeSpan.FromSeconds(1)) { RepeatBehavior = RepeatBehavior.Forever });
+        else if (rotation.HasAnimatedProperties) rotation.BeginAnimation(RotateTransform.AngleProperty, null);
+    }
 
     async void CheckUpdate(object sender, RoutedEventArgs e)
     {
-        if (!IsLoaded || !MoreButton.IsEnabled) return;
-        if (pendingUpdate != null) { pendingUpdate.TrySetResult(true); return; }
-        MoreButton.IsEnabled = false;
-        var dialog = Dialog.CheckUpdate();
-        UpdateStatus.Text = dialog.Heading.Text;
-        var handler = new HttpClientHandler { UseProxy = state.SystemProxy };
-        if (state.SystemProxy && Uri.TryCreate(state.ProxyUrl, UriKind.Absolute, out var proxy))
-            handler.Proxy = new System.Net.WebProxy(proxy);
-        using var client = new HttpClient(handler) { MaxResponseContentBufferSize = 1024 };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd($"PiLite/{AppUpdate.Current.Number}");
+        if (!IsLoaded || checkingUpdate) return;
+        if (pendingUpdate != null) { PromptUpdate(); return; }
+        checkingUpdate = true;
+        UpdateMark.Data = Geometry.Parse("M10 5.5V14 M6.5 10.5L10 14L13.5 10.5");
+        ReviewUpdate.SetResourceReference(ForegroundProperty, "Muted");
+        UpdateProgress("正在检查…");
         string? package = null;
-        bool closed = false;
-        void ClosedForUpdate(object? sender, EventArgs e) => closed = true;
-        void Report(string stage, int? percent = null)
-        {
-            UpdateStatus.Text = percent == null ? stage : $"{stage} {percent}%";
-            dialog.UpdateProgress(UpdateStatus.Text, percent);
-        }
-
-        // 收起后的结果留在底栏，等用户主动打开，避免打断输入。
-        async Task<bool> Review(string heading)
-        {
-            UpdateStatus.Text = "";
-            if (!IsLoaded) return false;
-            if (dialog.IsVisible && dialog.IsActive) return true;
-            dialog.Hide();
-            var request = pendingUpdate = new();
-            void StopReview(object? sender, EventArgs e) => request.TrySetResult(false);
-            Closed += StopReview;
-            ReviewUpdate.Content = UiLanguage.T(heading);
-            ReviewUpdate.Visibility = Visibility.Visible;
-            MoreButton.IsEnabled = true;
-            bool open = await request.Task;
-            MoreButton.IsEnabled = false;
-            ReviewUpdate.Visibility = Visibility.Collapsed;
-            Closed -= StopReview;
-            pendingUpdate = null;
-            return open;
-        }
+        FileStream? file = null;
         try
         {
+            var handler = new HttpClientHandler { UseProxy = state.SystemProxy };
+            if (state.SystemProxy && Uri.TryCreate(state.ProxyUrl, UriKind.Absolute, out var proxy))
+                handler.Proxy = new System.Net.WebProxy(proxy);
+            using var client = new HttpClient(handler) { MaxResponseContentBufferSize = 1024 };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd($"PiLite/{AppUpdate.Current.Number}");
             var update = AppUpdate.Parse(await client.GetStringAsync(AppUpdate.Latest));
             if (!IsLoaded) return;
-            if (update == null)
+            if (update != null)
             {
-                if (await Review("已是最新版本")) dialog.UpdateResult();
-                return;
+                var dir = AppUpdate.InstallDirectory() ?? throw new InvalidOperationException(UiLanguage.T("请从已登记的安装目录启动 PiLite 后再更新。"));
+                package = update.Package;
+                UpdateProgress("正在下载");
+                using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+                await update.Download(client, percent => UpdateProgress("正在下载", percent), timeout.Token);
+                UpdateProgress("正在校验…");
+                file = File.OpenRead(package);
+                await update.Verify(file);
+                if (!IsLoaded) return;
+                QueueInstall(update, dir, file);
+                file = null;
+                package = null;
             }
-            dialog.UpdateVersion.Text += $"  →  v{update.Number}";
-            string? dir = AppUpdate.InstallDirectory();
-            if (dir == null)
-            {
-                if (await Review("更新失败")) dialog.UpdateResult(UiLanguage.T("请从已登记的安装目录启动 PiLite 后再更新。"));
-                return;
-            }
-            package = update.Package;
-            var downloading = UiLanguage.T("正在下载");
-            Report(downloading);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
-            await update.Download(client, percent => Report(downloading, percent), timeout.Token);
-            Report(UiLanguage.T("正在校验…"));
-            // 校验实际下载的文件，保持只读锁直到启动安装程序。
-            using var file = File.OpenRead(package);
-            await update.Verify(file);
-            if (!await Review("更新已就绪") || !dialog.InstallUpdate(dir)) return;
-            // 沿用托盘退出逻辑。取消任务、草稿或文件提示时，不启动安装程序。
-            Closed += ClosedForUpdate;
-            quitting = true;
-            try { Close(); }
-            finally { quitting = false; Closed -= ClosedForUpdate; }
-            if (!closed) return;
-            var start = new ProcessStartInfo(package, "/UPDATE") { UseShellExecute = false };
-            start.Environment["PILITE_UPDATE_DIR"] = dir;
-            Process.Start(start)?.Dispose();
-            package = null;
+            UpdateMark.Data = Geometry.Parse("M5.8 10L8.8 13L14.3 7");
+            ReviewUpdate.SetResourceReference(ForegroundProperty, update == null ? "Success" : "Accent");
+            UpdateHint(update == null ? "已是最新版本" : "更新已就绪");
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or InvalidDataException
             or UnauthorizedAccessException or InvalidOperationException or Win32Exception)
@@ -192,15 +166,50 @@ public partial class MainWindow
                 HttpRequestException or OperationCanceledException => UiLanguage.T("无法连接 GitHub，请检查网络或代理设置后重试。"),
                 _ => ex.Message
             };
-            if (closed) MessageBox.Show(message, UiLanguage.T("更新失败"));
-            else if (await Review("更新失败") && dialog.UpdateResult(message, retry: true))
-                _ = Dispatcher.InvokeAsync(() => CheckUpdate(sender, e));
+            UpdateMark.Data = Geometry.Parse("M10 5.5V11 M10 14V14.2");
+            ReviewUpdate.SetResourceReference(ForegroundProperty, "Danger");
+            UpdateHint("更新失败", message + "\n" + UiLanguage.T("重试"));
         }
         finally
         {
+            file?.Dispose();
             if (package != null) RemovePackage(package);
-            MoreButton.IsEnabled = true;
-            UpdateStatus.Text = "";
+            checkingUpdate = false;
+            UpdateRing.RenderTransform.BeginAnimation(RotateTransform.AngleProperty, null);
+            UpdateRing.Visibility = Visibility.Collapsed;
+            UpdateTrack.Opacity = 1;
         }
+        if (pendingUpdate == null) return;
+        Activated += PromptOnReturn;
+        PromptUpdate();
+    }
+
+    // 保持已校验文件的只读锁。隐藏到托盘、取消退出都不会触发 Closed。
+    void QueueInstall(AppUpdate update, string directory, FileStream verified)
+    {
+        pendingUpdate = update;
+        Closed += (_, _) =>
+        {
+            try { Process.Start(update.Installer(directory, restartAfterUpdate))?.Dispose(); }
+            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
+            {
+                MessageBox.Show(ex.Message, UiLanguage.T("更新失败"));
+            }
+            finally { verified.Dispose(); }
+        };
+    }
+
+    void PromptOnReturn(object? sender, EventArgs e) => Dispatcher.InvokeAsync(PromptUpdate);
+
+    void PromptUpdate()
+    {
+        if (pendingUpdate == null || !IsActive || quitting || WindowState == WindowState.Minimized) return;
+        Activated -= PromptOnReturn;
+        var choice = Dialog.InstallUpdate(pendingUpdate.Number);
+        if (choice == Dialog.UpdateChoice.Later) return;
+        restartAfterUpdate = choice == Dialog.UpdateChoice.Restart;
+        quitting = true;
+        try { Close(); }
+        finally { quitting = restartAfterUpdate = false; }
     }
 }

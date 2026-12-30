@@ -40,6 +40,13 @@ async Task Verify(string content)
     using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(content));
     await (Task)type.GetMethod("Verify")!.Invoke(update, [stream])!;
 }
+foreach (bool restart in new[] { false, true })
+{
+    var start = (System.Diagnostics.ProcessStartInfo)type.GetMethod("Installer")!.Invoke(update, [@"D:\PiLite", restart])!;
+    if (start.Arguments != "/UPDATE" || start.UseShellExecute || start.Environment["PILITE_UPDATE_DIR"] != @"D:\PiLite" ||
+        start.Environment["PILITE_UPDATE_RESTART"] != (restart ? "1" : "0"))
+        throw new Exception("安装程序未收到正确的安装目录和重启选项");
+}
 await Verify("PiLite");
 try { await Verify("被更改"); }
 catch (InvalidDataException) { Console.WriteLine("正式版本、安装包地址和 SHA256 校验通过"); return; }
