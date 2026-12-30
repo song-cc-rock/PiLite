@@ -21,14 +21,14 @@ if (english) {
 
 const captions = english ? [
   'Projects, conversations and files in a single window. Select a view or click the screenshot to zoom.',
-  'Find an earlier conversation or open a file in the project tree.',
-  'Review the answer and ask a follow-up in the same chat.',
-  'Keep the file you are reviewing next to the conversation.'
+  'Find recent conversations grouped by project.',
+  'Review tool calls and release details in the conversation.',
+  'Browse the project tree and check the current Git branch.'
 ] : [
   '项目、对话和文件并排显示。切换视图查看细节，或点击截图放大。',
-  '从项目下找到上次的对话，或在文件树中打开代码。',
-  '查看 pi 对代码改动的分析，在同一段对话里继续追问。',
-  '在对话旁打开文件，边看回复边核对内容。'
+  '按项目查找最近的对话。',
+  '在对话里查看工具调用和版本发布结果。',
+  '浏览项目文件树，查看当前 Git 分支。'
 ]
 caption.textContent = captions[0]
 tour.forEach((button, index) => {

@@ -64,13 +64,13 @@ h1 span { display: block; }
 .titlebar i { width: 10px; height: 10px; border: 2px solid var(--ink); background: #fe7866; }
 .titlebar i:nth-child(2) { background: #ffc44c; }
 .titlebar i:nth-child(3) { background: #61ce8c; }
-.screen { display: block; position: relative; overflow: hidden; cursor: zoom-in; width: 100%; aspect-ratio: 2870 / 1643; padding: 0; border: 0; background: white; }
+.screen { display: block; position: relative; overflow: hidden; cursor: zoom-in; width: 100%; aspect-ratio: 2000 / 1173; padding: 0; border: 0; background: white; }
 .screen:focus-visible { outline-offset: -4px; }
 /* 展示框已有标题栏，放大查看时仍显示完整原图。 */
-.screen img { position: absolute; width: 101%; left: -.5%; top: -4%; height: auto; transition: transform .4s; }
-.screen[data-view="1"] img { transform: translate(36%,33%) scale(1.72); }
-.screen[data-view="2"] img { transform: translate(20.6%,-100%) scale(3.04); }
-.screen[data-view="3"] img { transform: translate(-73.6%,68%) scale(2.47); }
+.screen img { position: absolute; inset: 0; width: 100%; height: auto; transform-origin: top left; transition: transform .4s; }
+.screen[data-view="1"] img { transform: scale(2); }
+.screen[data-view="2"] img { transform: translate(-50%,-47%) scale(1.55); }
+.screen[data-view="3"] img { transform: translateY(-160%) scale(2.6); }
 .zoom { position: absolute; right: 18px; bottom: 18px; border: 2px solid var(--ink); padding: 8px; background: white; box-shadow: 3px 3px var(--ink); }
 .zoom svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
 .screen:hover .zoom { background: var(--accent); color: white; }
