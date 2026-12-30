@@ -173,6 +173,8 @@
                 <ScrollViewer Grid.Row="1" x:Name="History" FocusVisualStyle="{x:Null}" VerticalScrollBarVisibility="Auto" ScrollChanged="Scrolled">
                     <StackPanel x:Name="Messages" PreviewMouseLeftButtonUp="SelectionActions" Margin="16,22,16,4" MaxWidth="{DynamicResource ChatWidth}"/>
                 </ScrollViewer>
+                <TextBlock x:Name="LoadingHistory" Grid.Row="1" Visibility="Collapsed" HorizontalAlignment="Center"
+                           VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Text="{DynamicResource '正在读取…'}"/>
                 <StackPanel x:Name="Welcome" Grid.Row="2" Margin="16,0" MaxWidth="{Binding MaxWidth, ElementName=ComposerColumn}"
                             TextElement.FontFamily="{DynamicResource MonoFont}" TextElement.FontWeight="{DynamicResource MonoWeight}" Loaded="LoadWelcome">
                     <DockPanel Margin="0,0,0,20">

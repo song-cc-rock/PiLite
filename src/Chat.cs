@@ -48,9 +48,10 @@ public partial class MainWindow
         commands = null;
         agent?.Dispose();
         agent = null;
+        opening = null;
         turn = new();
         ClearTools();
-        busy = connecting = sending = reconnect = false;
+        busy = connecting = reconnect = false;
     }
 
     Task<bool>? opening;
@@ -63,7 +64,6 @@ public partial class MainWindow
         if (agent != null) return true;
         connecting = true;
         UpdateControls();
-        Notify($"正在连接 {active.Engine}…");
         var current = active;
         bool useDefault = current.Model == null;
         var client = new PiAgent { Options = state, Approval = current.Approval };
@@ -86,12 +86,26 @@ public partial class MainWindow
         try
         {
             var sessionId = state.Sessions.Contains(current) ? current.Id : null;
+            if (sessionId != null && replay)
+            {
+                var local = await Task.Run(() => client.ReadHistory(current));
+                if (client != agent) return false;
+                if (local.Count > 0)
+                {
+                    replay = false;
+                    historyBuffer.AddRange(local);
+                    LoadPrevious();
+                }
+            }
+            if (LoadingHistory.Visibility != Visibility.Visible) Notify($"正在连接 {current.Engine}…");
             await Task.Run(() => client.OpenAsync(current.Root, sessionId, replay));
+            if (client != agent) return false;
             if (state.AutoCompaction is bool enabled && enabled != client.AutoCompaction)
                 await client.SetAutoCompactionAsync(enabled);
             // 等待已排队的初始化事件，防止默认模型覆盖用户随后选中的模型。
             await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.DataBind);
             if (client != agent) return false;
+            if (replay && historyBuffer.Count > 0) LoadPrevious();
             catalog = client.Models;
             var models = EnabledModels.ToArray();
             if (models.Length == 0)
@@ -117,14 +131,18 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            if (agent == client) { Disconnect(); Notify(ex.Message, true); }
+            if (agent == client)
+            {
+                if (replay) historyBuffer.Clear();
+                Disconnect();
+                Notify(ex.Message, true);
+            }
             return false;
         }
         finally
         {
-            connecting = false;
-            if (replay && Messages.Children.Count == 0) LoadPrevious();
-            UpdateControls();
+            if (client == agent) connecting = false;
+            if (client == agent || agent == null) UpdateControls();
         }
     }
 
@@ -285,6 +303,7 @@ public partial class MainWindow
     // 仅在向上翻页时为更早的消息创建 WPF 文档。
     void LoadPrevious()
     {
+        LoadingHistory.Visibility = Visibility.Collapsed;
         int start = Math.Max(0, historyBuffer.Count - 64);
         // 按完整轮次分页，避免拆开元数据、工具结果和最后一条回答。
         if (start > 0 && historyBuffer[start].Kind != "user")
@@ -321,7 +340,7 @@ public partial class MainWindow
         JumpToLatest.Visibility = nearEnd ? Visibility.Collapsed : Visibility.Visible;
         if (nearEnd || e.ExtentHeightChange == 0 && e.VerticalChange != 0) follow = nearEnd;
         if (follow && e.ExtentHeightChange != 0) History.ScrollToEnd();
-        if (!connecting && !busy && historyBuffer.Count > 0 && e.VerticalOffset < 16 && e.VerticalChange < 0)
+        if (!sending && !busy && Messages.Children.Count > 0 && historyBuffer.Count > 0 && e.VerticalOffset < 16 && e.VerticalChange < 0)
         {
             double height = History.ExtentHeight;
             LoadPrevious();
@@ -333,6 +352,8 @@ public partial class MainWindow
     void UpdateControls()
     {
         var archived = active?.IsArchive == true;
+        LoadingHistory.Visibility = connecting && Messages.Children.Count == 0 && active?.Id != null && state.Sessions.Contains(active)
+            ? Visibility.Visible : Visibility.Collapsed;
         ArchiveBar.Visibility = archived ? Visibility.Visible : Visibility.Collapsed;
         Composer.Visibility = ComposerTools.Visibility = archived ? Visibility.Collapsed : Visibility.Visible;
         var id = SelectedModel;

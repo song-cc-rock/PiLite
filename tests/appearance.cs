@@ -57,7 +57,7 @@ class AppearanceTest
             var storage = state.GetType().GetField("DirectoryPath", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null);
             if (Environment.GetEnvironmentVariable("PILITE_SMOKE") is { Length: > 0 } local && Equals(storage, Path.Combine(local, "PiLite")))
             {
-                CheckRetention(window, state, active.FieldType, local, note);
+                CheckSessions(window, state, active.FieldType, local, note);
                 input.Text = "首页草稿";
                 if (!(bool)typeof(MainWindow).GetMethod("StartWorkspace", flags)!.Invoke(window, null)! ||
                     active.GetValue(window) is not { } session || active.FieldType.GetProperty("Independent")!.GetValue(session) is not true)
@@ -124,7 +124,7 @@ class AppearanceTest
             throw new Exception("独立工作区新建对话后应回到空白首页");
     }
 
-    static void CheckRetention(MainWindow window, object state, Type sessionType, string local, string note)
+    static void CheckSessions(MainWindow window, object state, Type sessionType, string local, string note)
     {
         var folder = Path.Combine(local, "PiLite", "sessions");
         var sessions = (System.Collections.IList)state.GetType().GetProperty("Sessions")!.GetValue(state)!;
@@ -188,6 +188,22 @@ class AppearanceTest
             throw new Exception("应仅回收超期普通及已归档会话，保留置顶、新近、无效会话和工作区文件");
         days.SetValue(state, 0);
         sessions.Clear();
+
+        // 复用隔离目录中的会话，未启动 Pi 时也应能读取当前分支。
+        File.AppendAllText(open.Path, "\n" + """
+            {"type":"message","id":"a","parentId":null,"message":{"role":"user","content":[{"type":"image","data":"YWJj"}]}}
+            {"type":"message","id":"b","parentId":"a","message":{"role":"assistant","content":"旁支"}}
+            {"type":"message","id":"c","parentId":"a","message":{"role":"assistant","content":"答复"}}
+            {"type":"session_info","id":"d","parentId":"c","name":"标题"}
+            """);
+        using var client = (IDisposable)Activator.CreateInstance(typeof(MainWindow).GetField("agent", flags)!.FieldType)!;
+        List<(string Kind, string Text, string? Detail)> Read() =>
+            (List<(string, string, string?)>)client.GetType().GetMethod("ReadHistory", flags)!.Invoke(client, [open.Row])!;
+        var history = Read().Where(item => item.Kind != "meta");
+        if (!history.SequenceEqual([("user", "", "YWJj"), ("assistant", "答复", (string?)null)]))
+            throw new Exception("本地回放应保留图片、只显示当前分支");
+        File.AppendAllText(open.Path, "\n{");
+        if (Read().Count != 0) throw new Exception("不完整记录应交给 Pi 恢复，不能显示半份历史");
     }
 
     static IEnumerable<DependencyObject> Children(DependencyObject root)

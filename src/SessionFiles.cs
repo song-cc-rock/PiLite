@@ -190,7 +190,7 @@ internal static class SessionFiles
     }
 
     // 只保留最后一个条目的祖先。分支保留原始条目 ID 和时间，避免重复统计用量。
-    static (string Id, string Leaf, Stack<string> Rows) Branch(Session session, bool quote)
+    internal static (string Id, string Leaf, Stack<string> Rows) Branch(Session session, bool quote)
     {
         using var reader = Open(session, out var id);
         var entries = new Dictionary<string, (string? Parent, string? Value, bool Message)>();
