@@ -648,8 +648,23 @@ class AppearanceTest
         Emit("meta", """{"role":"toolResult","command":"git status","output":"clean","durationMs":1700}""");
         Emit("tool", "bash");
         var messages = (StackPanel)window.FindName("Messages");
-        if (((ScrollViewer)window.FindName("History")).FocusVisualStyle != null)
-            throw new Exception("消息区获得焦点时不应整块变灰");
+        var chatScroll = (ScrollViewer)window.FindName("History");
+        if (chatScroll.FocusVisualStyle != null) throw new Exception("消息区获得焦点时不应整块变灰");
+        var inputBox = (Grid)window.FindName("Composer");
+        void CheckChatAlignment()
+        {
+            window.UpdateLayout();
+            var left = messages.TranslatePoint(new Point(), inputBox).X;
+            if (Math.Abs(left) > 1 || Math.Abs(left + messages.ActualWidth - inputBox.ActualWidth) > 1)
+                throw new Exception("消息与输入框的左右边缘应始终对齐");
+        }
+        CheckChatAlignment();
+        var spacer = new Border { Height = 2000 };
+        messages.Children.Add(spacer);
+        CheckChatAlignment();
+        if (chatScroll.ComputedVerticalScrollBarVisibility != Visibility.Visible) throw new Exception("长对话应显示滚动条");
+        messages.Children.Remove(spacer);
+        CheckChatAlignment();
         var messageTime = typeof(MainWindow).GetMethod("MessageTime", BindingFlags.NonPublic | BindingFlags.Static)!;
         string Stamp(DateTime date) => ((TextBlock)messageTime.Invoke(null,
             [new DateTimeOffset(date.AddHours(19).AddMinutes(11)).ToUnixTimeMilliseconds()])!).Text;
