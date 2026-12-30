@@ -12,6 +12,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Input;
 using System.Windows.Threading;
 using PiLite;
 
@@ -583,6 +584,30 @@ class AppearanceTest
         var stopButton = (Button)window.FindName("Stop");
         var queueRows = (StackPanel)window.FindName("QueueRows");
         var transcript = (StackPanel)window.FindName("Messages");
+        var composer = (TextBox)window.FindName("Input");
+        bool Arrow(Key key)
+        {
+            var args = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window), 0, key)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            composer.RaiseEvent(args);
+            return args.Handled;
+        }
+        int previousRows = transcript.Children.Count;
+        Emit("user", "第一条\n\n<file source=\"PiLite\" name=\"a.txt\">\n附件内容\n</file>");
+        Emit("user", "提交并打TAG, Push");
+        if (!Arrow(Key.Up) || composer.Text != "提交并打TAG, Push" || composer.CaretIndex != composer.Text.Length ||
+            !Arrow(Key.Up) || composer.Text != "第一条" || !Arrow(Key.Down) || composer.Text != "提交并打TAG, Push" ||
+            !Arrow(Key.Down) || composer.Text != "") throw new Exception("上下键应按顺序回填当前对话的用户输入，不包含附件内容");
+        composer.Text = "保留草稿";
+        composer.CaretIndex = 2;
+        if (!Arrow(Key.Up) || !Arrow(Key.Down) || composer.Text != "保留草稿" || composer.CaretIndex != 2)
+            throw new Exception("下键应恢复历史浏览前的草稿和光标");
+        composer.Text = "第一行\r\n第二行";
+        composer.CaretIndex = composer.Text.Length;
+        window.UpdateLayout();
+        if (Arrow(Key.Up)) throw new Exception("多行编辑时应优先移动光标");
+        composer.Clear();
+        transcript.Children.RemoveRange(previousRows, transcript.Children.Count - previousRows);
         var addUser = typeof(MainWindow).GetMethod("AddUser", flags)!;
         addUser.Invoke(window, ["用户消息", false, null]);
         var userFooter = (StackPanel)transcript.Children[transcript.Children.Count - 1];

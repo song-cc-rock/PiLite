@@ -166,7 +166,10 @@ public partial class MainWindow
                 UpdateControls();
                 break;
             case "meta": ReadMessageInfo(text); break;
-            case "user": AddUser(SessionFiles.CompactQuotes(text), true, detail?.Split('\n', StringSplitOptions.RemoveEmptyEntries)); break;
+            case "user":
+                AddUser(SessionFiles.CompactQuotes(text), true, detail?.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                    .Bubble.Tag = new SentInput(OriginalInput(text));
+                break;
             case "delta":
                 if (streaming == null)
                 {
@@ -393,7 +396,11 @@ public partial class MainWindow
     {
         Placeholder.Visibility = Input.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
         Send.IsEnabled = !busy && CanSubmit;
-        if (e != null) Suggest(Input, e);
+        if (e != null)
+        {
+            inputHistory = null;
+            Suggest(Input, e);
+        }
     }
 
     Attachment[] Attachments() => Pictures.Children.OfType<Border>().Select(b => (Attachment)b.Tag).ToArray();
@@ -424,6 +431,51 @@ public partial class MainWindow
         finally { readingQuotes.Remove(session); Changed(); }
     }
 
+    sealed record SentInput(string Text);
+    sealed record InputHistory(string[] Messages, string Draft, int Caret, int Index);
+    InputHistory? inputHistory;
+
+    // 回放的消息可能在正文后附有 PiLite 生成的文件内容或会话引用，不把它们填回输入框。
+    static string OriginalInput(string prompt)
+    {
+        var attachment = System.Text.RegularExpressions.Regex.Match(prompt,
+            """(?:\A|\r?\n\r?\n)(?:<file source="PiLite" name="|<session-reference source="PiLite" title="|本地附件：@)""");
+        return attachment.Success ? prompt[..attachment.Index] : prompt;
+    }
+
+    bool RecallInput(Key key)
+    {
+        if (key is not (Key.Up or Key.Down) || Keyboard.Modifiers != ModifierKeys.None || Input.IsReadOnly ||
+            Input.SelectionLength != 0 || (key == Key.Down && inputHistory == null)) return false;
+        // 在多行文本内部保留原生的光标移动，包括自动换行。
+        if (Input.LineCount > 1 && Input.GetLineIndexFromCharacterIndex(Input.CaretIndex) !=
+            (key == Key.Up ? 0 : Input.LineCount - 1)) return false;
+
+        var history = inputHistory;
+        if (history == null)
+        {
+            // 当前气泡和未渲染的历史页合起来才是完整对话。翻页时沿用快照，避免重复。
+            var prompts = historyBuffer.Where(m => m.Kind == "user").Select(m => OriginalInput(m.Text))
+                .Concat(Messages.Children.OfType<Border>().Select(b => b.Tag).OfType<SentInput>().Select(m => m.Text))
+                .Where(text => !string.IsNullOrWhiteSpace(text)).ToArray();
+            if (prompts.Length == 0) return false;
+            history = new(prompts, Input.Text, Input.CaretIndex, prompts.Length);
+        }
+        int index = history.Index + (key == Key.Up ? -1 : 1);
+        if (index < 0) return true;
+        bool restore = index == history.Messages.Length;
+        DismissSuggestions();
+        inserting = true;
+        try
+        {
+            Input.Text = restore ? history.Draft : history.Messages[index];
+            Input.CaretIndex = restore ? history.Caret : Input.Text.Length;
+            inputHistory = restore ? null : history with { Index = index };
+        }
+        finally { inserting = false; }
+        return true;
+    }
+
     void InputKey(object sender, KeyEventArgs e)
     {
         if ((e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control ||
@@ -432,7 +484,7 @@ public partial class MainWindow
             e.Handled = true;
             return;
         }
-        if (SuggestionKey(e.Key)) { e.Handled = true; return; }
+        if (SuggestionKey(e.Key) || RecallInput(e.Key)) { e.Handled = true; return; }
         if (e.Key != Key.Enter || Keyboard.Modifiers != (state.CtrlEnter ? ModifierKeys.Control : ModifierKeys.None)) return;
         e.Handled = true;
         Submit(sender, e);
@@ -506,6 +558,7 @@ public partial class MainWindow
             var connection = Connect();
             string display = SessionFiles.CompactQuotes(prompt);
             pending = AddUser(display, pictures: pictures);
+            pending.Value.Bubble.Tag = new SentInput(text);
             Input.Clear();
             Pictures.Children.Clear();
             if (!connection.IsCompleted) UpdateControls();
