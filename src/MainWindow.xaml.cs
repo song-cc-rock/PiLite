@@ -260,7 +260,9 @@ public partial class MainWindow : Window
     // 空键只用于侧栏分组，打开会话时仍使用它自己的工作目录。
     static string GroupKey(Session session) => session.Independent ? "" : session.Root;
 
-    string ProjectName(string root) => root == "" ? UiLanguage.T("独立对话") :
+    string? ProjectRoot => active is { Independent: false } ? active.Root : null;
+
+    string ProjectName(string root) => root == "" ? UiLanguage.T("会话") :
         state.ProjectNames.GetValueOrDefault(root) ?? new DirectoryInfo(root).Name;
 
     IEnumerable<string> ProjectRoots()
@@ -319,7 +321,8 @@ public partial class MainWindow : Window
 
     void ShowSide(bool files)
     {
-        bool tabs = state.FilesTab && active != null;
+        bool hasProject = ProjectRoot != null;
+        bool tabs = state.FilesTab && hasProject;
         files &= tabs;
         if (files) CloseSearch();
         SideTabs.Visibility = tabs ? Visibility.Visible : Visibility.Collapsed;
@@ -327,7 +330,7 @@ public partial class MainWindow : Window
         FilesButton.Background = files ? Theme.Selected : Brushes.Transparent;
         SessionsButton.Background = files ? Brushes.Transparent : Theme.Selected;
         Grid.SetRow(Tree, tabs ? 0 : 1);
-        Tree.Visibility = active != null && (!tabs || files) ? Visibility.Visible : Visibility.Collapsed;
+        Tree.Visibility = hasProject && (!tabs || files) ? Visibility.Visible : Visibility.Collapsed;
         FitFilesHeight();
     }
 
@@ -365,7 +368,7 @@ public partial class MainWindow : Window
 
     void Pick(object sender, RoutedEventArgs e)
     {
-        var start = active is { Independent: false } ? active.Root : ProjectRoots().FirstOrDefault() ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var start = ProjectRoot ?? ProjectRoots().FirstOrDefault() ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         SetOverlay(new FolderPicker(start, path =>
         {
             SetOverlay(null);
@@ -399,6 +402,7 @@ public partial class MainWindow : Window
             root = state.Roots.Find(p => p.Equals(root, StringComparison.OrdinalIgnoreCase)) ?? root;
             if (!newWorkspace && !state.Roots.Contains(root) && !Dialog.Trust(root)) return;
         }
+        var previousProject = ProjectRoot;
         bool changed = root != active?.Root;
         if (changed)
         {
@@ -427,7 +431,7 @@ public partial class MainWindow : Window
         RebuildList();
         SaveState();
         ShowSide(ProjectList.Visibility != Visibility.Visible);
-        if (changed) _ = Tree.LoadAsync(root);
+        if (previousProject != ProjectRoot) _ = Tree.LoadAsync(ProjectRoot ?? "");
         Messages.Children.Clear();
         historyBuffer.Clear();
         Pictures.Children.Clear();
@@ -486,7 +490,7 @@ public partial class MainWindow : Window
 
     void UpdateHeading()
     {
-        Heading.Text = active == null ? "" : ProjectName(GroupKey(active)) + "  /  " +
+        Heading.Text = active == null ? "" : (ProjectRoot is { } root ? ProjectName(root) + "  /  " : "") +
             (!state.Sessions.Contains(active) && active.Title == "新任务" ? UiLanguage.T("新任务") : active.Title);
     }
 

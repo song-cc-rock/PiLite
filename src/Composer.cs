@@ -64,7 +64,7 @@ public partial class MainWindow
                 if (!match.Success) return;
                 replaceAt = match.Index;
                 var query = before[(replaceAt + 1)..].TrimStart('"');
-                if (session == null)
+                if (ProjectRoot is not { } projectRoot)
                 {
                     foreach (var file in Attachments().Where(a => !a.Temporary && a.Quote == null &&
                         a.Path.Contains(query, StringComparison.OrdinalIgnoreCase)))
@@ -78,7 +78,7 @@ public partial class MainWindow
                     return;
                 }
                 if (query.Length > 0) await Task.Delay(70, request.Token);
-                var paths = await Task.Run(() => FileSuggestions.Find(session.Root, query, request.Token), request.Token);
+                var paths = await Task.Run(() => FileSuggestions.Find(projectRoot, query, request.Token), request.Token);
                 if (request.IsCancellationRequested) return;
                 foreach (var path in paths) AddFileRow(path);
                 if (completeFile && paths.Length > 0) { InsertSuggestion(paths[0]); return; }
@@ -120,7 +120,7 @@ public partial class MainWindow
     void DisplaySuggestions()
     {
         var count = suggestions.Count;
-        SuggestionTitle.Text = files && active == null ? UiLanguage.T("引用文件") : string.Format(UiLanguage.T(files ? "文件 · {0} 个匹配项" : "斜杠命令 · {0} 个命令"), count);
+        SuggestionTitle.Text = files && ProjectRoot == null ? UiLanguage.T("引用文件") : string.Format(UiLanguage.T(files ? "文件 · {0} 个匹配项" : "斜杠命令 · {0} 个命令"), count);
         if (Suggestions.IsVisible) return;
         SizeSuggestions();
         Suggestions.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;

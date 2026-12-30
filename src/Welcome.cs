@@ -38,7 +38,7 @@ public partial class MainWindow
 
     void UpdateWelcomeProject()
     {
-        var root = active is { Independent: false } ? active.Root : null;
+        var root = ProjectRoot;
         WelcomeProject.Text = root == null ? UiLanguage.T("选择项目") : ProjectName(root);
         StartButton.SetResourceReference(ForegroundProperty, root == null ? "Muted" : "Ink");
         StartButton.ToolTip = root ?? WelcomeProject.Text;

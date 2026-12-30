@@ -118,8 +118,18 @@ class AppearanceTest
                 var list = (Panel)window.FindName("Projects");
                 list.UpdateLayout();
                 var labels = Children(list).OfType<Button>().Select(b => b.Content).OfType<TextBlock>().Select(t => t.Text);
-                if (!labels.SequenceEqual([(string)window.FindResource("独立对话"), "新对话", "旧对话"]))
+                if (!labels.SequenceEqual([(string)window.FindResource("会话"), "新对话", "旧对话"]))
                     throw new Exception("独立对话应合并为一组并按最近活动排序");
+                typeof(MainWindow).GetMethod("UpdateHeading", flags)!.Invoke(window, null);
+                if (((TextBlock)window.FindName("Heading")).Text != "新对话" ||
+                    new[] { "Tree", "TreeDivider", "SideTabs" }.Any(name => ((UIElement)window.FindName(name)).Visibility != Visibility.Collapsed))
+                    throw new Exception("独立对话只显示标题，不应显示项目文件区");
+                input.Text = "查看 @";
+                input.CaretIndex = input.Text.Length;
+                refresh.Invoke(window, null);
+                if (!choices.Any(b => Equals(b.Tag, ""))) throw new Exception("独立对话应保留本地文件选择");
+                input.Clear();
+                refresh.Invoke(window, null);
                 ((Button)window.FindName("StartButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 if (((Panel)window.FindName("ProjectChoices")).Children.Count != 0)
                     throw new Exception("项目选择器不应列出独立工作目录");

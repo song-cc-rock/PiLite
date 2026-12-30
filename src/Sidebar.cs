@@ -92,15 +92,14 @@ public partial class MainWindow
         {
             var toggle = ActionButton(hidden ? "chevRight" : "chevDown", "展开或收起会话");
             toggle.Width = 20;
-            toggle.Click += (_, _) =>
-            {
-                if (!collapsed.Add(root)) collapsed.Remove(root);
-                RebuildList();
-            };
+            toggle.Click += (_, _) => ToggleGroup();
             line.Children.Add(toggle);
-            var add = ActionButton("plus", "新建对话");
-            add.Click += (_, _) => Select(root);
-            actions.Children.Add(add);
+            if (root != "")
+            {
+                var add = ActionButton("plus", "新建对话");
+                add.Click += (_, _) => Select(root);
+                actions.Children.Add(add);
+            }
         }
         else
         {
@@ -113,13 +112,19 @@ public partial class MainWindow
             if (saved == active) row.Background = Theme.Selected;
         }
         if (pinned) line.Children.Add(new Icon { Kind = "pin", Width = 12, Height = 12, Margin = new(0, 0, 4, 0) });
-        var entry = RowButton(saved?.Title ?? ProjectName(root), saved == null ? (root == "" ? T("独立对话") : root) : $"{saved.Engine} · {saved.Title}");
+        void ToggleGroup()
+        {
+            if (!collapsed.Add(root)) collapsed.Remove(root);
+            RebuildList();
+        }
+        var entry = RowButton(saved?.Title ?? ProjectName(root), saved == null ? (root == "" ? T("展开或收起会话") : root) : $"{saved.Engine} · {saved.Title}");
         entry.Background = Brushes.Transparent;
         if (project) entry.FontWeight = FontWeights.SemiBold;
         if (project && root == "") entry.Foreground = Theme.Muted;
         ToolTipService.SetPlacement(entry, PlacementMode.Right);
         ToolTipService.SetHorizontalOffset(entry, 8);
-        entry.Click += (_, _) => Select(root, saved);
+        if (project && root == "") entry.Click += (_, _) => ToggleGroup();
+        else entry.Click += (_, _) => Select(root, saved);
         line.Children.Add(entry);
 
         var more = ActionButton("more", "更多操作");
