@@ -81,7 +81,7 @@ internal sealed record FontSettings(string Face = "", int FaceWeight = 400, stri
 
 internal sealed class Preferences
 {
-    static readonly string DirectoryPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PiLite");
+    internal static readonly string DirectoryPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PiLite");
     static readonly string Location = Path.Combine(DirectoryPath, "state.json");
     internal static string SessionsPath = Path.Combine(DirectoryPath, "sessions");
     // 记录最后一次成功切换的路径。修改工作目录时不能让运行中的 Agent 和索引分属两处。

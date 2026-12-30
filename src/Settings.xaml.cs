@@ -45,8 +45,14 @@ internal sealed partial class Settings : UserControl
         PreviewPanel.Visibility = preview ? Visibility.Visible : Visibility.Collapsed;
         AgentPanel.Visibility = tab == AgentsTab ? Visibility.Visible : Visibility.Collapsed;
         PluginHost.Visibility = tab == PluginsTab ? Visibility.Visible : Visibility.Collapsed;
-        Apply.Visibility = tab == SkillsTab || tab == PluginsTab || preview ? Visibility.Collapsed : Visibility.Visible;
-        if (tab == PluginsTab)
+        CopyVersion.Visibility = AboutHost.Visibility = tab == AboutTab ? Visibility.Visible : Visibility.Collapsed;
+        Apply.Visibility = tab == SkillsTab || tab == PluginsTab || tab == AboutTab || preview ? Visibility.Collapsed : Visibility.Visible;
+        if (tab == AboutTab)
+        {
+            Hint.Text = "";
+            AboutHost.Content ??= new About(message => Hint.Text = message, OpenFolder);
+        }
+        else if (tab == PluginsTab)
         {
             Hint.Text = UiLanguage.T("插件更改自动保存，下次连接生效。第三方扩展可执行本地代码，请仅安装可信来源。");
             PluginHost.Content ??= new PluginPanel(options, Independent ? null : root, () => {
@@ -95,13 +101,22 @@ internal sealed partial class Settings : UserControl
 
     void ResetChatDirectory(object sender, RoutedEventArgs e) => SetChatDirectory(Preferences.DefaultChatDirectory);
 
-    void OpenSessions(object sender, RoutedEventArgs e)
+    void CopyVersionInfo(object sender, RoutedEventArgs e)
+    {
+        if (AboutHost.Content is not About about) return;
+        try { Clipboard.SetText(about.VersionInfo); Hint.Text = UiLanguage.T("已复制"); }
+        catch (System.Runtime.InteropServices.COMException) { Hint.Text = UiLanguage.T("剪贴板正忙，请重试。"); }
+    }
+
+    void OpenSessions(object sender, RoutedEventArgs e) => OpenFolder(Preferences.SessionsPath);
+
+    void OpenFolder(string path)
     {
         try
         {
-            if (!Directory.Exists(Preferences.SessionsPath)) throw new DirectoryNotFoundException();
+            if (!Directory.Exists(path)) throw new DirectoryNotFoundException();
             Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
-                "explorer.exe")) { ArgumentList = { Preferences.SessionsPath } });
+                "explorer.exe")) { ArgumentList = { path } })?.Dispose();
         }
         catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception)
         {

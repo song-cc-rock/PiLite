@@ -13,7 +13,7 @@ namespace PiLite;
 
 internal sealed record AppUpdate(Version Number, string Digest = "")
 {
-    const string Repository = "https://github.com/song-cc-rock/PiLite";
+    public const string Repository = "https://github.com/song-cc-rock/PiLite";
     public const string Latest = Repository + "/releases/latest/download/SHA256SUMS.txt";
     public static readonly AppUpdate Current = new(new Version(typeof(MainWindow).Assembly.GetName().Version!.ToString(3)));
     string FileName => $"PiLite-{Number}-win-x64-setup.exe";

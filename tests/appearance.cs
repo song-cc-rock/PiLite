@@ -319,6 +319,15 @@ class AppearanceTest
         var settings = Children(window).OfType<Button>().Single(b => Equals(b.ToolTip, window.FindResource("设置 (Ctrl+,)")));
         settings.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var page = (FrameworkElement)((Border)window.FindName("Overlay")).Child;
+        ((RadioButton)page.FindName("AboutTab")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var about = (FrameworkElement)((ContentControl)page.FindName("AboutHost")).Content;
+        var versionInfo = (string)about.GetType().GetProperty("VersionInfo")!.GetValue(about)!;
+        if (!versionInfo.Contains(typeof(MainWindow).Assembly.GetName().Version!.ToString(3)) ||
+            versionInfo.Contains(((TextBlock)about.FindName("ConfigPath")).Text) ||
+            !Equals(((Button)about.FindName("Repository")).Content, "https://github.com/song-cc-rock/PiLite") ||
+            ((Button)page.FindName("CopyVersion")).Visibility != Visibility.Visible ||
+            ((Button)page.FindName("Apply")).Visibility != Visibility.Collapsed)
+            throw new Exception("关于页应展示仓库和版本，复制信息不能包含配置目录");
         var agentsTab = (RadioButton)page.FindName("AgentsTab");
         agentsTab.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var agentPanel = (FrameworkElement)((ContentControl)page.FindName("AgentPanel")).Content;

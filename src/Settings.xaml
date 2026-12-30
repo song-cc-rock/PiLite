@@ -30,14 +30,14 @@
         </Style>
         <Style TargetType="RadioButton">
             <Setter Property="FocusVisualStyle" Value="{StaticResource {x:Static SystemParameters.FocusVisualStyleKey}}"/>
-            <Setter Property="Width" Value="90"/>
+            <Setter Property="MinWidth" Value="80"/>
             <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Grid Background="Transparent">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="9,0"/>
                             <Border x:Name="Mark" Background="{DynamicResource Accent}" Width="24" Height="2" CornerRadius="1" VerticalAlignment="Bottom" Visibility="Hidden"/>
                         </Grid>
                         <ControlTemplate.Triggers>
@@ -60,7 +60,8 @@
                 <DockPanel>
                     <Button Width="36" Height="34" Margin="0,0,11,0" Click="Cancel" DockPanel.Dock="Right" ToolTip="{DynamicResource '关闭设置'}" AutomationProperties.Name="{DynamicResource '关闭设置'}"><p:Icon Kind="close"/></Button>
                     <TextBlock Text="{DynamicResource '设置'}" FontSize="14" FontWeight="Bold" Margin="19,0,23,0" VerticalAlignment="Center"/>
-                    <StackPanel Orientation="Horizontal">
+                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                    <StackPanel Orientation="Horizontal" Height="50">
                         <RadioButton x:Name="General" Click="SelectTab" IsChecked="True">
                             <StackPanel Orientation="Horizontal"><p:Icon Kind="settings" Margin="0,0,6,0"/><TextBlock Text="{DynamicResource '常规'}"/></StackPanel>
                         </RadioButton>
@@ -82,12 +83,19 @@
                         <RadioButton x:Name="McpTab" Click="SelectTab">
                             <StackPanel Orientation="Horizontal"><p:Icon Kind="server" Margin="0,0,6,0"/><TextBlock Text="MCP"/></StackPanel>
                         </RadioButton>
+                        <RadioButton x:Name="AboutTab" Click="SelectTab">
+                            <StackPanel Orientation="Horizontal"><p:Icon Kind="info" Margin="0,0,6,0"/><TextBlock Text="{DynamicResource '关于'}"/></StackPanel>
+                        </RadioButton>
                     </StackPanel>
+                    </Viewbox>
                 </DockPanel>
             </Border>
             <Border DockPanel.Dock="Bottom" Height="48" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
                 <DockPanel Margin="18,7">
                     <Button DockPanel.Dock="Right" x:Name="Apply" Click="Save" Width="96" Style="{StaticResource PrimaryAction}" Content="{DynamicResource '保存'}"/>
+                    <Button x:Name="CopyVersion" DockPanel.Dock="Right" Style="{StaticResource QuietAction}" Click="CopyVersionInfo" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal"><p:Icon Kind="copy" Margin="0,0,7,0"/><TextBlock Text="{DynamicResource '复制版本信息'}"/></StackPanel>
+                    </Button>
                     <TextBlock x:Name="Hint" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
                 </DockPanel>
             </Border>
@@ -365,6 +373,7 @@
                 <ContentControl x:Name="SkillPanel" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="Collapsed"/>
                 <ContentControl x:Name="AgentPanel" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="Collapsed"/>
                 <ContentControl x:Name="PluginHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="Collapsed"/>
+                <ContentControl x:Name="AboutHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="Collapsed"/>
                 <ContentControl x:Name="PreviewPanel" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="Collapsed"/>
             </Grid>
         </DockPanel>
