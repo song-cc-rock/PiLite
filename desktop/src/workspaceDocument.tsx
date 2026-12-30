@@ -1,3 +1,6 @@
+import { locateEditor } from './linkPreview'
+import { LinkBase, linkComponents, linkTransform } from './markdownLinks'
+import type { Position } from './linkTarget'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import CodeMirror, { EditorView } from '@uiw/react-codemirror'
 import { javascript } from '@codemirror/lang-javascript'
@@ -22,7 +25,9 @@ export function hasPendingFiles() {
 }
 const keyOf = (root: string, path: string) => `${root}\0${path}`
 let pending = ''
-export function openMode(root: string, path: string, diff: boolean) {
+let jump: { id: string; position: Position } | undefined
+export function openMode(root: string, path: string, diff: boolean, position?: Position) {
+  jump = position && { id: keyOf(root, path), position }
   pending = diff ? keyOf(root, path) : ''
   notify(root, { action: 'open', path, diff })
 }
@@ -76,6 +81,9 @@ export function FilePane({ root, path, onClose }: Props) {
 }
 function Document({ root, path, onClose }: Props) {
   const id = keyOf(root, path)
+  const [position, setPosition] = useState(jump?.id === id ? jump.position : undefined)
+  const [location, setLocation] = useState('')
+  const [editor, setEditor] = useState<EditorView>()
   const [doc, setDoc] = useState<Snapshot>()
   const [value, setValue] = useState('')
   const [editing, setEditing] = useState(false)
@@ -97,11 +105,14 @@ function Document({ root, path, onClose }: Props) {
   useNotices(root, (n) => {
     if (n.action === 'removed' && n.path && (n.path === path || path.startsWith(n.path + '/'))) onClose()
     if (n.action === 'open' && n.path === path) {
+      const next = jump?.id === id ? jump.position : undefined
+      setPosition(next)
+      setLocation('')
       if (n.diff) {
         pending = ''
         setRecheck((n) => n + 1)
         setMode('patch')
-      } else setMode(preview && !editing ? 'preview' : 'source')
+      } else setMode(!next && preview && !editing ? 'preview' : 'source')
     }
   })
   useEffect(() => {
@@ -143,7 +154,7 @@ function Document({ root, path, onClose }: Props) {
         }
         setDoc(data)
         setValue(normalize(data.text ?? ''))
-        if (markdownPreview(path, data.size)) setMode((m) => (m === 'patch' ? m : 'preview'))
+        if (jump?.id !== id && markdownPreview(path, data.size)) setMode((m) => (m === 'patch' ? m : 'preview'))
       } catch (e) {
         if (live) setError(String(e))
       }
@@ -154,6 +165,12 @@ function Document({ root, path, onClose }: Props) {
       live = false
     }
   }, [root, path, id])
+  useEffect(() => {
+    if (!position || !editor || mode !== 'source') return
+    setLocation(locateEditor(editor, position))
+    if (jump?.id === id) jump = undefined
+    setPosition(undefined)
+  }, [position, editor, mode, id])
   useEffect(() => {
     let live = true
     setPatch(undefined)
@@ -284,6 +301,7 @@ function Document({ root, path, onClose }: Props) {
               name="edit"
               label="编辑"
               click={() => {
+                setLocation('')
                 setEditing(true)
                 setMode('source')
               }}
@@ -333,13 +351,14 @@ function Document({ root, path, onClose }: Props) {
       {isText && (
         <div className="ws-code" hidden={mode !== 'source'}>
           <CodeMirror
+            onCreateEditor={setEditor}
             autoFocus={editing}
             height="100%"
             value={value}
             extensions={plugins}
             editable={editing && !busy}
             readOnly={!editing || busy}
-            basicSetup={{ highlightActiveLine: editing, foldGutter: false }}
+            basicSetup={{ highlightActiveLine: editing || !!location, foldGutter: false }}
             onChange={change}
           />
         </div>
@@ -354,15 +373,11 @@ function Document({ root, path, onClose }: Props) {
         ))}
       {mode === 'preview' && (
         <article className="ws-article">
-          <Markdown
-            remarkPlugins={[gfm]}
-            components={{
-              a: ({ children }) => <span>{children}</span>,
-              img: ({ alt }) => <span>{alt}</span>,
-            }}
-          >
-            {value}
-          </Markdown>
+          <LinkBase.Provider value={{ root, document: path }}>
+            <Markdown remarkPlugins={[gfm]} urlTransform={linkTransform} components={linkComponents}>
+              {value}
+            </Markdown>
+          </LinkBase.Provider>
         </article>
       )}
       {mode === 'source' && doc?.image && (
@@ -375,6 +390,7 @@ function Document({ root, path, onClose }: Props) {
         <footer>
           {fileType(path)} · {isText && `${lines} lines · `}
           {bytes(doc.size)}
+          {mode === 'source' && location && ` · ${location}`}
         </footer>
       )}
     </section>

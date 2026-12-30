@@ -559,6 +559,11 @@ impl<'a> Git<'a> {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x08000000);
         }
+        #[cfg(test)]
+        cmd.env("GIT_CONFIG_NOSYSTEM", "1").env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        );
         cmd.current_dir(self.root)
             .stdin(Stdio::null())
             .stderr(Stdio::null())
@@ -750,6 +755,24 @@ impl<'a> Git<'a> {
         Ok(Value::Null)
     }
     fn worktree(&self, app: &tauri::AppHandle, action: TreeAction) -> Result<Value> {
+        let Some(target) = self.select_tree(action, |title, path| {
+            app.dialog().message(format!("{title}\n\n{path}\n\n信任并允许在此目录运行命令？\nTrust and allow commands in this directory?"))
+                .buttons(MessageDialogButtons::OkCancel).blocking_show()
+        })? else { return Ok(Value::Null) };
+        let mut projects = crate::PROJECTS.lock().map_err(err)?;
+        if !projects.contains(&target) {
+            let mut updated = projects.clone();
+            updated.insert(target.clone());
+            crate::save_projects(app, &updated)?;
+            *projects = updated;
+        }
+        Ok(json!(target))
+    }
+    fn select_tree(
+        &self,
+        action: TreeAction,
+        confirm: impl FnOnce(&str, &str) -> bool,
+    ) -> Result<Option<PathBuf>> {
         let trees = self.trees()?;
         let common = self.repo_path("--git-common-dir")?;
         // The webview may select a listed tree, never supply a destination directory.
@@ -798,10 +821,19 @@ impl<'a> Git<'a> {
             Some((name, _, _)) => format!("创建分支 {name} 和工作树 / Create branch and worktree"),
             None => "打开工作树 / Open worktree".into(),
         };
-        if !app.dialog().message(format!("{title}\n\n{path}\n\n信任并允许在此目录运行命令？\nTrust and allow commands in this directory?"))
-            .buttons(MessageDialogButtons::OkCancel).blocking_show() { return Ok(Value::Null); }
+        if !confirm(&title, path) {
+            return Ok(None);
+        }
         if let Some((name, current, commit)) = create {
             self.validate(name, current)?;
+            // HEAD can advance on the same branch while consent is pending.
+            if self
+                .call(&["rev-parse", "--verify", "HEAD^{commit}"])
+                .as_ref()
+                != Some(&commit)
+            {
+                return Err(REPO_ERROR.into());
+            }
             let dir = target.parent().ok_or(OUTSIDE)?;
             match fs::create_dir(dir) {
                 Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(err(e)),
@@ -831,14 +863,7 @@ impl<'a> Git<'a> {
         {
             return Err(OUTSIDE.into());
         }
-        let mut projects = crate::PROJECTS.lock().map_err(err)?;
-        if !projects.contains(&target) {
-            let mut updated = projects.clone();
-            updated.insert(target.clone());
-            crate::save_projects(app, &updated)?;
-            *projects = updated;
-        }
-        Ok(json!(path))
+        Ok(Some(target))
     }
 }
 fn index(root: &Path) -> Value {
@@ -984,8 +1009,28 @@ fn patch(root: &Path, path: &str) -> Result<Value> {
     let Some(git) = Git::new(root) else {
         return Ok(Value::Null);
     };
-    let diff = git.call(&[
+    // Filtering by only the new path turns a rename into a whole-file
+    // addition. Include its staged source, scoped to this approved folder.
+    let renames = git.call(&[
         "diff",
+        "--cached",
+        "--name-status",
+        "-z",
+        "--relative",
+        "--find-renames",
+        "--diff-filter=R",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--ignore-submodules=all",
+        "--",
+        ".",
+    ]);
+    let mut args = vec![
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "--relative",
+        "--find-renames",
         "--no-ext-diff",
         "--no-textconv",
         "--no-color",
@@ -993,7 +1038,22 @@ fn patch(root: &Path, path: &str) -> Result<Value> {
         "HEAD",
         "--",
         path,
-    ]);
+    ];
+    let mut rows = renames
+        .as_deref()
+        .unwrap_or_default()
+        .split_terminator('\0');
+    while let (Some(kind), Some(from), Some(to)) = (rows.next(), rows.next(), rows.next()) {
+        if kind.starts_with('R')
+            && to == path
+            && !from.is_empty()
+            && resolve(root, from, true).is_ok()
+        {
+            args.push(from);
+            break;
+        }
+    }
+    let diff = git.call(&args);
     if let Some(s) = diff.as_ref().filter(|s| !s.is_empty()) {
         if s.len() > 2 * MB {
             return Err("文件过大".into());
@@ -1012,13 +1072,17 @@ fn patch(root: &Path, path: &str) -> Result<Value> {
             ])
             .is_some_and(|s| s.starts_with("??") || (diff.is_none() && s.starts_with('A')))
     {
-        let doc = document(&p)?;
-        if let Some(text) = doc["text"].as_str() {
-            return Ok(json!(format!(
-                "+++ {path}\n+{}",
-                text.trim_end_matches('\n').replace('\n', "\n+")
-            )));
+        let bytes = read(&p, 2 * MB)?;
+        if bytes.contains(&0) {
+            return Ok(json!(format!("Binary files /dev/null and {path} differ\n")));
         }
+        let text = String::from_utf8(bytes).map_err(|_| "仅支持 UTF-8 文本。")?;
+        let mut patch = format!("+++ {path}\n");
+        for line in text.split_inclusive('\n') {
+            patch.push('+');
+            patch.push_str(line);
+        }
+        return Ok(json!(patch));
     }
     Ok(Value::Null)
 }
@@ -1066,7 +1130,10 @@ mod tests {
     }
     #[test]
     fn exports_are_create_only_and_preserve_loaded_bytes() {
-        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        // macOS exposes temporary directories through the /var -> /private/var alias.
+        let dir = dunce::canonicalize(std::env::temp_dir())
+            .unwrap()
+            .join(uuid::Uuid::new_v4().to_string());
         fs::create_dir_all(dir.join("sub")).unwrap();
         let source = dir.join("original");
         fs::write(&source, b"changed").unwrap();
@@ -1129,5 +1196,237 @@ mod tests {
         save(&path, "old".into(), "new".into()).unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"new");
         fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod git_tests {
+    use super::*;
+    struct Repo(PathBuf);
+    impl Drop for Repo {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(self.0.parent().unwrap());
+        }
+    }
+    impl Repo {
+        fn new() -> Self {
+            let base = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+            fs::create_dir(&base).unwrap();
+            let root = base.join("隔离 repo");
+            fs::create_dir(&root).unwrap();
+            let repo = Self(root.canonicalize().unwrap());
+            repo.git(&["init", "--template=", "-b", "main"]);
+            repo.git(&["config", "user.name", "Test"]);
+            repo.git(&["config", "user.email", "test@example.invalid"]);
+            repo.git(&["config", "core.autocrlf", "false"]);
+            repo
+        }
+        fn git(&self, args: &[&str]) {
+            Git {
+                root: &self.0,
+                overrides: vec![],
+            }
+            .execute(args, true)
+            .unwrap_or_else(|| panic!("git {args:?}"));
+        }
+        fn commit(&self) {
+            self.git(&["add", "-A"]);
+            self.git(&["commit", "-m", "test"]);
+        }
+    }
+
+    #[test]
+    fn read_without_git() {
+        // Only the child has an empty search path: concurrent tests still use Git.
+        if std::env::var_os("PILITE_TEST_NO_GIT").is_none() {
+            let repo = Repo::new();
+            fs::write(repo.0.join("file"), "中文").unwrap();
+            // The Windows GNU test binary loads WebView2Loader from Cargo's PATH.
+            let mut paths = vec![repo.0.clone()];
+            if cfg!(windows) {
+                paths.extend(
+                    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).filter(
+                        |dir| {
+                            dir.join("WebView2Loader.dll").is_file()
+                                && !dir.join("git.exe").exists()
+                        },
+                    ),
+                );
+            }
+            let output = Command::new(std::env::current_exe().unwrap())
+                .current_dir(&repo.0)
+                .env("PATH", std::env::join_paths(paths).unwrap())
+                .env("PILITE_TEST_NO_GIT", "1")
+                .args(["--exact", "workspace::git_tests::read_without_git"])
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success()
+                    && String::from_utf8_lossy(&output.stdout).contains("1 passed"),
+                "{output:?}"
+            );
+            return;
+        }
+        let root = std::env::current_dir().unwrap().canonicalize().unwrap();
+        assert!(Git::new(&root).is_none());
+        assert_eq!(run(&root, Request::Index, None).unwrap(), Value::Null);
+        assert_eq!(
+            run(
+                &root,
+                Request::Read {
+                    path: "file".into()
+                },
+                None
+            )
+            .unwrap()["text"],
+            "中文"
+        );
+    }
+
+    #[test]
+    fn changes_and_patches() {
+        let repo = Repo::new();
+        let root = &repo.0;
+        fs::create_dir(root.join("src")).unwrap();
+        for file in ["src/old", "delete", "edit", "stage"] {
+            fs::write(root.join(file), file).unwrap();
+        }
+        fs::write(root.join("binary"), [0, 1]).unwrap();
+        repo.commit();
+        assert_eq!(index(root)["changes"], json!({}));
+        repo.git(&["mv", "src/old", "src/新 名"]);
+        fs::write(root.join("stage"), "new\nline\n").unwrap();
+        repo.git(&["add", "stage"]);
+        fs::remove_file(root.join("delete")).unwrap();
+        fs::write(root.join("edit"), "modified\n").unwrap();
+        fs::write(root.join("binary"), [0, 2]).unwrap();
+        fs::write(root.join("src/new"), "one\n\n").unwrap();
+        let data = index(root);
+        assert_eq!(
+            data["changes"],
+            json!({"stage":"M","edit":"M","delete":"D","binary":"M","src/新 名":"R","src/new":"?"})
+        );
+        assert_eq!((&data["added"], &data["deleted"]), (&json!(5), &json!(3)));
+        fs::write(root.join("untracked.bin"), [0, 255]).unwrap();
+        assert!(patch(root, "untracked.bin")
+            .unwrap()
+            .as_str()
+            .unwrap()
+            .contains("Binary files"));
+        let sub = index(&root.join("src"));
+        assert_eq!(sub["changes"], json!({"新 名":"R","new":"?"}));
+        assert_eq!(sub["top"], false);
+        for (path, expected) in [
+            ("delete", "-delete"),
+            ("stage", "+line"),
+            ("edit", "+modified"),
+            ("binary", "Binary files"),
+            ("src/新 名", "rename from src/old"),
+            ("src/new", "+one\n+"),
+        ] {
+            let diff = patch(root, path).unwrap();
+            assert!(diff.as_str().unwrap().contains(expected), "{diff}");
+        }
+    }
+
+    #[test]
+    fn branches_and_worktrees() {
+        let repo = Repo::new();
+        let root = &repo.0;
+        assert_eq!(index(root)["branches"], json!({"main":""}));
+        let git = Git::checked(root).unwrap();
+        let create = TreeAction::Create("feat/中文", "main");
+        assert!(git.select_tree(create, |_, _| true).is_err());
+        fs::write(root.join("file"), "initial").unwrap();
+        repo.commit();
+        repo.git(&["branch", "base"]);
+        repo.git(&["branch", "--set-upstream-to=base"]);
+        fs::write(root.join("file"), "local").unwrap();
+        repo.commit();
+        assert_eq!(index(root)["branches"]["main"], "↗ 1");
+        git.switch("base", "main").unwrap();
+        assert_eq!(fs::read(root.join("file")).unwrap(), b"initial");
+        fs::write(root.join("file"), "remote").unwrap();
+        repo.commit();
+        assert_eq!(index(root)["branches"]["main"], "↗ 1, ↙ 1");
+        assert!(git.switch("main", "main").is_err());
+        for bad in ["bad..name", "main", "../bad"] {
+            assert!(git
+                .select_tree(TreeAction::Create(bad, "base"), |_, _| true)
+                .is_err());
+        }
+        let create = || TreeAction::Create("feat/中文", "base");
+        assert_eq!(git.select_tree(create(), |_, _| false).unwrap(), None);
+        assert!(git
+            .select_tree(create(), |_, _| {
+                repo.git(&["commit", "--allow-empty", "-m", "advanced"]);
+                true
+            })
+            .is_err());
+        let target = git.select_tree(create(), |_, _| true).unwrap().unwrap();
+        let linked_index = index(&target.canonicalize().unwrap());
+        assert_eq!(linked_index["current"], "feat/中文");
+        assert!(linked_index["trees"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["current"] == true && t["branch"] == "feat/中文"));
+        let trees = git.trees().unwrap();
+        let linked = trees.iter().find(|t| t.name == "feat/中文").unwrap();
+        assert_eq!(
+            git.select_tree(TreeAction::Open(&linked.path), |_, _| true)
+                .unwrap(),
+            Some(target.clone())
+        );
+        assert!(git.switch("feat/中文", "base").is_err());
+        assert!(git
+            .select_tree(TreeAction::Create("feat-中文", "base"), |_, _| true)
+            .is_err());
+        assert_eq!(fs::read(target.join("file")).unwrap(), b"remote");
+        repo.git(&["switch", "--detach"]);
+        assert!(index(root)["current"]
+            .as_str()
+            .unwrap()
+            .starts_with("detached HEAD · "));
+    }
+
+    #[test]
+    fn dirty_switch_preserves_disk() {
+        let repo = Repo::new();
+        let root = &repo.0;
+        let file = root.join("file");
+        fs::write(&file, "old").unwrap();
+        fs::write(root.join("extra"), "tracked").unwrap();
+        repo.commit();
+        repo.git(&["branch", "other"]);
+        fs::remove_file(root.join("extra")).unwrap();
+        repo.commit();
+        fs::create_dir(root.join("sub")).unwrap();
+        assert!(Git::checked(&root.join("sub")).is_err());
+        let switch = || {
+            run(
+                root,
+                Request::SwitchBranch {
+                    name: "other".into(),
+                    current: "main".into(),
+                },
+                None,
+            )
+        };
+        let extra = root.join("extra");
+        fs::write(&extra, "keep").unwrap();
+        assert!(switch().is_err());
+        assert_eq!(fs::read(&extra).unwrap(), b"keep");
+        fs::create_dir_all(root.join(".git/info")).unwrap();
+        fs::write(root.join(".git/info/exclude"), "extra\n").unwrap();
+        assert!(switch().is_err());
+        assert_eq!(fs::read(&extra).unwrap(), b"keep");
+        fs::remove_file(extra).unwrap();
+        save(&file, "old".into(), "saved".into()).unwrap();
+        assert!(switch().is_err());
+        repo.git(&["add", "file"]);
+        assert!(switch().is_err());
+        assert_eq!(fs::read(&file).unwrap(), b"saved");
+        assert_eq!(index(root)["current"], "main");
     }
 }

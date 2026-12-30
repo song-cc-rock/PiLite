@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { LinkBase } from './markdownLinks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ShieldAlert } from 'lucide-react'
 import { ask } from '@tauri-apps/plugin-dialog'
 import { Icon } from './Icon'
@@ -358,6 +359,10 @@ export default function Chat(props: Props) {
   return <SessionChat key={props.session.id} {...props} />
 }
 function SessionChat(props: Props) {
+  const linkBase = useMemo(
+    () => ({ root: props.active ? props.session.root : '', document: '' }),
+    [props.active, props.session.root],
+  )
   const [chat] = useState(() => new ChatRuntime(props))
   chat.props = props
   const v = useSyncExternalStore(chat.listen, chat.snapshot),
@@ -480,8 +485,10 @@ function SessionChat(props: Props) {
                 })
             }}
           >
-            <Transcript messages={v.messages} start={start} settings={s} open={props.onOpenFile} />
-            {v.stream && <Answer streaming text={v.stream} open={props.onOpenFile} />}
+            <LinkBase.Provider value={linkBase}>
+              <Transcript messages={v.messages} start={start} settings={s} />
+              {v.stream && <Answer streaming text={v.stream} />}
+            </LinkBase.Provider>
           </div>
         </div>
         {v.connecting && !v.messages.length && <div className="ch-loading">{t('正在加载历史记录…')}</div>}

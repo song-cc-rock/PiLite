@@ -8,7 +8,8 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react'
-import { createPortal } from 'react-dom'
+import { Popup } from './workspacePopup'
+import type { LocationEvent } from './markdownLinks'
 import { ask } from '@tauri-apps/plugin-dialog'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import { Icon } from './Icon'
@@ -114,42 +115,6 @@ export function WorkspaceActions({ root, onTerminal, onMention }: Props) {
     </div>
   )
 }
-function Popup({ menu, close, children }: { menu: Menu; close: () => void; children: ReactNode }) {
-  const panel = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const node = panel.current!
-    node.style.left = Math.max(4, Math.min(menu.x, innerWidth - node.offsetWidth - 5)) + 'px'
-    node.style.top = Math.max(4, Math.min(menu.y, innerHeight - node.offsetHeight - 5)) + 'px'
-    node.focus()
-  }, [menu])
-  useEffect(() => {
-    function outside(e: PointerEvent) {
-      if (!panel.current?.contains(e.target as Node)) close()
-    }
-    window.addEventListener('pointerdown', outside, true)
-    window.addEventListener('resize', close)
-    return () => {
-      window.removeEventListener('pointerdown', outside, true)
-      window.removeEventListener('resize', close)
-    }
-  }, [close])
-  return createPortal(
-    <div
-      ref={panel}
-      tabIndex={-1}
-      className="ws-popup"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') close()
-        if (/^[crnd]$/i.test(e.key))
-          panel.current?.querySelector<HTMLButtonElement>(`[data-key="${e.key.toLowerCase()}"]`)?.click()
-      }}
-    >
-      {children}
-    </div>,
-    document.body,
-  )
-}
-
 // Known paths (Git changes or search results) can be rendered without disk walks.
 function hierarchy(paths: string[]) {
   const tree = new Map<string, Entry[]>()
@@ -224,6 +189,29 @@ function Browser({ root, onOpen, onMention, busy, onWorktree }: Props) {
     enterPending.current = false
     if (value) setChanges(false)
   }
+  const scrollTo = useRef('')
+  useLayoutEffect(() => {
+    function locate(event: Event) {
+      const link = (event as LocationEvent).detail
+      if (link.root !== root) return
+      const { path, dir } = link
+      showSearch(false)
+      setChanges(false)
+      if (link.ignored || index?.ignored.some((p) => path === p || path.startsWith(p + '/'))) setHidden(true)
+      const ancestors = new Set(expanded)
+      for (let p = dir ? path : parent(path); p; p = parent(p)) ancestors.add(p)
+      scrollTo.current = path
+      setExpanded(ancestors)
+      select(path)
+      reload()
+      if (!dir) {
+        openMode(root, path, false, link.line ? link : undefined)
+        onOpen(absolute(root, path))
+      }
+    }
+    window.addEventListener('pilite:locate', locate)
+    return () => window.removeEventListener('pilite:locate', locate)
+  })
   useNotices(root, (n) => {
     switch (n.action) {
       case 'branches':
@@ -561,6 +549,12 @@ function Browser({ root, onOpen, onMention, busy, onWorktree }: Props) {
     return (
       <div key={path}>
         <div
+          ref={(node) => {
+            if (node && scrollTo.current === path) {
+              node.scrollIntoView?.({ block: 'nearest' })
+              scrollTo.current = ''
+            }
+          }}
           className={'ws-row' + (selected === path ? ' selected' : '') + (row.ignored ? ' ignored' : '')}
           style={{ paddingLeft: Math.min(12 * depth, 120) + 4 }}
           title={path}

@@ -1,0 +1,148 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { invoke } from '@tauri-apps/api/core'
+import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
+import { EditorView } from '@uiw/react-codemirror'
+import { parseLink, resolveLink } from '../src/linkTarget'
+import { LinkBase } from '../src/markdownLinks'
+import { Answer } from '../src/chatMessages'
+import Workspace, { FilePane } from '../src/Workspace'
+import { useState } from 'react'
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
+vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn(), revealItemInDir: vi.fn() }))
+vi.mock('@tauri-apps/plugin-dialog', () => ({ ask: vi.fn() }))
+const root = 'D:\\project'
+const open = vi.fn()
+const clipboard = vi.fn()
+const text = 'line1\r\nline2\r\nline3'
+const tree: Record<string, string[]> = { '': ['src/', 'docs/'], src: ['a b.md'], docs: ['index.md'] }
+beforeEach(() => {
+  document.documentElement.lang = 'zh-CN'
+  HTMLDialogElement.prototype.showModal = function () { this.open = true }
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList
+  Range.prototype.getBoundingClientRect = () => new DOMRect()
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: clipboard }, configurable: true })
+  vi.mocked(invoke).mockImplementation(async (_, args: any) => {
+    const { op, path } = args.request
+    if (op === 'list') return (tree[path] ?? []).map((entry) => ({
+      path: (path ? path + '/' : '') + entry.replace(/\/$/, ''), dir: entry.endsWith('/'),
+    }))
+    if (op === 'read') return { text: path === 'docs/index.md' ? '[next](../src/a%20b.md#L2)' : text, size: 128 }
+    if (op === 'index' || op === 'patch') return null
+    throw Error(op)
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.resetAllMocks()
+  vi.unstubAllGlobals()
+})
+function Host({ message, initial = '' }: { message: string; initial?: string }) {
+  const [path, setPath] = useState(initial)
+  return <>
+    <LinkBase.Provider value={{ root, document: '' }}><Answer text={message} /></LinkBase.Provider>
+    <Workspace root={root} onOpen={(p) => { open(p); setPath(p) }} onMention={vi.fn()} onTerminal={vi.fn()} />
+    {path && <FilePane root={root} path={path} onClose={vi.fn()} />}
+  </>
+}
+
+test('WPF unsafe targets are rejected after decoding, including device names and alternate streams', () => {
+  for (const value of [
+    'javascript:alert(1)', 'javascript:123', 'C:123', 'data:text/html,foo', 'ftp://example.org', 'file://server/a', '\\\\server\\share',
+    '\\\\?\\D:\\a', 'D:relative', 'dir/file:stream', 'dir/NUL.txt', '%5c%5chost/file',
+    'https://trusted.com@other.com/', 'https://u:p@example.org/', 'http://@example.org/',
+    '//server/a', 'a/COM¹.txt', 'dir/aux .txt', '%00.txt', 'dir/%0a.txt', 'dir/CONOUT$', 'a/.git/config',
+    'bad%ZZ.md', 'file:////host/path', 'C:/x.exe%3Astream', 'x'.repeat(8193),
+  ]) expect(parseLink(value), value).toBeUndefined()
+})
+
+test('line and column, relative paths, project boundary, inline vs explicit', () => {
+  expect(parseLink('file:///D:/a%20b/Test.cs:21:3')).toEqual({ path: 'D:/a b/Test.cs', line: 21, column: 3 })
+  expect(parseLink('src/A.cs#L12C5')).toMatchObject({ line: 12, column: 5 })
+  expect(parseLink('src/A.cs#L12-L15')).toMatchObject({ line: 12, column: 0 })
+  expect(parseLink('src/A.cs:2:3', true)).toBeTruthy()
+  expect(parseLink('System.String', true)).toBeUndefined()
+  expect(parseLink('git show src/A.cs', true)).toBeUndefined()
+  expect(parseLink('docs/a b.md', true)).toBeUndefined()
+  expect(parseLink('docs/a b.md')).toBeTruthy()
+  expect(resolveLink(root, 'docs/page.md', './notes/a.md')?.relative).toBe('docs/notes/a.md')
+  expect(resolveLink(root, '', 'd:/PROJECT/src/a.md')?.relative).toBe('src/a.md')
+  expect(resolveLink(root, '', '../project2/file')?.relative).toBeUndefined()
+  expect(resolveLink(root, '', 'D:/project/../../outside')?.relative).toBeUndefined()
+})
+
+test('HTTP(S) uses the opener, no image requests or nested links, unsafe targets inert', async () => {
+  render(<Answer text={'[**safe**](https://example.com/a#L12) [bad](javascript:alert(1)) [no](https://a@b.com) ![image](https://example.com/x) [ `x.md` ](a.md) `System.String`'} />)
+  expect(screen.getAllByRole('link')).toHaveLength(2)
+  expect(screen.queryByRole('img')).toBeNull()
+  expect(invoke).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText('safe'))
+  await waitFor(() => expect(openUrl).toHaveBeenCalledWith('https://example.com/a#L12'))
+  expect(invoke).not.toHaveBeenCalled()
+})
+
+test('directory opens in tree; chat and document links reuse source and move the actual read-only editor', async () => {
+  render(<Host initial={root + '\\docs\\index.md'} message={'[dir](src/) `src/a%20b.md:3:2` [space](<src/a b.md#L1>)'} />)
+  fireEvent.click(screen.getByText('dir'))
+  await screen.findByText('a b.md')
+  expect(open).not.toHaveBeenCalled()
+  fireEvent.click(await screen.findByRole('link', { name: 'next' }))
+  const editor = () => EditorView.findFromDOM(document.querySelector('.cm-content')!)!
+  await waitFor(() => expect(open).toHaveBeenCalledWith(root + '\\src\\a b.md'))
+  await waitFor(() => expect(editor().state.selection.main.head).toBe(6))
+  const first = editor()
+  expect(first.state.readOnly).toBe(true)
+  fireEvent.click(screen.getByText('src/a%20b.md:3:2'))
+  await waitFor(() => expect(first.state.selection.main.head).toBe(13))
+  fireEvent.click(screen.getByText('space'))
+  await waitFor(() => expect(first.state.selection.main.head).toBe(0))
+  expect(document.querySelector('.ws-row.selected')?.getAttribute('title')).toBe('src/a b.md')
+})
+
+test('right-click copies clean paths, reveal first checks existence; cancellation and missing files cannot open', async () => {
+  render(<LinkBase.Provider value={{ root, document: '' }}>
+    <Answer text={'[ok](src/a%20b.md#L3) [missing](src/not.md) [out](%2E%2E/secret.txt)'} />
+  </LinkBase.Provider>)
+  fireEvent.click(screen.getByText('out'))
+  await screen.findByRole('dialog')
+  fireEvent.click(screen.getByText('取消'))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(invoke).not.toHaveBeenCalled()
+  fireEvent.contextMenu(screen.getByText('ok'))
+  fireEvent.click(screen.getByText('复制相对路径'))
+  await waitFor(() => expect(clipboard).toHaveBeenCalledWith('src/a b.md'))
+  fireEvent.contextMenu(screen.getByText('missing'))
+  fireEvent.click(screen.getByText('在资源管理器中显示'))
+  await screen.findByRole('alert')
+  expect(revealItemInDir).not.toHaveBeenCalled()
+  fireEvent.contextMenu(screen.getByText('ok'))
+  fireEvent.click(screen.getByText('在资源管理器中显示'))
+  await waitFor(() => expect(revealItemInDir).toHaveBeenCalledWith(root + '\\src\\a b.md'))
+  expect(openUrl).not.toHaveBeenCalled()
+})
+
+test('outside preview reads only an explicitly selected matching file and cannot save', async () => {
+  render(<LinkBase.Provider value={{ root, document: '' }}>
+    <Answer text={'[out](../secret.txt:3:2)'} />
+  </LinkBase.Provider>)
+  fireEvent.click(screen.getByText('out'))
+  const dialog = await screen.findByRole('dialog')
+  const input = dialog.querySelector('input')!
+  const arrayBuffer = vi.fn(async () => new TextEncoder().encode(text).buffer)
+  const select = (name: string) => fireEvent.change(input, { target: { files: [{ name, size: 123, arrayBuffer }] } })
+  select('other.txt')
+  await screen.findByRole('alert')
+  expect(arrayBuffer).not.toHaveBeenCalled()
+  select('secret.txt')
+  await waitFor(() => expect(dialog.querySelector('.cm-content')).toBeTruthy())
+  const editor = EditorView.findFromDOM(dialog.querySelector('.cm-content')!)!
+  expect(editor.state.readOnly).toBe(true)
+  expect(editor.state.selection.main.head).toBe(13)
+  fireEvent.click(screen.getByText('关闭'))
+  expect(invoke).not.toHaveBeenCalled()
+  expect(openUrl).not.toHaveBeenCalled()
+  expect(revealItemInDir).not.toHaveBeenCalled()
+})

@@ -30,7 +30,15 @@ const delta = (delta: string) => ({
   assistantMessageEvent: { type: 'text_delta', delta },
 })
 let unmount: (() => void) | undefined
-function setup(options: { missing?: boolean; streaming?: boolean; write?: (command: any) => void } = {}) {
+function setup(
+  options: {
+    missing?: boolean
+    streaming?: boolean
+    write?: (command: any) => void
+    answer?: string
+    textOnly?: boolean
+  } = {},
+) {
   const props: Props = {
     session: { id: crypto.randomUUID(), root: '', title: '', created: 1, updated: 1 },
     active: true,
@@ -81,7 +89,14 @@ function setup(options: { missing?: boolean; streaming?: boolean; write?: (comma
       case 'get_entries':
         return reply(command, { entries: [], leafId: null })
       case 'get_available_models':
-        return reply(command, { models: [model] })
+        return reply(command, { models: [options.textOnly ? { ...model, input: ['text'] } : model] })
+      case 'get_last_assistant_text':
+        return reply(command, { text: options.answer })
+      case 'get_commands':
+        return reply(command, { commands: [{ source: 'skill', name: 'test', description: '' }] })
+      case 'get_session_stats':
+      case 'set_session_name':
+        return reply(command, {})
       case 'prompt':
         return reply(command, { disposition: 'started' })
       case 'clear_queue':
@@ -102,6 +117,67 @@ afterEach(() => {
   vi.useRealTimers()
   vi.clearAllMocks()
   localStorage.clear()
+})
+
+test('C04/C05 text-only models reject images before prompt; file payload and bubble keep distinct representations', async () => {
+  const { chat, writes } = setup({ textOnly: true })
+  const picture = { type: 'image' as const, mimeType: 'image/png', data: 'AA==' }
+  await expect(chat.submit({ text: '', files: [{ label: 'p', picture, size: 1 }] })).rejects.toThrow()
+  expect(writes.some((c) => c.type === 'prompt')).toBe(false)
+  const prompt = '<file source="PiLite" name="f">\nsecret &amp; file\n</file>'
+  await chat.submit({ text: 'inspect', files: [{ label: 'f', prompt, size: 13 }] })
+  expect(writes.at(-1)).toMatchObject({ type: 'prompt', message: 'inspect\n\n' + prompt, images: [] })
+  expect(chat.view.messages[0].original).toBe('inspect')
+  expect(chat.view.messages[0].text).not.toContain('secret')
+})
+
+test('C06/C07 builtins reject attachments and references; busy only accepts session and copy', async () => {
+  const { chat, writes } = setup({ answer: 'reply' })
+  for (const reference of [undefined, 'id']) {
+    await expect(
+      chat.submit({ text: '/copy', files: [{ reference, label: 'doc', size: 1 }] }),
+    ).rejects.toThrow()
+  }
+  await chat.submit(draft('start'))
+  for (const name of ['auto-compact', 'clone', 'compact', 'name', 'reload', 'side']) {
+    await expect(chat.submit(draft('/' + name))).rejects.toThrow()
+  }
+  await chat.submit(draft('/session'))
+  expect(writes.at(-1).type).toBe('get_session_stats')
+  const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(Error('clipboard busy'))
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  try {
+    await chat.submit(draft('/copy'))
+    expect(writeText).toHaveBeenCalledWith('reply')
+    await expect(chat.submit(draft('/copy'))).rejects.toThrow('clipboard busy')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+  expect(writes.filter((c) => c.type === 'prompt')).toHaveLength(1)
+})
+
+test('C07 empty copy, name argument and dialog cancellation/confirmation, reload invalidates command cache', async () => {
+  const { chat, props, writes } = setup()
+  await expect(chat.submit(draft('/copy'))).rejects.toThrow()
+  await chat.submit(draft('/name'))
+  expect(chat.view.menu).toBe('name')
+  chat.menu()
+  expect(props.onTitle).not.toHaveBeenCalled()
+  await chat.submit(draft('/name  new\r\nname  '))
+  expect(writes.at(-1)).toMatchObject({ type: 'set_session_name', name: 'new name' })
+  expect(props.onTitle).toHaveBeenCalledWith('new name')
+  await chat.submit(draft('/name'))
+  await chat.rename(' dialog ')
+  expect(chat.view.menu).toBe('')
+  expect(props.onTitle).toHaveBeenLastCalledWith('dialog')
+  await chat.loadCommands()
+  await chat.loadCommands()
+  expect(chat.view.commands).toHaveLength(1)
+  await chat.submit(draft('/reload'))
+  expect(chat.view.commands).toEqual([])
+  await chat.loadCommands()
+  expect(writes.filter((c) => c.type === 'get_commands')).toHaveLength(2)
+  expect(writes.filter((c) => c.type === 'get_state')).toHaveLength(2)
 })
 
 test('unmount during listener registration cannot forward stale approvals after remount', async () => {
@@ -207,8 +283,13 @@ test.runIf(process.env.PILITE_CHAT_CHILD === '1')(
   async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'pilite-chat-'))
     let calls = 0
+    let firstRequest = ''
     const server = createServer((req, res) => {
-      req.resume()
+      if (!calls)
+        req.setEncoding('utf8').on('data', (chunk) => {
+          firstRequest += chunk
+        })
+      else req.resume()
       res.writeHead(200, { 'Content-Type': 'text/event-stream' })
       const chunk = (delta: any, finish_reason: string | null = null) =>
         res.write(
@@ -292,7 +373,8 @@ test.runIf(process.env.PILITE_CHAT_CHILD === '1')(
     pi.stderr.pipe(process.stderr, { end: false })
     pi.on('exit', () => emit({ type: 'process_exit' }))
     try {
-      await chat.submit(draft('test'))
+      const prompt = '<file source="PiLite" name="a.txt">\nC05 &amp; marker\n</file>'
+      await chat.submit({ text: 'test', files: [{ label: 'a.txt', size: 12, prompt }] })
       await vi.waitFor(() => expect(chat.view.requests[0]?.method).toBe('confirm'), { timeout: 5000 })
       await chat.respond(chat.view.requests[0].id, { confirmed: false })
       await vi.waitFor(() => expect(chat.view.busy).toBe(false), { timeout: 5000 })
@@ -300,6 +382,10 @@ test.runIf(process.env.PILITE_CHAT_CHILD === '1')(
       expect(packets).toContain('agent_settled')
       expect(chat.view.messages.at(-1)?.text).toBe('Hello world')
       expect(calls).toBe(2)
+      expect(JSON.stringify(JSON.parse(firstRequest).messages)).toContain(JSON.stringify('test\n\n' + prompt))
+      expect(chat.view.messages[0].original).toBe('test')
+      await chat.submit(draft('/name test\nchat'))
+      expect(chat.props.onTitle).toHaveBeenCalledWith('test chat')
       await chat.submit(draft('stop during confirmation'))
       await vi.waitFor(() => expect(chat.view.requests[0]?.method).toBe('confirm'), { timeout: 5000 })
       await chat.interrupt()

@@ -48,6 +48,10 @@ probe.listen(0, '127.0.0.1')
 await once(probe, 'listening')
 const debugPort = probe.address().port
 await new Promise((resolve) => probe.close(resolve))
+// Capture only the installed process's window and WebView2 diagnostics on the disposable runner.
+function diagnose() {
+  execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', resolve('scripts/window-evidence.ps1'), String(child.pid), join(evidence, 'installed.png')], { stdio: 'inherit', timeout: 20000 })
+}
 const child = spawn(exe, [], {
   cwd: dir,
   env: {
@@ -55,7 +59,7 @@ const child = spawn(exe, [], {
     PI_OFFLINE: '1',
     PI_CODING_AGENT_DIR: join(dir, 'agent'),
     WEBVIEW2_USER_DATA_FOLDER: profile,
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${debugPort} --remote-debugging-address=127.0.0.1`,
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${debugPort}`,
   },
   stdio: 'inherit',
 })
@@ -63,11 +67,15 @@ let browser, page
 try {
   const endpointUrl = `http://127.0.0.1:${debugPort}`
   let ready = false
+  console.log('Waiting for installed WebView2 on', endpointUrl)
   for (let i = 0; i < 120 && !ready; i++) {
     assert.equal(child.exitCode, null, 'early app exit')
-    const info = await fetch(`${endpointUrl}/json/version`, { signal: AbortSignal.timeout(1000) })
-      .then((response) => response.json()).catch(() => null)
-    ready = !!info?.webSocketDebuggerUrl
+    try {
+      const response = await fetch(`${endpointUrl}/json/version`, { signal: AbortSignal.timeout(1000) })
+      ready = !!(await response.json()).webSocketDebuggerUrl
+    } catch (error) {
+      if (i % 30 === 0) console.log(error.message, error.cause?.code)
+    }
     if (!ready) await delay(500)
   }
   assert(ready, `No WebView2 endpoint; profile created: ${existsSync(profile)}`)
@@ -136,6 +144,7 @@ try {
   assert.deepEqual(failures, [])
   console.log('Installed client: startup, layout, encrypted settings, RPC, streaming and history passed')
 } catch (e) {
+  try { diagnose() } catch (error) { console.warn(error.message) }
   if (page) {
     await page.screenshot({ path: join(evidence, 'failure.png'), timeout: 5000 }).catch(() => {})
     console.error(

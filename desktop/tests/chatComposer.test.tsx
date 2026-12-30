@@ -1,0 +1,394 @@
+// @vitest-environment jsdom
+import type { ComponentProps } from 'react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import Chat from '../src/Chat'
+import { Composer, draftFor, DraftSlot, prepare } from '../src/chatComposer'
+import { fileSuggestions } from '../src/chatInput'
+import { parseMessage, userMessage } from '../src/chatMessages'
+
+vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
+const native = vi.hoisted(() => ({ invoke: vi.fn(), open: vi.fn() }))
+vi.mock('@tauri-apps/api/core', async (original) => ({
+  ...(await original<object>()),
+  invoke: native.invoke,
+}))
+vi.mock('@tauri-apps/plugin-dialog', () => ({ open: native.open }))
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  vi.resetAllMocks()
+})
+
+type Props = ComponentProps<typeof Composer>
+function setup(overrides: Partial<Props> = {}) {
+  const session = { id: crypto.randomUUID(), title: '', root: '', created: 1, updated: 1 }
+  const slot = new DraftSlot(session, false)
+  const submit = vi.fn(async () => true)
+  const props: Props = {
+    slot,
+    submit,
+    root: '',
+    active: true,
+    busy: false,
+    stopping: false,
+    compacting: false,
+    settings: { size: 14, width: 600, face: '', mono: '', theme: '', language: '', tools: [], webTools: [] },
+    commands: [],
+    messages: [],
+    loadCommands: vi.fn(),
+    interrupt: vi.fn(),
+    error: vi.fn(),
+    quoted: vi.fn(),
+    children: null,
+    ...overrides,
+  }
+  const ui = render(<Composer {...props} />)
+  const el = screen.getByRole('textbox') as HTMLTextAreaElement
+  const type = (value: string) => fireEvent.change(el, { target: { value } })
+  const key = (key: string, options = {}) => fireEvent.keyDown(el, { key, ...options })
+  const pick = (...files: File[]) =>
+    fireEvent.change(ui.container.querySelector('input')!, { target: { files } })
+  return {
+    props,
+    slot,
+    submit,
+    el,
+    type,
+    key,
+    pick,
+    update: (patch: Partial<Props>) => ui.rerender(<Composer {...props} {...patch} />),
+  }
+}
+
+test('C01 whitespace, IME (including WebKit 229), enter preference, resize, send lock and retry', async () => {
+  const { props, slot, submit, el, type, key, update } = setup()
+  type('  \n ')
+  key('Enter')
+  Object.defineProperty(el, 'scrollHeight', { value: 220 })
+  fireEvent.compositionStart(el)
+  type('输入')
+  key('Enter')
+  fireEvent.compositionEnd(el)
+  key('Enter', { keyCode: 229 })
+  key('Enter', { isComposing: true })
+  expect(key('Enter', { shiftKey: true })).toBe(true)
+  expect(el.style.height).toBe('130px')
+  update({ settings: { ...props.settings, ctrlEnter: true } })
+  expect(key('Enter')).toBe(true)
+  expect(submit).not.toHaveBeenCalled()
+  submit.mockRejectedValueOnce(Error('offline'))
+  key('Enter', { ctrlKey: true })
+  key('Enter', { ctrlKey: true })
+  expect(el.readOnly).toBe(true)
+  await waitFor(() => expect(slot.value.sending).toBe(false))
+  expect(props.error).toHaveBeenCalledWith('offline')
+  expect(el.value).toBe('输入')
+  expect(submit).toHaveBeenCalledTimes(1)
+  update({})
+  key('Enter')
+  await waitFor(() => expect(el.value).toBe(''))
+})
+
+test('C01/C02 session draft preserves approval and references, recall strips wrappers, restores caret, quote replaces selection', () => {
+  const { slot, type, key, el, update } = setup()
+  slot.approval = 'ask'
+  type('first\nsecond')
+  act(() => {
+    window.dispatchEvent(
+      new CustomEvent('pilite:reference', { detail: { id: 'a', title: 'title', text: 'private' } }),
+    )
+  })
+  expect(draftFor({ ...slot.session, id: 'other' }, false, true).hasDraft).toBe(false)
+  const saved = draftFor(slot.session, false, true)
+  expect(saved.approval).toBe('ask')
+  expect(saved.value.files).toHaveLength(1)
+  const message = prepare(saved.value).message.replace('first\nsecond', 'first\r\nsecond')
+  expect(message).toContain('private')
+  update({ messages: [userMessage(message, []), userMessage('本地附件：@"/tmp/doc"', [])] })
+  type('draft\nline')
+  expect(key('ArrowUp')).toBe(true)
+  el.setSelectionRange(1, 2)
+  expect(key('ArrowUp')).toBe(true)
+  el.setSelectionRange(2, 2)
+  key('ArrowUp')
+  expect(el.value).toBe('first\nsecond')
+  el.setSelectionRange(1, 1)
+  expect(key('ArrowDown')).toBe(true)
+  el.setSelectionRange(12, 12)
+  key('ArrowDown')
+  expect(el.value).toBe('draft\nline')
+  expect(el.selectionStart).toBe(2)
+  el.setSelectionRange(2, 5)
+  update({ quote: '一\r\n二' })
+  expect(el.value).toBe('dr> 一\n> 二\n\n\nline')
+  expect(el.selectionStart).toBe('dr> 一\n> 二\n\n'.length)
+})
+
+test('C03 normalized safe queries, WPF directory exclusions, basename filtering and prefix ranking', async () => {
+  const find = (term: string) => fileSuggestions('/repo', term, new AbortController().signal)
+  for (const term of ['../a', 'a/..', '\\root', 'C:\\file', 'src/OBJ/', '.git/'])
+    expect(await find(term)).toEqual([])
+  expect(native.invoke).not.toHaveBeenCalled()
+  native.invoke
+    .mockResolvedValueOnce([
+      { path: 'src/ztest', dir: true },
+      { path: 'src/test', dir: true },
+    ])
+    .mockResolvedValueOnce(
+      ['src/test/not', 'src/bin/test', 'src/a/test.md', 'src/b/test.md'].map((path) => ({
+        path,
+        dir: false,
+      })),
+    )
+  expect(await find('.\\src\\TeSt')).toEqual(['src/test/', 'src/a/test.md', 'src/b/test.md', 'src/ztest/'])
+  expect(native.invoke).toHaveBeenLastCalledWith('workspace', {
+    root: '/repo',
+    request: { op: 'list', path: 'src', hidden: false, query: 'test' },
+  })
+})
+
+test('C03 quick edits and Escape invalidate pending completion, quoted directories chain, no result does not send', async () => {
+  vi.useFakeTimers()
+  const { type, key, el, submit } = setup({ root: '/repo' })
+  const tick = () =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(80)
+    })
+  type('test@example.com')
+  await tick()
+  expect(native.invoke).not.toHaveBeenCalled()
+  let resolve!: (rows: unknown[]) => void
+  native.invoke.mockResolvedValue([]).mockImplementationOnce(
+    () =>
+      new Promise((r) => {
+        resolve = r
+      }),
+  )
+  type('@old')
+  await tick()
+  key('Enter')
+  type('@new')
+  key('Tab')
+  key('Escape')
+  resolve([{ path: 'old', dir: false }])
+  await tick()
+  expect(el.value).toBe('@new')
+  expect(native.invoke).toHaveBeenCalledTimes(1)
+  type('@none')
+  key('Enter')
+  await tick()
+  expect(el.value).toBe('@none')
+  expect(submit).not.toHaveBeenCalled()
+  native.invoke
+    .mockResolvedValueOnce([{ path: '有 空格', dir: true }])
+    .mockResolvedValueOnce([{ path: '有 空格/文档.txt', dir: false }])
+  type('see @')
+  key('Tab')
+  await tick()
+  expect(el.value).toBe('see @"有 空格/')
+  key('Enter')
+  await tick()
+  expect(el.value).toBe('see @"有 空格/文档.txt" ')
+})
+
+test('C03 local picker cancel, native paths normalized for inline references', async () => {
+  const { type, key, el } = setup()
+  native.open.mockResolvedValueOnce(null).mockResolvedValueOnce('C:\\My files\\输入.txt')
+  type('@')
+  await act(async () => {
+    key('Enter')
+  })
+  expect(el.value).toBe('@')
+  fireEvent.click(el)
+  await act(async () => {
+    key('Tab')
+  })
+  expect(el.value).toBe('@"C:/My files/输入.txt" ')
+})
+
+// jsdom does not implement createImageBitmap or File.arrayBuffer. Keep the real
+// FileReader and provide only metadata so boundary tests don't allocate 20 MiB.
+function file(name: string, bytes: number[], size = bytes.length) {
+  const f = new File([new Uint8Array(bytes)], name)
+  return Object.defineProperties(f, {
+    size: { value: size },
+    arrayBuffer: { value: async () => new Uint8Array(bytes).buffer },
+  })
+}
+
+test('C04 picker/drop/paste images: byte and pixel boundaries, corrupt files, remove and image-only submission', async () => {
+  const { pick, el, slot, key, props, submit } = setup()
+  const close = vi.fn()
+  const decode = vi.fn().mockResolvedValue({ width: 8000, height: 4000, close })
+  vi.stubGlobal('createImageBitmap', decode)
+  pick(file('p.png', [1]), file('j.JPG', [2]))
+  await waitFor(() => expect(slot.value.files).toHaveLength(2))
+  fireEvent.drop(el, { dataTransfer: { files: [file('a.gif', [3])] } })
+  await waitFor(() => expect(slot.value.files).toHaveLength(3))
+  const limit = 20 * 1024 * 1024
+  fireEvent.paste(el, { clipboardData: { files: [file('b.webp', [4], limit - 3)] } })
+  await waitFor(() => expect(screen.getAllByRole('img')).toHaveLength(4))
+  expect(prepare(slot.value).images.map((p) => p.mimeType)).toEqual([
+    'image/png',
+    'image/jpeg',
+    'image/gif',
+    'image/webp',
+  ])
+  // jsdom has no native modal UI. Simulate the close event dispatched by Esc.
+  const proto = HTMLDialogElement.prototype
+  const show = Object.getOwnPropertyDescriptor(proto, 'showModal')
+  Object.defineProperty(proto, 'showModal', {
+    configurable: true,
+    value() {
+      this.open = true
+    },
+  })
+  try {
+    fireEvent.click(screen.getAllByRole('img')[0])
+    const preview = screen.getByRole('dialog')
+    expect(preview.querySelector('img')?.src).toBe('data:image/png;base64,AQ==')
+    fireEvent(preview, new Event('close'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  } finally {
+    if (show) Object.defineProperty(proto, 'showModal', show)
+    else Reflect.deleteProperty(proto, 'showModal')
+  }
+  decode.mockResolvedValueOnce({ width: 8000, height: 4001, close }).mockRejectedValueOnce(Error('bad image'))
+  pick(
+    file('large.png', [1]),
+    file('bad.png', [2]),
+    file('extra.png', [3]),
+    file('tooBig.png', [1], limit + 1),
+  )
+  await waitFor(() => expect(slot.value.reading).toBe(0))
+  expect(props.error).toHaveBeenCalledTimes(4)
+  expect(close).toHaveBeenCalledTimes(6)
+  fireEvent.click(el.closest('.ch-compose')!.querySelector('.ch-attachments > div > button:last-child')!)
+  expect(slot.value.files).toHaveLength(3)
+  key('Enter')
+  await waitFor(() => expect(slot.hasDraft).toBe(false))
+  expect(submit).toHaveBeenCalledWith({ text: '', files: expect.any(Array) })
+})
+
+test('C05 UTF-8 exact limit, XML escaping and replay; larger, NUL and invalid files require explicit safe native paths', async () => {
+  const { pick, type, slot, props } = setup()
+  type('inspect')
+  const size = 128 * 1024
+  const body = new TextEncoder().encode(`<&>"'${'x'.repeat(size - 5)}`)
+  native.open.mockResolvedValueOnce([
+    '/tmp/large',
+    'C:\\doc\\nul',
+    '/tmp/raw',
+    'relative',
+    '//share/name',
+    '\\\\host\\name',
+    'C:\\name:stream',
+    '/a/../b',
+    '/tmp/"x',
+    '/a\nb',
+  ])
+  pick(file('a<>&"\'.txt', [...body]), file('large', [1], size + 1), file('nul', [0]), file('raw', [255]))
+  await waitFor(() => expect(slot.value.reading).toBe(0))
+  expect(native.open).toHaveBeenCalledWith({
+    multiple: true,
+    title: expect.stringContaining('large, nul, raw'),
+  })
+  expect(props.error).toHaveBeenCalledTimes(7)
+  const { message } = prepare(slot.value)
+  expect(message).toContain('name="a&lt;&gt;&amp;&quot;&apos;.txt">\n&lt;&amp;&gt;&quot;&apos;')
+  expect(
+    message.endsWith('本地附件：@"/tmp/large"\n\n本地附件：@"C:\\doc\\nul"\n\n本地附件：@"/tmp/raw"'),
+  ).toBe(true)
+  const replay = parseMessage({ role: 'user', content: message })!
+  expect(replay.original).toBe('inspect')
+  expect(replay.text).not.toContain('xxxxx')
+})
+
+test('C06 command groups, prefix sort, columns, click, escape and complete command preference', async () => {
+  const commands = ['skill', 'prompt', 'extension', 'custom'].map((source, i) => ({
+    name: ['skill', 'prompt', 'xco', 'code'][i],
+    source,
+    description: source,
+  }))
+  const { props, update, type, key, el, submit } = setup({ commands })
+  type('/')
+  const options = screen.getAllByRole('option')
+  expect(options.map((o) => o.title).slice(-4)).toEqual(['custom', 'extension', 'prompt', 'skill'])
+  expect(options).toHaveLength(12)
+  Object.defineProperty(options[0].closest('.ch-suggestions'), 'clientWidth', { value: 720 })
+  key('ArrowDown')
+  key('ArrowLeft')
+  expect(options[2].getAttribute('aria-selected')).toBe('true')
+  key('Tab')
+  expect(el.value).toBe('/compact ')
+  type('/co')
+  expect(screen.getAllByRole('option').map((o) => o.querySelector('span')?.textContent)).toEqual([
+    '/compact',
+    '/copy',
+    '/auto-compact',
+    '/code',
+    '/xco',
+  ])
+  fireEvent.click(screen.getByTitle('custom'))
+  expect(el.value).toBe('/code ')
+  type('/')
+  key('Escape')
+  expect(screen.queryByRole('option')).toBeNull()
+  type('/copy')
+  await act(async () => {
+    key('Enter')
+  })
+  expect(submit).toHaveBeenCalledWith({ text: '/copy', files: [] })
+  update({ settings: { ...props.settings, ctrlEnter: true } })
+  type('/copy')
+  key('Enter')
+  expect(el.value).toBe('/copy ')
+  await act(async () => {
+    key('Enter', { ctrlKey: true })
+  })
+  expect(submit).toHaveBeenCalledTimes(2)
+})
+
+test('C02 selection menu disabled/enabled, copy and quote into the active chat', async () => {
+  vi.useFakeTimers()
+  native.invoke.mockResolvedValue(undefined)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  const writeText = vi.fn()
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'one\ntwo' } as Selection)
+  const props = {
+    session: { id: crypto.randomUUID(), title: '', root: '', created: 1, updated: 1 },
+    active: true,
+    settings: { size: 14, width: 600, face: '', mono: '', theme: '', language: '', tools: [], webTools: [] },
+    onTitle: vi.fn(),
+    onBusy: vi.fn(),
+    onSettings: vi.fn(),
+    onOpenFile: vi.fn(),
+  }
+  const ui = render(<Chat {...props} />)
+  const messages = ui.container.querySelector('.ch-messages')!
+  fireEvent.mouseUp(messages)
+  expect(ui.container.querySelector('.ch-selection')).toBeNull()
+  ui.rerender(<Chat {...props} settings={{ ...props.settings, selectionMenu: true }} />)
+  const input = ui.container.querySelector('textarea')!
+  fireEvent.change(input, { target: { value: 'ab' } })
+  input.setSelectionRange(1, 1)
+  fireEvent.mouseUp(messages)
+  const [copy, quote] = ui.container.querySelectorAll('.ch-selection button')
+  await act(async () => {
+    fireEvent.click(copy)
+  })
+  expect(writeText).toHaveBeenCalledWith('one\ntwo')
+  fireEvent.click(quote)
+  expect(input.value).toBe('a> one\n> two\n\nb')
+})

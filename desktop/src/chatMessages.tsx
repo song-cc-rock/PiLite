@@ -1,3 +1,4 @@
+import { linkComponents, linkTransform } from './markdownLinks'
 import { memo, useState, type ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import gfm from 'remark-gfm'
@@ -182,25 +183,6 @@ export function Copy({ text, plain = false }: { text: string; plain?: boolean })
     </button>
   )
 }
-function linkTarget(raw: string): string {
-  try {
-    if (/^https?:\/\//i.test(raw)) {
-      const url = new URL(raw)
-      return url.username || url.password ? '' : url.href
-    }
-    const path = decodeURIComponent(raw.replace(/^file:\/\/\//i, '').replace(/#.*$|:\d+(?::\d+)?$/, ''))
-      .replaceAll('\\', '/')
-      .replace(/^\/(?=[a-z]:\/)/i, '')
-    if (
-      /^\/|[\x00-\x1f<>|"?*]|(?:^|\/)(?:con|nul|aux|prn|com[1-9]|lpt[1-9]) *(?:\.|\/|$)/i.test(path) ||
-      path.replace(/^[a-z]:\//i, '').includes(':')
-    )
-      return ''
-    return path
-  } catch {
-    return ''
-  }
-}
 hljs.registerLanguage('powershell', powershell)
 // Only explicit, known grammars on bounded, settled blocks. Never inject raw markdown.
 const CodeBlock = memo(function CodeBlock({ source, language }: { source: string; language: string }) {
@@ -222,54 +204,18 @@ const CodeBlock = memo(function CodeBlock({ source, language }: { source: string
 const plugins = [gfm]
 export const Answer = memo(function Answer({
   text,
-  open,
   streaming = false,
 }: {
   text: string
   streaming?: boolean
-  open: (path: string) => void
 }) {
-  function link(href: string, label: ReactNode) {
-    if (!href) return label
-    if (/^https?:\/\//i.test(href))
-      return (
-        <a href={href} title={href} target="_blank" rel="noopener noreferrer">
-          {label}
-        </a>
-      )
-    return (
-      <a
-        href="#"
-        title={href}
-        onClick={(e) => {
-          e.preventDefault()
-          open(href)
-        }}
-      >
-        {label}
-      </a>
-    )
-  }
   return (
     <div className="ch-md">
       <Markdown
         remarkPlugins={plugins}
-        urlTransform={linkTarget}
+        urlTransform={linkTransform}
         components={{
-          img: ({ alt }) => <>{alt}</>,
-          a: ({ href, children }) => <>{link(href || '', children)}</>,
-          code: ({ children }) => {
-            const value = String(children),
-              body = <code>{children}</code>
-            return !value.includes('\n') &&
-              /^(?:https?:\/\/|\S*[\\/]\S+\.\w{1,12}$|\S+\.(?:md|cs|csproj|js|ts|json|py|xaml|txt|html|css|yml)(?:#L\d+|:\d+)?$)/i.test(
-                value,
-              ) ? (
-              <>{link(linkTarget(value), body)}</>
-            ) : (
-              body
-            )
-          },
+          ...linkComponents,
           pre: ({ node }) => {
             const code = node?.children[0],
               content = code?.type === 'element' && code.children[0]
@@ -460,13 +406,11 @@ function Steps({
   settings: s,
   start,
   last,
-  open,
 }: {
   items: Step[]
   settings: Settings
   start?: number
   last?: Message
-  open: (path: string) => void
 }) {
   const [show, set] = useState(!!s.expandSteps)
   const calls = items.reduce((n, i) => n + (i.message.calls?.length || i.results.length), 0)
@@ -495,7 +439,7 @@ function Steps({
             {m.summaries?.map((text, j) => (
               <Detail key={j} input={text} ms={m.durationMs} expanded={!!s.expandThinking} />
             ))}
-            {!!m.calls?.length && m.text && <Answer text={m.text} open={open} />}
+            {!!m.calls?.length && m.text && <Answer text={m.text} />}
             {results.map((r, j) => (
               <Detail
                 key={'r' + j}
@@ -519,12 +463,10 @@ export const Transcript = memo(function Transcript({
   messages,
   start,
   settings,
-  open,
 }: {
   messages: Message[]
   start: number
   settings: Settings
-  open: (path: string) => void
 }) {
   const rows: ReactNode[] = []
   let steps: Step[] = [],
@@ -540,7 +482,6 @@ export const Transcript = memo(function Transcript({
           start={timestamp}
           last={last}
           settings={settings}
-          open={open}
         />,
       )
     steps = []
@@ -583,7 +524,7 @@ export const Transcript = memo(function Transcript({
         group = i + 1
         rows.push(
           <div key={i}>
-            <Answer text={m.text} open={open} />
+            <Answer text={m.text} />
             <div className="ch-foot">
               <Metrics settings={settings} usage={m.usage} />
               <Copy text={m.text} />

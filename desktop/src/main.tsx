@@ -357,6 +357,16 @@ export function App({ initial }: { initial: Settings }) {
     settings(undefined)
   }
   useEffect(() => {
+    function locate(e: Event) {
+      if (!root || (e as CustomEvent).detail.root !== root) return
+      side(true)
+      showFiles(true)
+      expand(true)
+    }
+    window.addEventListener('pilite:locate', locate)
+    return () => window.removeEventListener('pilite:locate', locate)
+  }, [root])
+  useEffect(() => {
     function key(e: KeyboardEvent) {
       if (tab || e.defaultPrevented || e.isComposing) return
       if (e.key === 'Escape' && filter !== undefined) search(undefined)

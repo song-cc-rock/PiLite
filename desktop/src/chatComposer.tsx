@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
-import { invoke } from '@tauri-apps/api/core'
+import { atHistoryEdge, fileSuggestions } from './chatInput'
 import { open } from '@tauri-apps/plugin-dialog'
 import { ArrowUp } from 'lucide-react'
 import { t } from './i18n'
@@ -174,6 +174,7 @@ function sessionReference({ id, title, text }: Reference, files: Attachment[]): 
 function localPath(path: string) {
   if (
     !/^(?:[a-z]:[\\/]|\/(?![\\/]))/i.test(path) ||
+    /(?:^|[\\/])\.{1,2}(?:[\\/]|$)|[\\/]$/.test(path) ||
     /[\x00-\x1f":]/.test(path.startsWith('/') ? path : path.slice(2))
   )
     throw Error(t('只支持本地路径'))
@@ -186,8 +187,10 @@ export function prepare({ text, files }: Draft) {
     throw Error(t('每次发送的图片合计不能超过 20 MB。'))
   return { images, message }
 }
-async function readFile(file: File): Promise<Attachment> {
-  const { size, name: label, type: mimeType } = file
+async function readFile(file: File): Promise<Attachment | undefined> {
+  const { size, name: label } = file
+  const extension = /\.(png|jpe?g|gif|webp)$/i.exec(label)?.[1].toLowerCase()
+  const mimeType = extension ? `image/${extension === 'jpg' ? 'jpeg' : extension}` : file.type
   if (/^image\/(png|jpeg|gif|webp)$/.test(mimeType)) {
     if (size > maxBytes) throw Error(t('每次发送的图片合计不能超过 20 MB。'))
     const bitmap = await createImageBitmap(file)
@@ -211,7 +214,7 @@ async function readFile(file: File): Promise<Attachment> {
       /* binary: a full path is required */
     }
   }
-  throw Error(`${t('无法添加附件')} · ${label} — ${t('本地路径引用')}`)
+  return undefined
 }
 interface Props {
   slot: DraftSlot
@@ -237,25 +240,6 @@ interface Suggestion {
   group: string
   description?: string
 }
-async function files(root: string, q: string) {
-  const bits = q.replaceAll('\\', '/').replace(/^\.\//, '').split('/'),
-    term = bits.pop() || '',
-    path = bits.join('/')
-  if (q.startsWith('/') || bits.includes('..') || q.includes(':')) return []
-  const list = (query: string) =>
-    invoke<{ path: string; dir: boolean }[]>('workspace', {
-      root,
-      request: { op: 'list', path, query, hidden: false },
-    })
-  const local = (await list('')).filter((f) =>
-    f.path.split('/').pop()?.toLowerCase().includes(term.toLowerCase()),
-  )
-  if (term && local.length < 20) {
-    const existing = new Set(local.map((f) => f.path))
-    local.push(...(await list(term)).filter((f) => !existing.has(f.path)))
-  }
-  return local.slice(0, 20).map((f) => f.path + (f.dir ? '/' : ''))
-}
 export function Composer(p: Props) {
   const { slot } = p
   const { text, files: attachments, sending, reading } = useSyncExternalStore(slot.listen, slot.snapshot)
@@ -268,7 +252,10 @@ export function Composer(p: Props) {
     picker = useRef<HTMLInputElement>(null),
     suggestions = useRef<HTMLDivElement>(null)
   const recall = useRef<{ history: string[]; draft: string; position: number; index: number } | null>(null),
-    complete = useRef(false)
+    complete = useRef(false),
+    composing = useRef(false),
+    active = useRef(p.active),
+    positionAfterEdit = useRef<number | null>(null)
   const before = text.slice(0, caret),
     slash = caret === text.length && /^\/[^\s/\\]*$/.test(text)
   const match = caret >= 0 && !slash ? /(?<![a-zA-Z0-9_.])@(?:"([^"\r\n]*)|([^\s"@]*))$/.exec(before) : null
@@ -278,7 +265,10 @@ export function Composer(p: Props) {
       const term = text.slice(1).toLowerCase()
       const all = [
         ...builtins.map(([name, description]) => ({ name, description: t(description), source: 'builtin' })),
-        ...p.commands,
+        ...p.commands.map((c) => ({
+          ...c,
+          source: ['skill', 'prompt'].includes(c.source) ? c.source : 'extension',
+        })),
       ]
       const result: Suggestion[] = []
       for (const [source, group] of [
@@ -301,15 +291,16 @@ export function Composer(p: Props) {
       return result
     }
     if (query == null) return []
-    if (!p.root)
+    if (!p.root) {
+      const term = query.replaceAll('\\', '/').toLowerCase()
       return [
-        ...attachments.flatMap((a) =>
-          a.path && a.path.toLowerCase().includes(query.toLowerCase())
-            ? [{ label: a.path, value: a.path, group: '' }]
-            : [],
-        ),
+        ...attachments.flatMap((a) => {
+          const path = a.path?.replaceAll('\\', '/')
+          return path && path.toLowerCase().includes(term) ? [{ label: path, value: path, group: '' }] : []
+        }),
         { value: '', label: t('选择本地文件…'), group: '' },
       ]
+    }
     return matches.map((value) => ({ value, label: value, group: '' }))
   }, [text, slash, p.commands, query, p.root, attachments, matches])
   useEffect(() => {
@@ -319,48 +310,53 @@ export function Composer(p: Props) {
     }
   }, [slash, p.loadCommands])
   useLayoutEffect(() => {
-    setMatches([])
+    setMatches((rows) => (rows.length ? [] : rows))
     setWaiting(false)
     complete.current = false
     if (query == null || !p.root) return
-    let ignore = false
+    const controller = new AbortController()
     setWaiting(true)
     const id = setTimeout(
       () =>
-        void files(p.root, query)
+        void fileSuggestions(p.root, query, controller.signal)
           .then((rows) => {
-            if (!ignore) setMatches(rows)
+            if (!controller.signal.aborted) setMatches(rows)
           })
           .catch((e) => {
-            if (!ignore) p.error(String(e))
+            if (!controller.signal.aborted) p.error(String(e))
           })
           .finally(() => {
-            if (!ignore) setWaiting(false)
+            if (!controller.signal.aborted) setWaiting(false)
           }),
       query ? 70 : 0,
     )
     return () => {
-      ignore = true
+      controller.abort()
       clearTimeout(id)
     }
-  }, [p.root, query])
+  }, [p.root, query, caret, text])
   function replace(value: string, position: number, suggest = false) {
     if (slot.value.sending) return
+    positionAfterEdit.current = position
     setText(value)
     setCaret(suggest ? position : -1)
     select(0)
-    requestAnimationFrame(() => {
-      input.current?.focus()
-      input.current?.setSelectionRange(position, position)
-    })
   }
+  useLayoutEffect(() => {
+    const position = positionAfterEdit.current
+    positionAfterEdit.current = null
+    if (position == null || !p.active) return
+    input.current?.focus()
+    input.current?.setSelectionRange(position, position)
+  })
   useLayoutEffect(() => {
     const el = input.current
     if (!el || !p.active) return
     el.style.height = 'auto'
     el.style.height = Math.min(130, Math.max(34, el.scrollHeight)) + 'px'
   }, [text, p.active, p.settings.size, p.settings.width])
-  useEffect(() => {
+  useLayoutEffect(() => {
+    active.current = p.active
     if (p.active) input.current?.focus()
     else setCaret(-1)
   }, [p.active])
@@ -370,6 +366,7 @@ export function Composer(p: Props) {
       if (!input.current || slot.value.sending) return
       const value = String((event as CustomEvent).detail),
         pos = input.current.selectionStart
+      recall.current = null
       replace(text.slice(0, pos) + value + text.slice(input.current.selectionEnd), pos + value.length)
     }
     const reference = (event: Event) => {
@@ -394,26 +391,43 @@ export function Composer(p: Props) {
     if (!p.quote || !input.current || sending) return
     const value = '> ' + p.quote.trim().replace(/\r?\n/g, '\n> ') + '\n\n',
       pos = input.current.selectionStart
+    recall.current = null
     replace(text.slice(0, pos) + value + text.slice(input.current.selectionEnd), pos + value.length)
     p.quoted()
   }, [p.quote, sending])
   useEffect(() => {
-    suggestions.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' })
+    suggestions.current?.querySelector('[aria-selected=true]')?.scrollIntoView?.({ block: 'nearest' })
   }, [index])
   async function insert(item: Suggestion) {
+    const el = input.current
+    if (!el || el.selectionStart !== caret || el.selectionEnd !== caret || slot.value.text !== text) {
+      setCaret(-1)
+      return
+    }
     let value = item.value
     if (!value) {
       setCaret(-1)
       try {
         const path = await open({ title: t('引用文件') })
         if (!path) return
-        if (!input.current || slot.value.text !== text || slot.value.sending) return
+        if (
+          !active.current ||
+          !input.current ||
+          slot.value.text !== text ||
+          slot.value.sending ||
+          el.selectionStart !== caret ||
+          el.selectionEnd !== caret
+        )
+          return
         value = localPath(path).replaceAll('\\', '/')
       } catch (e) {
         p.error(String(e))
         return
+      } finally {
+        if (active.current) input.current?.focus()
       }
     }
+    recall.current = null
     const directory = !slash && value.endsWith('/'),
       quote = !slash && (value.includes(' ') || match?.[1] != null)
     let addition = slash ? value : quote ? '@"' + value + (directory ? '' : '"') : '@' + value
@@ -437,7 +451,7 @@ export function Composer(p: Props) {
       p.error(String(e))
     } finally {
       slot.update({ reading: slot.value.reading - 1 })
-      input.current?.focus()
+      if (active.current) input.current?.focus()
     }
   }
   function append(a: Attachment) {
@@ -449,30 +463,34 @@ export function Composer(p: Props) {
   }
   const add = (items: File[]) =>
     read(async () => {
+      const needPath: string[] = []
       for (const f of items)
         try {
-          append(await readFile(f))
+          const attachment = await readFile(f)
+          if (attachment) append(attachment)
+          else needPath.push(f.name)
         } catch (e) {
-          p.error(String(e))
+          p.error(`${t('无法添加附件')} · ${f.name} — ${String(e)}`)
         }
+      if (needPath.length && active.current && input.current) await choosePaths(needPath)
     })
   // Browser File objects never expose absolute paths. A separate native picker
   // lets users attach large/binary files without reading them outside tool approval.
-  const paths = () =>
-    read(async () => {
-      const selected = await open({ multiple: true, title: t('本地路径引用') })
-      for (const path of selected || [])
-        try {
-          append({
-            path: localPath(path),
-            label: path.split(/[\\/]/).pop() || path,
-            size: 0,
-            prompt: `本地附件：@"${path}"`,
-          })
-        } catch (e) {
-          p.error(String(e))
-        }
-    })
+  async function choosePaths(names?: string[]) {
+    const title = t('本地路径引用') + (names ? ` · ${names.join(', ').slice(0, 100)}` : '')
+    const selected = await open({ multiple: true, title })
+    for (const path of selected || [])
+      try {
+        append({
+          path: localPath(path),
+          label: path.split(/[\\/]/).pop() || path,
+          size: 0,
+          prompt: `本地附件：@"${path}"`,
+        })
+      } catch (e) {
+        p.error(String(e))
+      }
+  }
   const disabled = sending || p.compacting || p.stopping || !!reading || (!text.trim() && !attachments.length)
   async function send() {
     if (
@@ -492,11 +510,20 @@ export function Composer(p: Props) {
       p.error(e instanceof Error ? e.message : String(e))
     } finally {
       slot.update({ sending: false })
-      input.current?.focus()
+      if (active.current) input.current?.focus()
     }
   }
   function keys(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (sending || e.nativeEvent.isComposing || e.altKey || e.shiftKey || e.metaKey) return
+    if (
+      sending ||
+      composing.current ||
+      e.nativeEvent.isComposing ||
+      e.nativeEvent.keyCode === 229 ||
+      e.altKey ||
+      e.shiftKey ||
+      e.metaKey
+    )
+      return
     const k = e.key,
       el = e.currentTarget,
       pos = el.selectionStart,
@@ -531,20 +558,18 @@ export function Composer(p: Props) {
           return
         }
       }
-      if (
-        (up || down) &&
-        !sending &&
-        pos === el.selectionEnd &&
-        !(up ? text.slice(0, pos) : text.slice(pos)).includes('\n')
-      ) {
+      if ((up || (down && recall.current)) && atHistoryEdge(el, up)) {
         if (!recall.current && up) {
-          const history = p.messages.flatMap((m) => (m.original?.trim() ? [m.original] : []))
+          const history = p.messages.flatMap((m) =>
+            m.original?.trim() ? [m.original.replace(/\r\n?/g, '\n')] : [],
+          )
           if (history.length) recall.current = { history, draft: text, position: pos, index: history.length }
         }
         const r = recall.current
         if (r) {
           e.preventDefault()
-          r.index = Math.max(0, r.index + (up ? -1 : 1))
+          if (up && !r.index) return
+          r.index += up ? -1 : 1
           if (r.index >= r.history.length) {
             replace(r.draft, r.position)
             recall.current = null
@@ -659,12 +684,30 @@ export function Composer(p: Props) {
                   ? '输入下一轮消息…'
                   : '输入补充指令…',
             )}
-            onBlur={() => setCaret(-1)}
+            onCompositionStart={() => {
+              composing.current = true
+              setCaret(-1)
+            }}
+            onCompositionEnd={(e) => {
+              composing.current = false
+              setCaret(e.currentTarget.selectionStart)
+            }}
+            onBlur={() => {
+              composing.current = false
+              setCaret(-1)
+            }}
             onChange={(e) => {
               setText(e.target.value)
-              setCaret(e.target.selectionStart)
+              setCaret(composing.current ? -1 : e.target.selectionStart)
               select(0)
               recall.current = null
+            }}
+            onSelect={(e) => {
+              const el = e.currentTarget
+              if (caret >= 0 && (el.selectionStart !== caret || el.selectionEnd !== caret)) {
+                setCaret(-1)
+                select(0)
+              }
             }}
             onClick={(e) => {
               setCaret(
@@ -729,7 +772,7 @@ export function Composer(p: Props) {
           disabled={sending}
           title={t('本地路径引用')}
           aria-label={t('本地路径引用')}
-          onClick={() => void paths()}
+          onClick={() => void read(() => choosePaths())}
         >
           <Icon name="folderOpen" size={14} />
         </button>
