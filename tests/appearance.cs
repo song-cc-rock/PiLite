@@ -474,6 +474,7 @@ class AppearanceTest
         expandSteps.SetValue(state, false);
         expandThinking.SetValue(state, false);
         Emit("meta", """{"role":"assistant","toolCalls":1,"usage":{"cost":{"total":0.12}}}""");
+        Emit("assistant", "先查看 **工作区**");
         Emit("meta", """{"role":"toolResult","command":"git status","output":"clean","durationMs":1700}""");
         Emit("tool", "bash");
         var messages = (StackPanel)window.FindName("Messages");
@@ -553,6 +554,8 @@ class AppearanceTest
         var steps = messages.Children.OfType<StackPanel>().Single();
         if (steps.Visibility != Visibility.Collapsed)
             throw new Exception("中间步骤应收起，最终回答及用量应单独显示");
+        if (Children(steps).Any(c => c is Button or FlowDocumentScrollViewer or TextBlock))
+            throw new Exception("首次展开前不应创建工具按钮、中间回复或用量明细");
         var input = Children(messages).OfType<TextBlock>().Single(t => t.Text == "321");
         if (input.Parent is not StackPanel metric || metric.Children[0] is not Icon { Kind: "arrowUp" })
             throw new Exception("输入用量应使用矢量箭头");
@@ -567,10 +570,17 @@ class AppearanceTest
             if (input.IsVisible != enabled || cost.IsVisible == enabled)
                 throw new Exception("用量开关应独立控制已显示的回答和步骤摘要");
         }
-        messages.Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var stepsButton = messages.Children.OfType<Button>().Single();
+        stepsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Children(steps).OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (!steps.IsVisible || !Children(steps).OfType<TextBox>().Any(t => t.IsVisible && t.Text == "clean"))
             throw new Exception("展开工具应显示执行输出");
+        var intermediate = Children(steps).OfType<FlowDocumentScrollViewer>().Single();
+        stepsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        stepsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (Children(steps).OfType<FlowDocumentScrollViewer>().Single() != intermediate ||
+            !Children(steps).OfType<TextBox>().Any(t => t.IsVisible && t.Text == "clean"))
+            throw new Exception("再次展开应保留中间回复与工具展开状态");
         expandSteps.SetValue(state, true);
         Emit("meta", """{"role":"assistant","toolCalls":1}""");
         Emit("meta", """{"role":"toolResult","command":"git status","output":"clean"}""");
