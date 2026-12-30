@@ -9,8 +9,8 @@ const caption = document.querySelector('.caption')
 
 if (english) {
   document.documentElement.lang = 'en'
-  document.title = 'PiLite · A Windows client for the pi coding agent'
-  document.querySelector('meta[name=description]').content = 'A lightweight Windows desktop client for pi. Chat, review Git changes and edit project files in one window.'
+  document.title = 'PiLite · A desktop client for the pi coding agent'
+  document.querySelector('meta[name=description]').content = 'A lightweight desktop client for pi on Windows and macOS. Chat, review Git changes and edit project files in one window.'
   document.querySelectorAll('[data-en]').forEach(el => { el.textContent = el.dataset.en })
   language.textContent = '中文'
   language.lang = language.hreflang = 'zh-CN'
@@ -56,18 +56,13 @@ fullImage.addEventListener('click', event => {
   } else box.scrollTo(0, 0)
 })
 
-// 未获得有效发布信息时保留 GitHub 正式版入口，限流不影响下载。
-async function latestInstaller() {
+// 仅更新版本标签，下载链接不依赖 GitHub API。
+async function latestReleaseTag() {
   const response = await fetch('https://api.github.com/repos/song-cc-rock/PiLite/releases/latest')
   if (!response.ok) return
   const release = await response.json()
   const tag = release.tag_name
   if (!/^v\d+\.\d+\.\d+$/.test(tag)) return
-  const name = 'PiLite-' + tag.slice(1) + '-win-x64-setup.exe'
-  if (!release.assets.some(file => file.name === name && file.state === 'uploaded')) return
-  document.querySelectorAll('.download').forEach(link => {
-    link.href = 'https://github.com/song-cc-rock/PiLite/releases/download/' + tag + '/' + name
-  })
   document.querySelector('#release').textContent = tag
 }
-latestInstaller().catch(() => {})
+latestReleaseTag().catch(() => {})

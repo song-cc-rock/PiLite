@@ -51,6 +51,7 @@ nav { gap: 28px; font-weight: 700; }
 h1 { color: var(--heading); font-size: clamp(42px,4.1vw,56px); font-weight: 800; line-height: 1.17; letter-spacing: -.035em; }
 h1 span { display: block; }
 .intro > p { color: var(--muted); max-width: 510px; font-size: 19px; line-height: 1.65; margin: 20px 0 30px; }
+.download { max-width: 100%; text-align: center; }
 .actions { gap: 14px; flex-wrap: wrap; }
 .meta { margin-top: 18px; font-size: 14px; color: var(--muted); gap: 10px; }
 .meta b { font-weight: 400; }
@@ -95,7 +96,7 @@ article p, li p { margin-top: 10px; color: #444b60; line-height: 1.8; }
 ol { list-style: none; counter-reset: item; }
 li { background: white; counter-increment: item; }
 li::before { display: block; content: '0' counter(item); font: 700 24px var(--mono); color: var(--accent); margin-bottom: 20px; }
-li .button { margin-top: 20px; min-height: 40px; padding-inline: 16px; font-size: 15px; }
+li .button { display: flex; width: fit-content; margin-top: 16px; min-height: 40px; padding-inline: 16px; font-size: 15px; }
 aside { margin-top: 32px; font-size: 14px; color: var(--muted); padding-left: 14px; border-left: 3px solid var(--orange); }
 footer { border-top: 2px solid; gap: 24px; padding: 28px 0 42px; font-size: 14px; font-weight: 600; }
 .home { gap: 10px; margin-right: auto; font-size: 16px; }
