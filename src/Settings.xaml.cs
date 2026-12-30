@@ -11,6 +11,7 @@ internal sealed partial class Settings : UserControl
     readonly Preferences options;
     readonly string? root;
     public Action<bool>? Close;
+    internal bool PluginsChanged { get; private set; }
 
     public Settings(Preferences options, string? root, bool models)
     {
@@ -36,15 +37,24 @@ internal sealed partial class Settings : UserControl
     void SelectTab(object sender, RoutedEventArgs e)
     {
         var tab = (RadioButton)sender;
-        bool preview = int.TryParse(tab.Tag?.ToString(), out int page);
+        bool preview = tab == McpTab;
         Form.Visibility = tab == General ? Visibility.Visible : Visibility.Collapsed;
         UsagePage.Visibility = tab == UsageTab ? Visibility.Visible : Visibility.Collapsed;
         ModelPanel.Visibility = tab == Models ? Visibility.Visible : Visibility.Collapsed;
         SkillPanel.Visibility = tab == SkillsTab ? Visibility.Visible : Visibility.Collapsed;
         PreviewPanel.Visibility = preview ? Visibility.Visible : Visibility.Collapsed;
         AgentPanel.Visibility = tab == AgentsTab ? Visibility.Visible : Visibility.Collapsed;
-        Apply.Visibility = tab == SkillsTab || preview ? Visibility.Collapsed : Visibility.Visible;
-        if (tab == AgentsTab)
+        PluginHost.Visibility = tab == PluginsTab ? Visibility.Visible : Visibility.Collapsed;
+        Apply.Visibility = tab == SkillsTab || tab == PluginsTab || preview ? Visibility.Collapsed : Visibility.Visible;
+        if (tab == PluginsTab)
+        {
+            Hint.Text = UiLanguage.T("插件更改自动保存，下次连接生效。第三方扩展可执行本地代码，请仅安装可信来源。");
+            PluginHost.Content ??= new PluginPanel(options, Independent ? null : root, () => {
+                PluginsChanged = true;
+                SkillPanel.Content = null;
+            });
+        }
+        else if (tab == AgentsTab)
         {
             Hint.Text = UiLanguage.T("保存后下次请求生效。子代理继承主会话的工具限制和审批规则，独立消耗 Token。");
             AgentPanel.Content ??= AgentEditor();
@@ -52,7 +62,7 @@ internal sealed partial class Settings : UserControl
         else if (preview)
         {
             Hint.Text = UiLanguage.T("界面预览 · 此版本不会执行操作或更改配置。");
-            PreviewPanel.Content = PreviewPages.Panel(page);
+            PreviewPanel.Content ??= PreviewPages.Mcp();
         }
         else if (tab == UsageTab)
         {

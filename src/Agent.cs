@@ -40,6 +40,7 @@ internal abstract class Agent : IDisposable
         };
         start.Environment["PI_CODING_AGENT_SESSION_DIR"] = Preferences.SessionsPath;
         start.Environment["PILITE_APPROVAL"] = Approval;
+        start.Environment["PILITE_PLUGIN_FILE"] = PluginStore.Index;
         var subagents = Options.Subagents.For(cwd);
         start.Environment.Remove("PILITE_SUBAGENTS");
         if (subagents.Enabled) start.Environment["PILITE_SUBAGENTS"] = subagents.Payload(Options.Disabled);

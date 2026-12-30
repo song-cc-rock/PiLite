@@ -105,6 +105,7 @@ export default function (pi, cacheMiss = false, providers = []) {
     const shell = toolName === "bash" || toolName === "powershell"
     if (mode === "full" || mode === "auto" && await (shell ? readOnlyGit(input.command, ctx.cwd) : projectRead(event, ctx.cwd))) return
     let target = shell ? input.command : input.path ?? "."
+    if (!shell && !["read", "ls", "grep", "find", "edit", "write"].includes(toolName)) target = JSON.stringify(input, null, 2)
     if (toolName === "Agent") target = `${input.agent} · ${input.task}`
     if (toolName === "web_search") target = "FreeSerp · " + input.query
     if (toolName === "web_fetch") target = input.url

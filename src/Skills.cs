@@ -38,6 +38,15 @@ internal static class Skills
             const settingsManager=SettingsManager.create(cwd, agentDir, {projectTrusted:false});
             if(process.argv[1]) settingsManager.setProjectTrusted(new ProjectTrustStore(agentDir).get(cwd) ?? settingsManager.getDefaultProjectTrust()==='always');
             const resources=await new DefaultPackageManager({cwd,agentDir,settingsManager}).resolve();
+            if (process.env.PILITE_PLUGIN_FILE) {
+              const {pathToFileURL}=await import('node:url');
+              const {activePlugins}=await import(pathToFileURL(process.env.PILITE_PLUGIN_MODULE).href);
+              for(const p of activePlugins(process.env.PILITE_PLUGIN_FILE,process.argv[1])) {
+                const metadata={scope:p.Project?'project':'user'};
+                for(const path of p.Skills) resources.skills.push({path,enabled:true,metadata});
+                for(const path of p.Prompts) resources.prompts.push({path,enabled:true,metadata});
+              }
+            }
             const skills=[], seen=new Set();
             const extra=process.argv.slice(3).map(path=>({path,enabled:true}));
             for(const item of [...resources.skills,...extra]){
@@ -61,7 +70,8 @@ internal static class Skills
         {
             WorkingDirectory = Path.Combine(Agent.Runtime, "node_modules", "@earendil-works", "pi-coding-agent", "dist"),
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
-            StandardOutputEncoding = Encoding.UTF8, Environment = { ["PI_OFFLINE"] = "1" },
+            StandardOutputEncoding = Encoding.UTF8, Environment = { ["PI_OFFLINE"] = "1", ["PILITE_PLUGIN_FILE"] = PluginStore.Index,
+                ["PILITE_PLUGIN_MODULE"] = Path.Combine(Agent.Runtime, "plugins.mjs") },
             ArgumentList = { "--input-type=module", "-e", script, "--", cwd ?? "", includePrompts ? "commands" : "skills" }
         };
         foreach (var file in added) start.ArgumentList.Add(file);

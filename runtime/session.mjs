@@ -18,6 +18,7 @@ import { AuthStorage } from "./node_modules/@earendil-works/pi-coding-agent/dist
 import { applyHttpProxySettings, configureHttpDispatcher } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/http-dispatcher.js"
 import approval from "./approval.mjs"
 import { webTools } from "./web.mjs"
+import { activePlugins, pluginTools } from "./plugins.mjs"
 
 // 在加载项目资源前取出临时密钥，只交给 Pi 的进程内凭据存储。
 const subagents = JSON.parse(process.env.PILITE_SUBAGENTS || "null")
@@ -37,6 +38,8 @@ for (const { id, key, api } of providers) {
 const args = parseArgs(process.argv.slice(2))
 if (args.diagnostics.some(d => d.type === "error")) throw Error("Pi 启动参数无效")
 const cwd = process.cwd(), agentDir = getAgentDir()
+const pluginFile = process.env.PILITE_PLUGIN_FILE
+delete process.env.PILITE_PLUGIN_FILE
 const config = SettingsManager.create(cwd, agentDir, { projectTrusted: false })
 const sessionDir = process.env.PI_CODING_AGENT_SESSION_DIR || config.getSessionDir()
 const sessionManager = args.session ? SessionManager.open(args.session, sessionDir, cwd) : SessionManager.create(cwd, sessionDir)
@@ -93,18 +96,26 @@ const runtime = await createAgentSessionRuntime(async ({ cwd, sessionManager, se
       modelRuntime.registerNativeProvider({ ...provider, auth })
     }
   }
+  const plugins = activePlugins(pluginFile, cwd)
   const services = await createAgentSessionServices({
     modelRuntime,
     cwd, agentDir, settingsManager: SettingsManager.fromStorage(memory, { projectTrusted }),
     modelRuntimeSignal: AbortSignal.timeout(15000),
     resourceLoaderOptions: {
-      noExtensions: true, noSkills: args.noSkills, additionalSkillPaths: args.skills,
+      // Keep automatic extension discovery off, including project extensions.
+      noExtensions: true, additionalExtensionPaths: plugins.flatMap(p => p.Extensions),
+      noSkills: args.noSkills, additionalSkillPaths: [...(args.skills ?? []), ...(args.noSkills ? [] : plugins.flatMap(p => p.Skills))],
+      additionalPromptTemplatePaths: plugins.flatMap(p => p.Prompts),
       extensionFactories: [pi => approval(pi, args.unknownFlags.has("cache-miss"), providers)]
     }
   })
   for (const [id, key] of keys) await modelRuntime.setRuntimeApiKey(id, key)
   const customTools = webTools.filter(tool => args.tools?.includes(tool.name))
   let tools = args.tools
+  if (plugins.length && tools?.length && !args.noTools) {
+    const reserved = new Set(['Agent', 'bash', 'powershell', 'read', 'ls', 'grep', 'find', 'edit', 'write', ...webTools.map(t => t.name)])
+    tools = [...tools, ...pluginTools(pluginFile, plugins, services.resourceLoader.getExtensions(), reserved)]
+  }
   if (subagents?.Enabled && !args.noTools && tools?.length) {
     const { agentTool } = await import("./subagents.mjs")
     const delegate = agentTool(subagents, () => created.session.agent, modelRuntime)

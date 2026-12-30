@@ -529,6 +529,13 @@ public partial class MainWindow : Window
             if (settings.ModelPanel.Content != null && (agent == null || saved)) ResetModelCatalog();
             if (!saved) Theme.Apply(state.ThemeName);
             SetOverlay(null);
+            if (settings.PluginsChanged)
+            {
+                commands = null;
+                foreach (var chat in background.Values) chat.Reconnect = true;
+                if (busy || connecting) reconnect = true;
+                else Disconnect();
+            }
             if (saved)
             {
                 if (settings.ModelPanel.Content != null && pendingModel is { } id &&

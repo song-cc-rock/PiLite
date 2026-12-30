@@ -24,6 +24,12 @@ PiLite saves chats locally and sends requests to your chosen model provider. App
 
 Before updating, right-click the tray icon and choose **Quit PiLite**. Updates keep your settings and chats.
 
+## Plugins
+
+**Settings → Plugins** browses community npm packages tagged `pi-package`. Categories use search terms; download and date sorting apply to loaded results. Manual sources include `npm:name[@version]`, `git:https://github.com/owner/repo`, and absolute local package or extension paths. Remote installs require npm on PATH, plus Git for Git sources. npm lifecycle scripts are disabled. Update checks cover unpinned npm packages.
+
+PiLite saves its own allowlist in `%LOCALAPPDATA%\PiLite\plugins`. Project entries override global entries of the same name. Changes apply on reconnect. Details show resources and the last registered tools and commands. Terminal themes and custom TUI views are not displayed. **Only install trusted extensions: they can run local code outside tool approvals.**
+
 ## Subagents
 
 Enable **Settings → Subagents** and save globally or for the current project. Try “Use two Explore agents to inspect the frontend and backend separately, then ask Plan for an implementation plan.” The main model decides when to call `Agent`.
