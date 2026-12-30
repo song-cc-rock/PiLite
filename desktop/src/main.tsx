@@ -1,0 +1,680 @@
+import { useEffect, useLayoutEffect, useState, type PointerEvent } from 'react'
+import { createRoot } from 'react-dom/client'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { appDataDir, join } from '@tauri-apps/api/path'
+import { invoke, isTauri } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
+import { ask } from '@tauri-apps/plugin-dialog'
+import { Minus, Square, Copy, X } from 'lucide-react'
+import './shell.css'
+import { apply } from './theme'
+import { t } from './i18n'
+import { Icon } from './Icon'
+import type { Session, Settings } from './types'
+import Sidebar, { type Project, byPin, insert, projectName } from './Sidebar'
+import Workspace, { WorkspaceActions, FilePane } from './Workspace'
+import Terminal from './Terminal'
+import Chat from './Chat'
+import SettingsPanel, { defaultSettings } from './Settings'
+import { notify, request } from './workspaceShared'
+import { hasPendingFiles } from './workspaceDocument'
+import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
+import logo from '../../assets/Pi.svg'
+import { version } from '../package.json'
+
+const native = isTauri() ? getCurrentWindow() : undefined
+async function alertUser(settings: Settings, title: string, kind: 'notifyComplete' | 'notifyInput') {
+  if (!native || !settings.notifications || !settings[kind] || (await native.isFocused())) return
+  if ((await isPermissionGranted()) || (await requestPermission()) === 'granted')
+    sendNotification({
+      title: 'PiLite · ' + t(kind === 'notifyComplete' ? '任务完成' : '需要输入'),
+      body: title,
+    })
+}
+function flags(event: string, key: string) {
+  const [ids, update] = useState(new Set<string>())
+  useLayoutEffect(() => {
+    function listener(e: Event) {
+      const detail = (e as CustomEvent).detail
+      update((old) => {
+        const id = detail.id
+        if (old.has(id) === !!detail[key]) return old
+        const next = new Set(old)
+        if (detail[key]) next.add(id)
+        else next.delete(id)
+        return next
+      })
+    }
+    window.addEventListener(event, listener)
+    return () => window.removeEventListener(event, listener)
+  }, [event, key])
+  return ids
+}
+const fresh = (root = ''): Session => ({
+  id: crypto.randomUUID(),
+  root,
+  title: t('新任务'),
+  created: Date.now(),
+  updated: Date.now(),
+})
+function stored<T>(key: string, initial: T) {
+  const [value, set] = useState<T>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(key) ?? 'null') ?? initial
+    } catch {
+      return initial
+    }
+  })
+  useEffect(() => {
+    localStorage.setItem(key, JSON.stringify(value))
+  }, [value, key])
+  return [value, set] as const
+}
+function Divider({
+  row = false,
+  value,
+  reset,
+  reverse = false,
+  onChange,
+}: {
+  row?: boolean
+  value: number
+  reset: number
+  reverse?: boolean
+  onChange: (n: number) => void
+}) {
+  const sign = reverse ? -1 : 1
+  function start(e: PointerEvent<HTMLDivElement>) {
+    const target = e.currentTarget,
+      at = row ? e.clientY : e.clientX
+    target.setPointerCapture(e.pointerId)
+    target.onpointermove = (m) => onChange(value + sign * ((row ? m.clientY : m.clientX) - at))
+    target.onlostpointercapture = () => {
+      target.onpointermove = null
+    }
+  }
+  return (
+    <div
+      tabIndex={0}
+      role="separator"
+      aria-orientation={row ? 'horizontal' : 'vertical'}
+      aria-valuenow={value}
+      className={`divider ${row ? 'horizontal' : 'vertical'}`}
+      onDoubleClick={() => onChange(reset)}
+      onPointerDown={start}
+      onKeyDown={(e) => {
+        const direction = (row ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight']).indexOf(e.key)
+        if (direction !== -1) {
+          e.preventDefault()
+          onChange(value + (direction ? 1 : -1) * sign * (e.shiftKey ? 32 : 12))
+        }
+      }}
+    />
+  )
+}
+function Welcome({
+  projects,
+  root,
+  select,
+  report,
+}: {
+  projects: Project[]
+  root: string
+  select: (root: string) => void
+  report: (error: unknown) => void
+}) {
+  const [open, show] = useState(false),
+    [query, search] = useState('')
+  const rows = projects
+    .slice()
+    .sort(byPin)
+    .filter((p) => (projectName(p) + ' ' + p.root).toLowerCase().includes(query.trim().toLowerCase()))
+  const current = projects.find((x) => x.root === root)
+  const [branch, setBranch] = useState('')
+  useEffect(() => {
+    if (!root) return
+    let live = true
+    void request<{ current: string } | null>(root, { op: 'index' })
+      .then((x) => {
+        if (live) setBranch(x?.current || '')
+      })
+      .catch(report)
+    return () => {
+      live = false
+    }
+  }, [root])
+  function choose(path: string) {
+    show(false)
+    search('')
+    select(path)
+  }
+  async function browse() {
+    const path = await invoke<string | null>('choose_project')
+    if (path) choose(path)
+  }
+  return (
+    <div className="welcome">
+      <div>
+        <img width={40} height={40} src={logo} />
+        <div>
+          PiLite<small>v{version}</small>
+        </div>
+      </div>
+      <button className="pill" onClick={() => show(!open)}>
+        <Icon name="folder" />
+        {current ? projectName(current) : t('选择项目')}
+        <Icon name="chevDown" size={10} />
+      </button>
+      {branch && (
+        <button
+          className="pill"
+          style={{ marginLeft: 6 }}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect()
+            notify(root, { action: 'branches', x: r.left, y: r.bottom })
+          }}
+        >
+          <Icon name="branch" size={12} />
+          {branch}
+          <Icon name="chevDown" size={10} />
+        </button>
+      )}
+      {open && (
+        <>
+          <div className="dismiss" onPointerDown={() => show(false)} />
+          <div
+            className="shell-menu picker"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') show(false)
+              if (e.key === 'Enter' && rows.length) choose(rows[0].root)
+            }}
+          >
+            <label>
+              <Icon name="search" />
+              <input
+                autoFocus
+                value={query}
+                placeholder={t('搜索项目')}
+                onChange={(e) => search(e.target.value)}
+              />
+            </label>
+            <hr />
+            {rows.map((p) => (
+              <button key={p.root} title={p.root} onClick={() => choose(p.root)}>
+                <Icon name="folder" />
+                {projectName(p)}
+                {root === p.root && ' ✓'}
+              </button>
+            ))}
+            {!!rows.length && <hr />}
+            <button onClick={() => void browse().catch(report)}>
+              <Icon name="plus" />
+              {t('打开项目…')}
+            </button>
+            <button onClick={() => choose('')}>
+              <Icon name="close" />
+              {t('不在项目中工作')}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+export function App({ initial }: { initial: Settings }) {
+  const [s, set] = useState(initial),
+    [tab, settings] = useState<string>()
+  const drafts = flags('pilite:draft', 'draft'),
+    pending = flags('pilite:pending', 'pending'),
+    connecting = flags('pilite:connecting', 'connecting')
+  const [projects, setProjects] = stored<Project[]>('projects', []),
+    [sessions, setSessions] = stored<Session[]>('sessions', [])
+  const [draft, setDraft] = useState(() => fresh()),
+    [id, active] = useState(draft.id),
+    [busy, mark] = useState(new Set<string>())
+  const current = sessions.find((x) => x.id === id) ?? draft,
+    root = current.root
+  const [visible, side] = stored('sidebar', true),
+    [sideWidth, width] = stored('sideWidth', 286),
+    [fileWidth, resize] = stored('fileWidth', 480),
+    [filesHeight, height] = stored('filesHeight', 248)
+  const [tree, expand] = stored('tree', true),
+    [files, showFiles] = useState(false),
+    [termHeight, setTerm] = stored('termHeight', 250)
+  const [documents, storeDocs] = useState(new Map<string, { path: string; tabs: string[] }>())
+  const [terminals, storeTerms] = useState(new Set<string>())
+  const { path, tabs } = documents.get(root) ?? { path: '', tabs: [] },
+    terminal = terminals.has(root)
+  function term(value: boolean) {
+    storeTerms((old) => {
+      const next = new Set(old)
+      if (value) next.add(root)
+      else next.delete(root)
+      return next
+    })
+  }
+  function open(file: string) {
+    const next = file ? [...new Set([...tabs, file])] : []
+    storeDocs((old) => new Map(old).set(root, { path: file, tabs: next }))
+  }
+  function closeFile() {
+    const next = tabs.filter((x) => x !== path)
+    storeDocs((old) =>
+      new Map(old).set(root, { path: next[Math.min(tabs.indexOf(path), next.length - 1)] || '', tabs: next }),
+    )
+  }
+  const [filter, search] = useState<string>(),
+    [message, notice] = useState(''),
+    [maximized, max] = useState(false)
+  const report = (e: unknown) => notice(String(e))
+  useLayoutEffect(() => apply(s), [s])
+  useEffect(() => {
+    for (const key of pending)
+      void alertUser(s, rows.find((x) => x.id === key)?.title || 'PiLite', 'notifyInput').catch(report)
+  }, [pending])
+  useEffect(() => {
+    if (!native) return
+    const resize = native.onResized(() => void native.isMaximized().then(max))
+    return () => {
+      void resize.then((off) => off())
+    }
+  }, [])
+  // Run cleanup at idle, never against an active chat or an unsent draft.
+  useEffect(() => {
+    if (!native || ![7, 30, 90].includes(s.retentionDays)) return
+    let live = true
+    const timer = setTimeout(async () => {
+      for (const item of sessions) {
+        if (!live) break
+        if (
+          item.pinned ||
+          busy.has(item.id) ||
+          pending.has(item.id) ||
+          drafts.has(item.id) ||
+          item.id === id ||
+          !Number.isFinite(item.updated) ||
+          item.updated >= Date.now() - s.retentionDays * 86400000
+        )
+          continue
+        try {
+          await invoke('recycle_session', { id: item.id })
+          setSessions((prev) => prev.filter((x) => x.id !== item.id))
+        } catch (e) {
+          report(e)
+        }
+      }
+    }, 3000)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [s.retentionDays, sessions, busy, pending, drafts, id])
+  useEffect(() => {
+    if (!message) return
+    const timer = setTimeout(() => notice(''), 7000)
+    return () => clearTimeout(timer)
+  }, [message])
+  function select(session: Session) {
+    active(session.id)
+    search(undefined)
+    showFiles(false)
+  }
+  function start(root = '') {
+    if (root && !projects.some((x) => x.root === root)) setProjects((old) => [...old, { root }])
+    const next = fresh(root)
+    setDraft(next)
+    select(next)
+  }
+  async function fork(session: Session, title = t('分支') + ' · ' + session.title, draftText = '') {
+    const next = { ...fresh(session.root), title }
+    await invoke('fork_session', { source: session.id, id: next.id })
+    setSessions((old) => [next, ...old])
+    select(next)
+    if (draftText) setTimeout(() => insert(draftText), 100)
+  }
+  async function save(next: Settings) {
+    await invoke('save_settings', { settings: next })
+    apply(next)
+    set(next)
+    settings(undefined)
+  }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (tab || e.defaultPrevented || e.isComposing) return
+      if (e.key === 'Escape' && filter !== undefined) search(undefined)
+      if (!e.ctrlKey && !e.metaKey) return
+      switch (e.key.toLowerCase()) {
+        case 'tab':
+          if (tabs.length < 2) return
+          open(tabs[(tabs.indexOf(path) + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length])
+          break
+        case 'n':
+          start()
+          break
+        case 'b':
+          side(!visible)
+          break
+        case 'k':
+          side(true)
+          showFiles(false)
+          search('')
+          break
+        case ',':
+          settings('general')
+          break
+        case '`':
+          if (root) term(!terminal)
+          break
+        default:
+          return
+      }
+      e.preventDefault()
+    }
+    function config(e: Event) {
+      void save({ ...s, ...(e as CustomEvent).detail }).catch(report)
+    }
+    function clone(e: Event) {
+      const { source, title, draft } = (e as CustomEvent).detail
+      void fork(source, title, draft).catch(report)
+    }
+    window.addEventListener('keydown', key)
+    window.addEventListener('pilite:chat-settings', config)
+    window.addEventListener('pilite:clone', clone)
+    return () => {
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('pilite:chat-settings', config)
+      window.removeEventListener('pilite:clone', clone)
+    }
+  })
+  function update(session: Session, patch: Partial<Session>) {
+    setSessions((old) => {
+      const next = { ...session, ...patch, updated: Date.now() }
+      return old.some((x) => x.id === session.id)
+        ? old.map((x) => (x.id === session.id ? { ...x, ...patch, updated: next.updated } : x))
+        : [next, ...old]
+    })
+  }
+  const rows = [...sessions]
+  if (!rows.some((x) => x.id === draft.id)) rows.push(draft)
+  const workspace = {
+    root,
+    busy: rows.some((x) => x.root === root && (busy.has(x.id) || connecting.has(x.id) || pending.has(x.id))),
+    onWorktree: start,
+    onOpen: open,
+    onTerminal: () => term(true),
+    onMention: (p: string) => insert(p.includes(' ') ? `@"${p}" ` : `@${p} `),
+  }
+  const showTree = !!root && (!s.filesTab || files)
+  const name = projectName(projects.find((p) => p.root === root) ?? { root })
+  async function quit() {
+    if ((busy.size || pending.size) && !(await ask(t('仍有任务在运行，停止任务并退出？')))) return
+    if (drafts.size && !(await ask(t('仍有未发送的消息，放弃草稿并退出？')))) return
+    if (hasPendingFiles() && !(await ask(t('有文件尚未保存，放弃更改并退出？')))) return
+    await invoke('quit')
+  }
+  useEffect(() => {
+    if (!native) return
+    const recent = sessions
+      .filter((x) => !x.archived)
+      .sort((a, b) => Number(busy.has(b.id)) - Number(busy.has(a.id)) || b.updated - a.updated)
+      .slice(0, 12)
+      .map((x) => ({ id: x.id, title: (busy.has(x.id) ? '● ' : '') + x.title }))
+    void invoke('tray_menu', { labels: ['PiLite', t('新建对话'), t('退出')], recent }).catch(console.warn)
+  }, [s.language, sessions, busy])
+  useEffect(() => {
+    if (!native) return
+    const ready = listen<string>('tray-action', ({ payload }) => {
+      if (payload === 'exit') {
+        void quit().catch(report)
+        return
+      }
+      if (tab) return
+      if (payload === 'new') start()
+      const session = sessions.find((x) => x.id === payload)
+      if (session) select(session)
+    })
+    return () => {
+      void ready.then((off) => off())
+    }
+  })
+  return (
+    <div
+      className="shell"
+      onContextMenu={(e) => {
+        if (!(e.target as Element).closest('textarea,input,[contenteditable]')) e.preventDefault()
+      }}
+    >
+      <div className="titlebar" data-tauri-drag-region>
+        <img width={16} height={16} src={logo} />
+        <button onClick={() => void native?.minimize()}>
+          <Minus />
+        </button>
+        <button onClick={() => void native?.toggleMaximize()}>{maximized ? <Copy /> : <Square />}</button>
+        <button onClick={() => void native?.close()}>
+          <X />
+        </button>
+      </div>
+      <div className="columns">
+        <aside className="side" hidden={!visible} style={{ width: sideWidth }}>
+          <div className="side-head">
+            {filter === undefined ? (
+              <b>PiLite</b>
+            ) : (
+              <input
+                autoFocus
+                placeholder={t('搜索会话')}
+                value={filter}
+                onChange={(e) => search(e.target.value)}
+              />
+            )}
+            <button title={t('新建任务 (Ctrl+N)')} onClick={() => start()}>
+              <Icon name="plus" size={13} />
+              {t('新建')}
+            </button>
+            <button
+              title={t('搜索会话 (Ctrl+K)')}
+              onClick={() => {
+                search(filter === undefined ? '' : undefined)
+                showFiles(false)
+              }}
+            >
+              <Icon name="search" />
+            </button>
+            <button title={t('显示或隐藏侧栏 (Ctrl+B)')} onClick={() => side(false)}>
+              <Icon name="panel" />
+            </button>
+          </div>
+          {s.filesTab && root && (
+            <div className="side-tabs">
+              {['会话', '文件'].map((title, i) => (
+                <button key={title} aria-pressed={files === !!i} onClick={() => showFiles(!!i)}>
+                  {t(title)}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="side-body">
+            <section hidden={!!root && s.filesTab && files} className="side-sessions">
+              <Sidebar
+                projects={projects}
+                sessions={sessions}
+                busy={busy}
+                pending={pending}
+                drafts={drafts}
+                filter={filter || ''}
+                active={id}
+                setProjects={setProjects}
+                setSessions={setSessions}
+                start={start}
+                select={select}
+                files={(r) => {
+                  if (root !== r) start(r)
+                  showFiles(true)
+                  expand(true)
+                }}
+                fork={(x) => void fork(x).catch(report)}
+                error={report}
+              />
+            </section>
+            {root && (
+              <div
+                hidden={!showTree}
+                className="file-tree"
+                style={{ height: s.filesTab ? '100%' : tree ? filesHeight : 28 }}
+              >
+                {!s.filesTab && tree && (
+                  <Divider
+                    row
+                    reverse
+                    value={filesHeight}
+                    reset={248}
+                    onChange={(n) => height(Math.max(92, Math.min(innerHeight - 218, n)))}
+                  />
+                )}
+                <header>
+                  <button className="file-heading" onClick={() => !s.filesTab && expand(!tree)}>
+                    {!s.filesTab && <Icon name={tree ? 'chevDown' : 'chevRight'} size={12} />}
+                    {t('文件')}
+                  </button>
+                  <WorkspaceActions {...workspace} />
+                </header>
+                <div hidden={!tree && !s.filesTab} className="file-body">
+                  <Workspace {...workspace} />
+                </div>
+              </div>
+            )}
+          </div>
+          <footer>
+            <button onClick={() => settings('general')}>
+              <Icon name="settings" size={16} />
+              {t('设置')}
+            </button>
+          </footer>
+          <Divider
+            value={sideWidth}
+            reset={286}
+            onChange={(n) => width(Math.max(220, Math.min(n, innerWidth - 400)))}
+          />
+        </aside>
+        <main className="center">
+          <header className="crumbs">
+            {!visible && (
+              <button onClick={() => side(true)}>
+                <Icon name="panel" />
+              </button>
+            )}
+            <span>
+              {!current.title || !sessions.includes(current) ? t('新任务') : `${name}  /  ${current.title}`}
+            </span>
+          </header>
+          {rows
+            .filter((x) => x.id === id || busy.has(x.id) || pending.has(x.id))
+            .map((x) => (
+              <div key={x.id} className="chat-host" hidden={x.id !== id}>
+                <Chat
+                  active={x.id === id}
+                  session={x}
+                  settings={s}
+                  onSettings={(page = 'general') => settings(page)}
+                  onOpenFile={open}
+                  onTitle={(title) => update(x, { title })}
+                  welcome={
+                    !sessions.includes(x) ? (
+                      <Welcome projects={projects} root={x.root} select={start} report={report} />
+                    ) : null
+                  }
+                  onBusy={(value) => {
+                    if (value) update(x, {})
+                    else void alertUser(s, x.title, 'notifyComplete').catch(report)
+                    mark((old) => {
+                      const next = new Set(old)
+                      if (value) next.add(x.id)
+                      else next.delete(x.id)
+                      return next
+                    })
+                  }}
+                />
+              </div>
+            ))}
+          {[...terminals].map((project) => (
+            <div className="term-host" hidden={root !== project} key={project} style={{ height: termHeight }}>
+              <Divider
+                reverse
+                row
+                value={termHeight}
+                reset={250}
+                onChange={(n) => setTerm(Math.max(110, Math.min(innerHeight - 240, n)))}
+              />
+              <Terminal
+                active={root === project}
+                root={project}
+                onClose={() =>
+                  storeTerms((old) => {
+                    const next = new Set(old)
+                    next.delete(project)
+                    return next
+                  })
+                }
+              />
+            </div>
+          ))}
+        </main>
+        {root && path && (
+          <div className="document-host" style={{ width: fileWidth }}>
+            <Divider
+              reverse
+              value={fileWidth}
+              reset={480}
+              onChange={(n) =>
+                resize(Math.max(260, Math.min(innerWidth - (visible ? sideWidth : 0) - 320, n)))
+              }
+            />
+            {tabs.length > 1 && (
+              <div className="file-tabs">
+                {tabs.map((file) => (
+                  <button key={file} title={file} aria-pressed={file === path} onClick={() => open(file)}>
+                    {file.split(/[\\/]/).at(-1)}
+                  </button>
+                ))}
+              </div>
+            )}
+            <FilePane root={root} path={path} onClose={closeFile} />
+          </div>
+        )}
+      </div>
+      {tab && (
+        <SettingsPanel
+          root={root}
+          settings={s}
+          initialTab={tab}
+          onPreview={apply}
+          onSave={(next) => void save(next).catch(report)}
+          onClose={() => {
+            apply(s)
+            settings(undefined)
+          }}
+        />
+      )}
+      {message && (
+        <button className="shell-notice" onClick={() => notice('')}>
+          {message}
+        </button>
+      )}
+    </div>
+  )
+}
+async function boot() {
+  const settings = { ...defaultSettings }
+  if (native) {
+    Object.assign(settings, await invoke('read_settings'))
+    settings.defaultChatDirectory = await appDataDir()
+    settings.sessionDirectory = await join(settings.defaultChatDirectory, 'sessions')
+  }
+  apply(settings)
+  createRoot(document.getElementById('root')!).render(<App initial={settings} />)
+}
+const target = document.getElementById('root')
+if (target)
+  void boot().catch((e) => {
+    target.textContent = String(e)
+  })

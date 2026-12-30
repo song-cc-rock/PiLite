@@ -1,0 +1,20 @@
+export interface Session {
+  id: string
+  root: string
+  title: string
+  created: number
+  updated: number
+  pinned?: boolean
+  archived?: boolean
+}
+export interface Settings {
+  theme: string
+  language: string
+  face: string
+  mono: string
+  size: number
+  width: number
+  tools: string[]
+  webTools: string[]
+  [key: string]: any
+}

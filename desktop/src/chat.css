@@ -1,0 +1,775 @@
+.pilite-chat {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  font-size: 13px;
+}
+.pilite-chat *,
+.pilite-chat *::before,
+.pilite-chat *::after {
+  box-sizing: border-box;
+}
+.pilite-chat button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: none;
+  color: var(--muted);
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 7px;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  line-height: 1.35;
+  white-space: nowrap;
+  user-select: none;
+}
+.pilite-chat button:hover:not(:disabled) {
+  background-color: var(--hover);
+}
+.pilite-chat button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.pilite-chat button:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.pilite-chat :is(textarea, input) {
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 6px;
+  border-radius: 6px;
+  user-select: text;
+}
+.pilite-chat svg {
+  flex: none;
+}
+.pilite-chat .ch-truncate {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.pilite-chat .ch-warning {
+  color: var(--warning);
+}
+.pilite-chat .ch-error {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.pilite-chat .ch-history {
+  min-height: 0;
+  flex: 1 1 0;
+  position: relative;
+}
+.pilite-chat .ch-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: hidden auto;
+  overflow-anchor: none;
+  padding-inline: 16px;
+}
+.pilite-chat .ch-messages {
+  margin: auto;
+  padding: 22px 0 4px;
+  max-width: var(--chat-width);
+  user-select: text;
+  overflow-wrap: anywhere;
+  font-size: var(--chat-size);
+}
+.pilite-chat .ch-loading {
+  position: absolute;
+  top: 50%;
+  width: 100%;
+  text-align: center;
+  color: var(--muted);
+}
+.pilite-chat .ch-jump {
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 31px;
+  width: 31px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+.pilite-chat .ch-jump svg {
+  transform: rotate(90deg);
+}
+.pilite-chat .ch-bubble {
+  width: fit-content;
+  max-width: min(calc(100% - 24px), calc(var(--chat-width) * 0.84146));
+  margin: 5px 0 4px auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 13px;
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+.pilite-chat .ch-bubble button {
+  padding: 2px;
+}
+.pilite-chat .ch-bubble img {
+  max-height: 160px;
+  max-width: min(160px, 100%);
+  border-radius: 5px;
+}
+.pilite-chat .ch-bubble button + div {
+  margin-top: 5px;
+}
+.pilite-chat .ch-foot {
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 4px 0 12px;
+}
+.pilite-chat .ch-foot.user {
+  justify-content: flex-end;
+}
+.pilite-chat .ch-foot time {
+  font-size: 10.5px;
+}
+.pilite-chat .ch-foot:not(.user) time {
+  margin-left: auto;
+}
+.pilite-chat .ch-copy {
+  gap: 4px;
+  font-size: 11px;
+  min-height: 22px;
+  padding: 3px 6px;
+}
+.pilite-chat .ch-md {
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.pilite-chat .ch-md :is(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, hr, pre) {
+  margin: 0;
+}
+.pilite-chat .ch-md > * + *,
+.pilite-chat .ch-md :is(blockquote, li) > * + * {
+  margin-top: 8px;
+}
+.pilite-chat .ch-md :is(h1, h2, h3, h4, h5, h6) {
+  line-height: 1.5;
+  font-size: 1em;
+  font-weight: bold;
+}
+.pilite-chat .ch-md h1 {
+  font-size: 1.5em;
+}
+.pilite-chat .ch-md h2 {
+  font-size: 1.286em;
+}
+.pilite-chat .ch-md h3 {
+  font-size: 1.143em;
+}
+.pilite-chat .ch-md :is(ol, ul) {
+  padding-left: 24px;
+}
+.pilite-chat .ch-md li {
+  margin: 0 0 4px;
+}
+.pilite-chat .ch-md a {
+  color: var(--accent);
+  text-decoration: none;
+  cursor: pointer;
+}
+.pilite-chat .ch-md a:hover {
+  text-decoration: underline;
+}
+.pilite-chat .ch-md blockquote {
+  border-left: 3px solid var(--line);
+  padding-left: 12px;
+}
+.pilite-chat .ch-md hr {
+  height: 1px;
+  background: var(--line);
+  border: none;
+}
+.pilite-chat :is(pre, code) {
+  font-family: var(--mono);
+  font-weight: var(--mono-weight, 400);
+  user-select: text;
+}
+.pilite-chat .ch-md code {
+  background: var(--paper);
+  font-size: 0.92em;
+}
+.pilite-chat :is(.ch-code, .ch-table) {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  overflow: auto;
+  font-size: 0.929em;
+}
+.pilite-chat .ch-code {
+  display: flex;
+  align-items: flex-start;
+  background: var(--paper);
+}
+.pilite-chat .ch-code pre {
+  flex: 1;
+  overflow: auto;
+  padding: 8px;
+  white-space: pre;
+  line-height: 1.5;
+  color: var(--ink);
+  background: transparent;
+}
+.pilite-chat .ch-code .ch-copy {
+  margin: 6px;
+}
+.pilite-chat .ch-table table {
+  border-collapse: collapse;
+  min-width: 100%;
+  text-align: left;
+  font-size: inherit;
+}
+.pilite-chat .ch-table :is(th, td) {
+  padding: 6px 10px;
+  min-width: 72px;
+  max-width: 360px;
+}
+.pilite-chat .ch-table th {
+  background: var(--paper);
+  font-weight: 650;
+}
+.pilite-chat .ch-table td {
+  border-top: 1px solid var(--line);
+}
+.pilite-chat .ch-steps {
+  margin-right: auto;
+  padding: 4px 4px 4px 0;
+  gap: 6px;
+  font-size: 11.5px;
+  text-align: left;
+  white-space: normal;
+}
+.pilite-chat .ch-detail {
+  margin: 2px 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  overflow: hidden;
+  font: 11.5px var(--mono);
+}
+.pilite-chat .ch-detail.ok {
+  background: var(--success-bg);
+}
+.pilite-chat .ch-detail b {
+  color: var(--success);
+  font-weight: 600;
+}
+.pilite-chat .ch-detail.failed {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+}
+.pilite-chat .ch-detail.failed b {
+  color: var(--danger);
+}
+.pilite-chat .ch-detail button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 6px 10px;
+  text-align: left;
+}
+.pilite-chat .ch-detail button[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.pilite-chat .ch-detail button span {
+  flex: 1;
+}
+.pilite-chat .ch-detail pre {
+  padding: 4px 6px;
+  margin: 0 6px 6px;
+  white-space: pre-wrap;
+  max-height: 280px;
+  overflow: auto;
+  font-size: 13px;
+  background: var(--surface);
+}
+.pilite-chat .ch-bottom {
+  margin: 6px auto;
+  width: calc(100% - 32px);
+  max-width: var(--chat-width);
+  position: relative;
+  flex: none;
+}
+.pilite-chat .ch-compose {
+  border-radius: 14px;
+  background: var(--surface);
+  padding: 9px 10px 9px 12px;
+  border: 1px solid var(--line);
+  box-shadow: 0 3px 13px #0001;
+}
+.pilite-chat .ch-entry {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.pilite-chat .ch-entry textarea {
+  display: block;
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  resize: none;
+  background: transparent;
+  font-size: var(--chat-size);
+  line-height: 1.5;
+  min-height: 34px;
+  max-height: 130px;
+  padding: max(0px, calc(17px - var(--chat-size) * 0.75)) 3px;
+  outline: none;
+  border: 0;
+  overflow-y: auto;
+  box-shadow: none;
+}
+.pilite-chat .ch-entry textarea::placeholder {
+  color: var(--ink);
+  opacity: 0.5;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pilite-chat .ch-entry .ch-send {
+  width: 30px;
+  height: 30px;
+  margin: 2px 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 50%;
+  padding: 0;
+}
+.pilite-chat .ch-entry .ch-send:hover:not(:disabled) {
+  background: var(--accent);
+  opacity: 0.88;
+}
+.pilite-chat .ch-entry .ch-send:disabled {
+  opacity: 0.35;
+}
+.pilite-chat .ch-send i {
+  height: 10px;
+  width: 10px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.pilite-chat .ch-tools {
+  height: 31px;
+  margin: 6px 2px 0;
+  display: flex;
+  align-items: stretch;
+  position: relative;
+}
+.pilite-chat .ch-tools > button {
+  padding: 0 8px;
+}
+.pilite-chat .ch-tools .ch-model {
+  min-width: 0;
+  margin-right: auto;
+  flex: 0 1 auto;
+}
+.pilite-chat .ch-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  max-height: 110px;
+  overflow-y: auto;
+  gap: 5px;
+}
+.pilite-chat .ch-attachments > div {
+  display: flex;
+  align-items: center;
+  max-width: 225px;
+  padding: 2px 3px 2px 7px;
+  margin-bottom: 5px;
+  border-radius: 7px;
+  background: var(--paper);
+}
+.pilite-chat .ch-attachments button {
+  padding: 4px;
+}
+.pilite-chat .ch-attachments img {
+  max-width: 76px;
+  max-height: 76px;
+  border-radius: 5px;
+}
+.pilite-chat .ch-zoom {
+  border: none;
+  padding: 0;
+  max-width: 96vw;
+  max-height: 94vh;
+  background: transparent;
+  cursor: zoom-out;
+}
+.pilite-chat .ch-zoom img {
+  display: block;
+  max-width: 96vw;
+  max-height: 94vh;
+  object-fit: contain;
+}
+.pilite-chat .ch-status {
+  margin: 0 6px 8px;
+  font-size: 12px;
+  user-select: text;
+}
+.pilite-chat .ch-status:not(.ch-error) {
+  color: var(--muted);
+}
+.pilite-chat .ch-notice {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 7px;
+  padding: 4px 4px 4px 9px;
+  margin: 0 6px 8px;
+  color: var(--success);
+  background: var(--success-bg);
+  font-size: 12px;
+}
+.pilite-chat .ch-notice.failed {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+.pilite-chat .ch-notice button {
+  margin-left: auto;
+}
+.pilite-chat .ch-jobs {
+  max-height: 144px;
+  overflow-y: auto;
+}
+.pilite-chat .ch-jobs > div {
+  display: flex;
+  align-items: flex-start;
+  margin: 0 6px 4px;
+  background: var(--paper);
+}
+.pilite-chat .ch-jobs details {
+  flex: 1;
+  min-width: 0;
+  padding: 4px;
+}
+.pilite-chat .ch-jobs summary {
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pilite-chat .ch-jobs pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pilite-chat .ch-queue {
+  width: fit-content;
+  max-width: min(440px, 100%);
+  background: var(--paper);
+  margin: 0 2px 8px auto;
+  padding: 6px 6px 6px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.pilite-chat .ch-queue header,
+.pilite-chat .ch-queue > div > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.pilite-chat .ch-queue header {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 2px 0 4px;
+}
+.pilite-chat .ch-queue header button {
+  color: var(--accent);
+}
+.pilite-chat .ch-queue > div {
+  max-height: 116px;
+  overflow-y: auto;
+}
+.pilite-chat .ch-queue > div button {
+  width: 24px;
+  height: 24px;
+}
+.pilite-chat .ch-popup,
+.pilite-chat .ch-dialog {
+  z-index: 6;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 5px 20px #0002;
+  padding: 5px;
+  font-size: 13px;
+}
+.pilite-chat .ch-popup {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  max-height: min(65vh, 420px);
+  overflow: auto;
+  max-width: 100%;
+}
+.pilite-chat .ch-popup button {
+  color: var(--ink);
+}
+.pilite-chat .ch-popup small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pilite-chat .ch-popup [aria-pressed='true'],
+.pilite-chat .ch-popup [aria-selected='true'] {
+  background: var(--selected);
+}
+.pilite-chat .ch-popup.ch-selection {
+  position: fixed;
+  bottom: auto;
+}
+.pilite-chat .ch-level {
+  right: 58px;
+  min-width: 110px;
+}
+.pilite-chat .ch-permissions {
+  left: min(30px, max(0px, 100% - 310px));
+  width: 310px;
+}
+.pilite-chat :is(.ch-level, .ch-permissions) button {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 8px;
+  padding: 6px 8px;
+}
+.pilite-chat :is(.ch-level, .ch-permissions, .ch-models) button > span:first-child {
+  width: 14px;
+  flex: none;
+}
+.pilite-chat .ch-models {
+  left: min(126px, max(0px, 100% - 268px));
+  width: 268px;
+  padding: 8px;
+}
+.pilite-chat .ch-models input {
+  width: 100%;
+  height: 29px;
+  padding: 4px 7px;
+  margin: 5px auto;
+  outline-color: var(--accent);
+}
+.pilite-chat .ch-models p {
+  margin: 8px 5px;
+  color: var(--muted);
+}
+.pilite-chat .ch-models > div:last-child {
+  overflow-y: auto;
+  max-height: 288px;
+}
+.pilite-chat .ch-models > div > div {
+  display: flex;
+  border-radius: 6px;
+}
+.pilite-chat .ch-models > div > div button:first-child {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  text-align: left;
+  height: auto;
+  padding: 6px 4px;
+}
+.pilite-chat .ch-models > div > div button + button {
+  width: 28px;
+  font-size: 16px;
+}
+.pilite-chat .ch-suggestions {
+  width: 100%;
+  bottom: calc(100% + 8px);
+  padding: 0 5px 6px;
+  max-height: min(48vh, 400px);
+}
+.pilite-chat .ch-suggestions.slash {
+  max-height: min(64vh, 520px);
+}
+.pilite-chat .ch-suggestions header {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 10px;
+  padding: 12px 6px 6px;
+}
+.pilite-chat .ch-suggestions > header {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  font-size: 11px;
+  border-bottom: 1px solid var(--line);
+  margin: 0 -5px;
+  padding: 8px 10px;
+}
+.pilite-chat .ch-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.pilite-chat .slash .ch-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(212px, 30%)), 1fr));
+  gap: 8px;
+  padding: 3px 4px;
+}
+.pilite-chat .ch-grid button {
+  min-height: 30px;
+  justify-content: flex-start;
+  gap: 9px;
+  padding: 0 8px;
+  text-align: left;
+  min-width: 0;
+  border: 1px solid transparent;
+}
+.pilite-chat .ch-grid button span {
+  font: 12.5px var(--mono);
+}
+.pilite-chat .slash .ch-grid button {
+  display: block;
+  min-height: 58px;
+  background: var(--paper);
+  border-color: var(--line);
+  padding: 7px 10px;
+}
+.pilite-chat .slash .ch-grid button span {
+  font-size: 13px;
+}
+.pilite-chat .ch-grid small {
+  line-height: 15px;
+  max-height: 30px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+.pilite-chat .ch-grid button[aria-selected='true'] {
+  background: var(--selected);
+}
+.pilite-chat .slash .ch-grid button[aria-selected='true'] {
+  border-color: var(--accent);
+}
+.pilite-chat .ch-usage {
+  position: relative;
+  text-align: right;
+  margin: 0 12px;
+  font-size: 11px;
+}
+.pilite-chat .ch-usage > button {
+  gap: 10px;
+  max-width: 100%;
+  overflow: hidden;
+}
+.pilite-chat .ch-usage > button:empty {
+  display: none;
+}
+.pilite-chat .ch-usage > button span {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.pilite-chat .ch-usage .ch-popup {
+  top: 100%;
+  bottom: auto;
+  right: 0;
+  text-align: left;
+}
+.pilite-chat .ch-stats {
+  min-width: 216px;
+  padding: 8px;
+  user-select: text;
+}
+.pilite-chat .ch-stats div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 6px 0;
+  color: var(--muted);
+}
+.pilite-chat .ch-stats div:nth-last-child(3) {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.pilite-chat .ch-stats span {
+  color: var(--ink);
+}
+.pilite-chat .ch-dialog {
+  padding: 18px;
+  width: min(480px, 94vw);
+  margin: auto;
+}
+.pilite-chat .ch-dialog::backdrop,
+.pilite-chat .ch-zoom::backdrop {
+  background: #0005;
+}
+.pilite-chat .ch-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.pilite-chat .ch-dialog pre {
+  max-height: 50vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  background: var(--paper);
+  margin: 0;
+  padding: 8px;
+}
+.pilite-chat .ch-dialog footer {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.pilite-chat .ch-dialog button {
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 6px 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pilite-chat .ch-dialog button[type='submit'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.pilite-chat .ch-code :is(.hljs-comment, .hljs-quote) {
+  color: var(--muted);
+  font-style: italic;
+}
+.pilite-chat .ch-code :is(.hljs-keyword, .hljs-selector-tag, .hljs-built_in, .hljs-name, .hljs-meta) {
+  color: color-mix(in srgb, var(--accent) 72%, var(--ink));
+}
+.pilite-chat .ch-code :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-selector-class) {
+  color: var(--success);
+}
+.pilite-chat .ch-code :is(.hljs-literal, .hljs-number, .hljs-type, .hljs-attr, .hljs-attribute) {
+  color: var(--warning);
+}
+.pilite-chat .ch-code :is(.hljs-title, .hljs-section) {
+  color: color-mix(in srgb, var(--ink) 50%, #ae59ef);
+  font-weight: 600;
+}
+.pilite-chat .ch-code :is(.hljs-deletion, .hljs-variable, .hljs-symbol) {
+  color: var(--danger);
+}

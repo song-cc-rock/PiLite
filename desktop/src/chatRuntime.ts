@@ -1,0 +1,749 @@
+import { rpc, subscribe, stop } from './rpc'
+import { t } from './i18n'
+import type { Session, Settings } from './types'
+import { builtins, draftFor, prepare, type DraftSlot, type Command, type Draft } from './chatComposer'
+import { branch, fmt, parseMessage, toolInput, userMessage, type Message, type Stats } from './chatMessages'
+
+export interface Props {
+  session: Session
+  active: boolean
+  settings: Settings
+  onTitle: (title: string) => void
+  onBusy: (busy: boolean) => void
+  onSettings: (tab?: string) => void
+  onOpenFile: (path: string) => void
+  welcome?: React.ReactNode
+}
+export interface Model {
+  provider: string
+  id: string
+  name: string
+  input?: string[]
+}
+export const modelId = (m?: Model) => (m ? m.provider + '/' + m.id : '')
+export interface RequestUI {
+  id: string
+  method: string
+  title: string
+  message?: string
+  options?: string[]
+  placeholder?: string
+  prefill?: string
+}
+interface Tool {
+  id: string
+  name: string
+  input: string
+  start: number
+  trace?: string
+  progress?: string
+}
+interface View {
+  messages: Message[]
+  stream: string
+  models: Model[]
+  model: string
+  effort: string
+  approval: string
+  busy: boolean
+  connecting: boolean
+  compacting: boolean
+  stopping: boolean
+  status: string
+  error: boolean
+  notice?: { text: string; error: boolean }
+  stats?: Stats
+  menu: string
+  requests: RequestUI[]
+  queue: Draft[]
+  commands: Command[]
+  tools: Tool[]
+}
+interface ResponseHandler {
+  resolve: (result: any) => void
+  reject: (error: Error) => void
+}
+function reason(e: unknown) {
+  return e instanceof Error ? e.message : String(e)
+}
+function compactResult(data: any) {
+  return (
+    t('上下文压缩完成') +
+    (data?.tokensBefore != null && data?.estimatedTokensAfter != null
+      ? ' · ' +
+        t('{0:N0} → 约 {1:N0} tokens')
+          .replace('{0:N0}', data.tokensBefore.toLocaleString())
+          .replace('{1:N0}', data.estimatedTokensAfter.toLocaleString())
+      : '')
+  )
+}
+function compactError(message: string) {
+  const s = message.replace(/^Compaction failed: /i, '')
+  if (/^Compaction (cancelled|aborted)$/.test(s)) return t('压缩已取消')
+  if (s === 'Already compacted') return t('上下文已压缩，没有新内容。')
+  if (s === 'Nothing to compact (session too small)') return t('当前对话较短，暂时无需压缩。')
+  return fmt('上下文压缩失败：{0}', s)
+}
+
+/** Per-mounted-session RPC controller. The Pi process, not a UI cache, owns the transcript. */
+export class ChatRuntime {
+  props: Props
+  readonly slot: DraftSlot
+  view: View
+  follow = true
+  private listener?: () => void
+  private pending = new Map<string, ResponseHandler>()
+  private approved = false
+  private online = false
+  private connecting?: Promise<void>
+  private running = false
+  private failed = false
+  private auto = false
+  private commandsLoaded = false
+  private buffer = ''
+  private timer?: number
+  private generation = 0
+  private stopVersion = 0
+  private currentModel = ''
+  private currentEffort = ''
+  private loaded = false
+  private config = ''
+  private mounted = false
+  private stopFailed = false
+  private get key() {
+    return `pilite.chat.${this.props.session.id}.`
+  }
+  constructor(props: Props) {
+    this.props = props
+    this.slot = draftFor(props.session, !!props.welcome, props.active)
+    const approval =
+      this.slot.approval || localStorage.getItem(this.key + 'approval') || props.settings.approval || 'auto'
+    this.view = {
+      messages: [],
+      stream: '',
+      models: [],
+      model: localStorage.getItem(this.key + 'model') || '',
+      effort: localStorage.getItem(this.key + 'effort') || '',
+      approval: ['full', 'auto', 'ask'].includes(approval) ? approval : 'ask',
+      busy: false,
+      connecting: false,
+      compacting: false,
+      stopping: false,
+      status: '',
+      error: false,
+      menu: '',
+      requests: [],
+      queue: this.slot.queue,
+      commands: [],
+      tools: [],
+    }
+  }
+  bindDraft = () => {
+    this.slot.bind(this.props.session, !!this.props.welcome, this.props.active)
+    this.slot.approval = this.view.approval
+    if (this.slot.hasDraft) localStorage.setItem(this.key + 'approval', this.view.approval)
+  }
+  // window pilite:pending {id,pending:boolean,count:number}. Includes background
+  // confirm/select/input/editor requests; clear on response, stop, or teardown.
+  private reportPending(count: number) {
+    window.dispatchEvent(
+      new CustomEvent('pilite:pending', { detail: { id: this.props.session.id, pending: count > 0, count } }),
+    )
+  }
+  snapshot = () => this.view
+  listen = (fn: () => void) => {
+    this.listener = fn
+    return () => {
+      this.listener = undefined
+    }
+  }
+  update = (patch: Partial<View>) => {
+    const { busy, requests } = this.view
+    this.view = { ...this.view, ...patch }
+    if (patch.queue) this.slot.update({}, patch.queue)
+    if (this.mounted && requests.length !== this.view.requests.length)
+      this.reportPending(this.view.requests.length)
+    this.listener?.()
+    if (this.mounted && busy !== this.view.busy) this.props.onBusy(this.view.busy)
+  }
+  notify = (status: string, error = false) => this.update({ status, error })
+  error = (e: unknown) => this.notify(reason(e), true)
+  menu = (menu = '') => this.update({ menu })
+  private options() {
+    return { ...this.props.settings, approval: this.view.approval }
+  }
+  configKey() {
+    const s = this.props.settings
+    return JSON.stringify([
+      s.tools,
+      s.webTools,
+      s.providers,
+      s.importPi,
+      s.systemProxy,
+      s.proxyUrl,
+      s.usePowerShell,
+      s.subagents,
+      s.cacheMiss,
+      s.steerAll,
+      s.followAll,
+      s.autoCompaction,
+      s.chatDirectory,
+      s.sessionDirectory,
+    ])
+  }
+  mount = () => {
+    this.mounted = true
+    const unsubscribe = subscribe(this.props.session.id, this.receive)
+    const id = window.setTimeout(() => void this.ensure().catch(this.error), 0)
+    return () => {
+      if (this.view.requests.length) this.reportPending(0)
+      this.mounted = false
+      unsubscribe()
+      clearTimeout(id)
+      clearTimeout(this.timer)
+      void stop(this.props.session.id).catch(console.error)
+      this.offline(t('已停止。'))
+    }
+  }
+  private offline(message: string) {
+    this.generation++
+    this.online = false
+    this.approved = false
+    this.running = false
+    this.commandsLoaded = false
+    this.connecting = undefined
+    for (const handler of this.pending.values()) handler.reject(new Error(message))
+    this.pending.clear()
+  }
+  private request(type: string, args: Record<string, unknown> = {}): Promise<any> {
+    if (!this.mounted) return Promise.reject(new Error(t('已停止。')))
+    const id = crypto.randomUUID()
+    return new Promise((resolve, reject) => {
+      const timeout = window.setTimeout(
+        () => {
+          this.pending.delete(id)
+          reject(new Error(`Pi RPC ${type}: ${t('请求超时')}`))
+        },
+        type === 'compact' ? 600000 : type === 'prompt' ? 300000 : 30000,
+      )
+      const fail = (e: unknown) => {
+        clearTimeout(timeout)
+        this.pending.delete(id)
+        reject(e)
+      }
+      this.pending.set(id, {
+        resolve: (data) => {
+          clearTimeout(timeout)
+          resolve(data)
+        },
+        reject: fail,
+      })
+      rpc(this.props.session, { type, id, ...args }, this.options()).catch(fail)
+    })
+  }
+  private ensure(): Promise<void> {
+    if (!this.mounted) return Promise.reject(new Error(t('已停止。')))
+    if (this.connecting) return this.connecting
+    if (this.stopFailed) return Promise.reject(new Error(t('Pi 工具审批未启用。')))
+    if (this.online) return Promise.resolve()
+    const gen = this.generation
+    this.update({ connecting: true, status: t('正在连接 Pi…'), error: false })
+    this.config = this.configKey()
+    this.connecting = this.initialize().finally(() => {
+      if (gen === this.generation) {
+        this.connecting = undefined
+        this.update({ connecting: false })
+      }
+    })
+    return this.connecting
+  }
+  private async initialize() {
+    const state = await this.request('get_state'),
+      s = this.props.settings
+    if (!this.loaded) {
+      const messages = branch(await this.request('get_entries'))
+      this.loaded = true
+      this.update({ messages })
+    }
+    const catalog: { models: Model[] } = await this.request('get_available_models')
+    // RPC models can also include provider headers. Store only display fields.
+    const models = catalog.models
+      .filter(
+        (m) =>
+          s.importPi ||
+          !Array.isArray(s.providers) ||
+          s.providers.some((p: { id: string }) => p.id === m.provider),
+      )
+      .filter((m) => !['openai', 'openai-codex'].includes(m.provider) || !m.id.endsWith('-healthcare'))
+      .map(({ provider, id, name, input }) => ({ provider, id, name, input }))
+    const available = models.filter((m) => !(s.disabled || []).includes(modelId(m)))
+    this.currentModel = modelId(state.model)
+    this.currentEffort = state.thinkingLevel || ''
+    const saved = this.view.model || (this.view.messages.length ? this.currentModel : '')
+    const preferred = localStorage.getItem('pilite.chat.defaultModel') || s.defaultModel
+    const model =
+      saved ||
+      modelId(
+        available.find((m) => modelId(m) === preferred) ||
+          available.find((m) => m.provider === s.defaultProvider) ||
+          available.find((m) => modelId(m) === this.currentModel) ||
+          available[0],
+      )
+    this.update({
+      models,
+      model,
+      effort: this.view.effort || (this.currentModel === model ? this.currentEffort : ''),
+    })
+    if (!this.approved) throw Error(t('Pi 工具审批扩展未加载，已阻止运行。'))
+    this.auto = state.autoCompactionEnabled
+    if (typeof s.autoCompaction === 'boolean' && s.autoCompaction !== this.auto) {
+      await this.request('set_auto_compaction', { enabled: s.autoCompaction })
+      this.auto = s.autoCompaction
+    }
+    for (const [type, current, all] of [
+      ['set_steering_mode', state.steeringMode, s.steerAll],
+      ['set_follow_up_mode', state.followUpMode, s.followAll],
+    ]) {
+      const mode = all ? 'all' : 'one-at-a-time'
+      if (current !== mode) await this.request(type, { mode })
+    }
+    this.online = true
+    if (!models.length) this.notify(t('暂无已启用的模型，请在设置中连接供应商或启用模型。'), true)
+    else if (!models.some((m) => modelId(m) === model)) this.notify(t('原模型不可用，请重新选择模型。'), true)
+    else this.notify('')
+    this.refresh()
+  }
+  reload = async () => {
+    if (this.view.busy || this.view.connecting) return
+    this.offline(t('已停止。'))
+    this.update({ commands: [], requests: [], connecting: true })
+    this.stopFailed = true
+    try {
+      await stop(this.props.session.id)
+      this.stopFailed = false
+      await this.ensure()
+    } finally {
+      this.update({ connecting: false })
+    }
+  }
+  syncConfig = () => {
+    if (this.online && this.config !== this.configKey() && !this.view.busy && this.props.active)
+      void this.reload().catch(this.error)
+  }
+  approval = async (mode: string) => {
+    this.menu()
+    if (this.view.busy || this.view.connecting || mode === this.view.approval) return
+    this.slot.approval = mode
+    localStorage.setItem(this.key + 'approval', mode)
+    this.update({ approval: mode })
+    try {
+      await this.reload()
+    } catch (e) {
+      this.error(e)
+    }
+  }
+  choose = (m: Model, pin = false) => {
+    const model = modelId(m)
+    if (pin) {
+      localStorage.setItem('pilite.chat.defaultModel', model)
+      window.dispatchEvent(
+        new CustomEvent('pilite:chat-settings', {
+          detail: { defaultModel: model, defaultProvider: m.provider },
+        }),
+      )
+    }
+    if (model !== this.view.model) this.effort('')
+    localStorage.setItem(this.key + 'model', model)
+    this.update({ model, menu: '', status: '', error: false })
+  }
+  effort = (level: string) => {
+    localStorage.setItem(this.key + 'effort', level)
+    this.update({ effort: level, menu: '' })
+  }
+  private async select(version: number) {
+    if (!this.approved) throw Error(t('Pi 工具审批未启用。'))
+    const m = this.view.models.find((m) => modelId(m) === this.view.model)
+    if (!m) {
+      this.menu('model')
+      throw Error(t('请选择有效的 Pi 模型。'))
+    }
+    if (this.currentModel !== this.view.model) {
+      await this.request('set_model', { provider: m.provider, modelId: m.id })
+      this.currentModel = modelId(m)
+      this.currentEffort = ''
+    }
+    if (version !== this.stopVersion) throw Error(t('已停止。'))
+    if (this.view.effort && this.view.effort !== this.currentEffort) {
+      await this.request('set_thinking_level', { level: this.view.effort })
+      this.currentEffort = this.view.effort
+    }
+    if (version !== this.stopVersion) throw Error(t('已停止。'))
+  }
+  loadCommands = async () => {
+    if (this.commandsLoaded) return
+    this.commandsLoaded = true
+    try {
+      await this.ensure()
+      const data = await this.request('get_commands')
+      this.update({ commands: data.commands })
+    } catch (e) {
+      this.commandsLoaded = false
+      this.error(e)
+    }
+  }
+  refresh = (show = false) => {
+    const s = this.props.settings
+    if (!this.online || !(show || s.showInput || s.showOutput || s.showCost || s.showCache || s.showContext))
+      return
+    void this.request('get_session_stats')
+      .then((stats) => this.update({ stats, ...(show ? { menu: 'stats' } : {}) }))
+      .catch((e) => {
+        if (show) this.error(e)
+      })
+  }
+  private append = (m: Message) => this.update({ messages: [...this.view.messages, m] })
+  private hint = (text: string) => this.append({ role: 'hint', text })
+  private flush = (discard = false) => {
+    clearTimeout(this.timer)
+    this.timer = undefined
+    if (!discard && this.buffer) this.append({ role: 'assistant', text: this.buffer })
+    this.buffer = ''
+    this.update({ stream: '' })
+  }
+  private end = (success: boolean) => {
+    this.flush()
+    this.running = false
+    const next = success && this.view.queue.length > 0
+    this.update({ tools: [], requests: [], stopping: false, busy: next, compacting: false })
+    this.refresh()
+    if (next) void this.dispatch()
+  }
+  private receive = (e: any) => {
+    const s = this.props.settings
+    switch (e.type) {
+      case 'response': {
+        const handler = this.pending.get(e.id)
+        if (!handler) return
+        this.pending.delete(e.id)
+        if (e.success) {
+          if (e.command === 'prompt' && e.data?.disposition === 'started') this.update({ busy: true })
+          handler.resolve(e.data)
+        } else handler.reject(new Error(e.error?.message || e.error || e.command))
+        break
+      }
+      case 'process_exit':
+      case 'process_error': {
+        const message = e.message || t('Pi 进程已退出。')
+        if (e.type === 'process_exit' && !this.online && !this.pending.size) return
+        this.offline(message)
+        this.end(false)
+        this.update({ connecting: false })
+        this.notify(message, true)
+        break
+      }
+      case 'extension_ui_request':
+        if (e.method === 'setStatus' && e.statusKey === 'pilite-approval')
+          this.approved = e.statusText === 'ready'
+        if (e.method === 'setStatus' && e.statusKey === 'pilite-cache-miss' && s.cacheMiss && e.statusText)
+          this.hint(e.statusText)
+        if (['input', 'editor', 'confirm', 'select'].includes(e.method))
+          this.update({ requests: [...this.view.requests, e] })
+        if (e.method === 'notify') this.notify(e.message, e.notifyType === 'error')
+        break
+      case 'agent_start':
+        this.running = true
+        this.failed = false
+        this.update({ busy: true })
+        this.notify(t('正在处理…'))
+        break
+      case 'turn_start':
+        this.failed = false
+        break
+      case 'message_update': {
+        const event = e.assistantMessageEvent
+        if (event?.type === 'thinking_start') this.notify(t('正在思考…'))
+        if (event?.type !== 'text_delta') break
+        this.buffer += event.delta
+        if (!this.view.stream) this.update({ stream: this.buffer, status: '', error: false })
+        else
+          this.timer ??= window.setTimeout(() => {
+            this.timer = undefined
+            this.update({ stream: this.buffer })
+          }, 60)
+        break
+      }
+      case 'message_end': {
+        const message = parseMessage(e.message)
+        // User bubbles are inserted at submit time, including steering/queued submissions.
+        if (!message || message.role === 'user') break
+        if (message.role === 'assistant') {
+          this.flush(!!message.text)
+          if (message.error) {
+            this.failed = true
+            this.notify(message.error, true)
+          }
+          if (s.droppedReasoning && Array.isArray(e.message.diagnostics))
+            for (const d of e.message.diagnostics) {
+              const kind =
+                d.type === 'anthropic_input_transformations'
+                  ? 'thinking_dropped'
+                  : d.type === 'openai_input_transformations'
+                    ? 'reasoning'
+                    : ''
+              const n = kind && d.details?.transformations?.filter((i: any) => i.type === kind).length
+              if (n) this.hint(`供应商未将 ${n} 段历史推理传入模型。`)
+            }
+        }
+        this.append(message)
+        break
+      }
+      case 'tool_execution_start':
+        this.update({
+          tools: [
+            ...this.view.tools,
+            { id: e.toolCallId, name: e.toolName, input: toolInput(e.args), start: Date.now() },
+          ],
+        })
+        break
+      case 'tool_execution_update': {
+        const d = e.partialResult?.details
+        if (e.toolName === 'Agent' && d)
+          this.update({
+            tools: this.view.tools.map((tool) =>
+              tool.id !== e.toolCallId
+                ? tool
+                : {
+                    ...tool,
+                    trace: Array.isArray(d.trace) ? d.trace.join('\n') : undefined,
+                    progress: `${t(d.status || '')} · ${d.tokens} tokens`,
+                  },
+            ),
+          })
+        break
+      }
+      case 'tool_execution_end':
+        this.update({ tools: this.view.tools.filter((tool) => tool.id !== e.toolCallId) })
+        if (!this.view.tools.length) this.notify(t('等待模型响应…'))
+        break
+      case 'queue_update': {
+        const n = (e.steering?.length || 0) + (e.followUp?.length || 0)
+        if (n) this.notify(fmt('已排队 {0} 条消息', n))
+        break
+      }
+      case 'compaction_start':
+        this.notify(t('正在压缩上下文…'))
+        break
+      case 'compaction_end':
+        if (e.reason !== 'manual')
+          this.notify(
+            e.result ? compactResult(e.result) : compactError(e.errorMessage || 'Compaction cancelled'),
+          )
+        if (s.compactionCost && e.result?.usage?.cost?.total > 0)
+          this.hint(`本次压缩估算费用 $${e.result.usage.cost.total.toFixed(4)}`)
+        break
+      case 'entry_appended':
+        if (s.cacheWarm && e.entry?.type === 'usage' && e.entry.kind === 'cache_warm')
+          this.hint(t('已预热上下文缓存。'))
+        break
+      case 'thinking_level_changed':
+        this.currentEffort = e.level || ''
+        if (this.currentModel === this.view.model) this.update({ effort: this.currentEffort })
+        break
+      case 'auto_retry_start':
+        this.notify(`${t('正在重试')} ${e.attempt}/${e.maxAttempts}…`)
+        break
+      case 'agent_settled':
+        if (!this.view.compacting) {
+          const ok = !e.aborted && !this.failed && !this.view.stopping
+          if (!this.failed) this.notify(ok ? '' : t('已停止。'))
+          this.end(ok)
+        }
+        break
+    }
+  }
+  respond = async (id: string, response: Record<string, unknown>) => {
+    try {
+      await rpc(this.props.session, { type: 'extension_ui_response', id, ...response }, this.options())
+      this.update({ requests: this.view.requests.filter((r) => r.id !== id) })
+    } catch (e) {
+      this.error(e)
+    }
+  }
+  interrupt = async () => {
+    if (!this.view.busy || this.view.stopping) return
+    this.stopVersion++
+    this.update({ stopping: true, tools: [], requests: [] })
+    this.notify(t('正在停止…'))
+    try {
+      await this.request('clear_queue')
+      await this.request('abort')
+      if (!this.running && this.view.stopping && !this.view.compacting) {
+        this.notify(t('已停止。'))
+        this.end(false)
+      }
+    } catch (e) {
+      this.offline(reason(e))
+      await stop(this.props.session.id).catch(this.error)
+      this.end(false)
+      this.error(e)
+    }
+  }
+  compact = async (customInstructions?: string) => {
+    if (this.view.busy) return
+    try {
+      await this.ensure()
+      this.update({ busy: true, compacting: true, notice: undefined })
+      this.notify(t('正在压缩上下文…'))
+      await this.select(this.stopVersion)
+      const result = await this.request('compact', { customInstructions })
+      this.update({ notice: { text: compactResult(result), error: false } })
+    } catch (e) {
+      this.update({ notice: { text: compactError(reason(e)), error: true } })
+    } finally {
+      this.notify('')
+      this.end(false)
+    }
+  }
+  private async command(command: string, arg: string) {
+    if (this.view.busy && !['session', 'copy'].includes(command))
+      throw Error(t('请等待当前任务结束，或先停止任务。'))
+    if (['clone', 'side', 'compact'].includes(command) && !this.view.messages.length)
+      throw Error(t('请先在当前对话中发送消息。'))
+    if (command === 'reload') {
+      await this.reload()
+      this.notify(t('已重新加载技能、提示词和工具。'))
+      return true
+    }
+    await this.ensure()
+    switch (command) {
+      case 'compact':
+        await this.compact(arg || undefined)
+        break
+      case 'copy': {
+        const data = await this.request('get_last_assistant_text')
+        if (!data?.text) throw Error(t('暂无可复制的回复。'))
+        await navigator.clipboard.writeText(data.text)
+        this.notify(t('已复制'))
+        break
+      }
+      case 'auto-compact':
+        await this.request('set_auto_compaction', { enabled: !this.auto })
+        this.auto = !this.auto
+        window.dispatchEvent(
+          new CustomEvent('pilite:chat-settings', { detail: { autoCompaction: this.auto } }),
+        )
+        this.notify(t(this.auto ? '自动压缩已开启' : '自动压缩已关闭'))
+        break
+      case 'session':
+        this.refresh(true)
+        break
+      case 'name':
+        if (!arg) {
+          this.menu('name')
+          return true
+        }
+        await this.rename(arg)
+        break
+      case 'clone':
+      case 'side':
+        await this.clone(command === 'side', arg)
+        break
+    }
+    return true
+  }
+  rename = async (name: string) => {
+    const value = name.trim().replace(/[\r\n]+/g, ' ')
+    if (!value) return
+    await this.request('set_session_name', { name: value })
+    this.props.onTitle(value)
+    this.menu()
+  }
+  private async clone(side: boolean, arg: string) {
+    if (!this.view.messages.length) throw Error(t('请先在当前对话中发送消息。'))
+    const title = `${t(side ? '侧聊' : '副本')} · ${this.props.session.title}`
+    window.dispatchEvent(
+      new CustomEvent('pilite:clone', {
+        detail: { source: this.props.session, title, side, draft: side ? arg : '' },
+      }),
+    )
+  }
+  submit = async (draft: Draft) => {
+    const text = draft.text.trim(),
+      parsed = /^\/(\S+)\s*([\s\S]*)$/.exec(text)
+    if (parsed && builtins.some(([name]) => name === parsed[1])) {
+      if (draft.files.length) throw Error(t('内置命令不支持附件。'))
+      return this.command(parsed[1], parsed[2])
+    }
+    const payload = prepare(draft)
+    if (this.view.stopping || this.view.compacting) throw Error(t('请等待当前任务结束，或先停止任务。'))
+    if (this.view.busy && this.props.settings.queueWhileBusy) {
+      this.update({ queue: [...this.view.queue, draft] })
+      return true
+    }
+    await this.send(payload)
+    return true
+  }
+  remove = (draft: Draft) => this.update({ queue: this.view.queue.filter((d) => d !== draft) })
+  resume = async () => {
+    if (this.view.busy || this.view.connecting || !this.view.queue.length) return
+    await this.dispatch()
+  }
+  private dispatch = async () => {
+    const draft = this.view.queue[0]
+    this.update({ busy: true, queue: this.view.queue.slice(1) })
+    try {
+      await this.send(prepare(draft), true)
+    } catch (e) {
+      this.update({ queue: [draft, ...this.view.queue], busy: false })
+      this.error(e)
+    }
+  }
+  private async send({ images, message }: ReturnType<typeof prepare>, queued = false) {
+    await this.ensure()
+    if (!this.mounted) throw Error(t('已停止。'))
+    if (!this.approved) throw Error(t('Pi 工具审批未启用。'))
+    const model = this.view.models.find((m) => modelId(m) === this.view.model)
+    if (!this.view.models.length) {
+      this.props.onSettings('models')
+      throw Error(t('尚无可用模型。'))
+    }
+    if (images.length && model?.input && !model.input.includes('image'))
+      throw Error(t('当前模型不支持图片，请切换模型。'))
+    const steer = !queued && this.view.busy,
+      version = this.stopVersion,
+      first = !this.view.messages.length
+    if (this.view.stopping || this.view.compacting) throw Error(t('请等待当前任务结束，或先停止任务。'))
+    this.follow = true
+    const bubble = userMessage(message, images)
+    this.append(bubble)
+    this.update({ busy: true, notice: undefined })
+    this.notify(t(steer ? '正在补充指令…' : '正在处理…'))
+    try {
+      if (!steer) await this.select(version)
+      const result = await this.request('prompt', {
+        message,
+        images,
+        streamingBehavior: steer ? 'steer' : 'followUp',
+      })
+      if (
+        first &&
+        ['', t('新任务'), t('新对话'), '新任务', '新对话', 'New chat', 'New task'].includes(
+          this.props.session.title,
+        )
+      ) {
+        const title = (bubble.original || bubble.text || t('图片')).replace(/[\r\n]+/g, ' ')
+        this.props.onTitle(
+          title.length > 48 ? title.slice(0, 48).replace(/[\uD800-\uDBFF]$/, '') + '…' : title,
+        )
+      }
+      if (result?.disposition === 'handled' && !this.running) {
+        this.notify('')
+        this.end(true)
+      }
+    } catch (e) {
+      this.update({ messages: this.view.messages.filter((m) => m !== bubble) })
+      if (!steer) this.end(false)
+      throw e
+    }
+  }
+}

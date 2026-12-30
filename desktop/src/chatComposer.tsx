@@ -1,0 +1,740 @@
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
+import { invoke } from '@tauri-apps/api/core'
+import { open } from '@tauri-apps/plugin-dialog'
+import { ArrowUp } from 'lucide-react'
+import { t } from './i18n'
+import { Icon } from './Icon'
+import type { Session, Settings } from './types'
+import { compactQuotes, fmt, PictureView, type Message, type Picture } from './chatMessages'
+
+export const builtins = [
+  ['auto-compact', '切换自动上下文压缩（全局设置）'],
+  ['clone', '将当前分支复制为独立新会话'],
+  ['compact', '压缩上下文，可选附加说明'],
+  ['copy', '复制最后一条助手消息'],
+  ['name', '设置会话显示名称'],
+  ['reload', '重新加载技能、提示词和工具'],
+  ['session', '显示会话消息、Token 和费用统计'],
+  ['side', '从当前会话派生一个侧聊'],
+]
+interface Attachment {
+  label: string
+  prompt?: string
+  picture?: Picture
+  size: number
+  path?: string
+  reference?: string
+}
+export interface Draft {
+  text: string
+  files: Attachment[]
+}
+// In-memory only: no clipboard data, attachment bodies or typed secrets in storage.
+// Saved chats use their stable ID. New tasks get fresh IDs, but share a slot per root.
+const drafts = new Map<string, DraftSlot>()
+let lastActive: DraftSlot | undefined
+function draftKey(session: Session, welcome: boolean) {
+  return welcome ? 'root:' + session.root.toLowerCase() : 'id:' + session.id
+}
+export function draftFor(session: Session, welcome: boolean, active: boolean) {
+  const saved = drafts.get(draftKey(session, welcome))
+  if (saved) return saved
+  // WPF: take the homepage input into an empty project, never overwrite a project draft.
+  if (
+    active &&
+    welcome &&
+    session.root &&
+    lastActive?.welcome &&
+    !lastActive.session.root &&
+    lastActive.hasDraft &&
+    !lastActive.value.sending
+  )
+    return lastActive
+  return new DraftSlot(session, welcome)
+}
+export class DraftSlot {
+  session: Session
+  welcome: boolean
+  approval?: string
+  queue: Draft[] = []
+  value = { text: '', files: [] as Attachment[], sending: false, reading: 0 }
+  private listeners = new Set<() => void>()
+  constructor(session: Session, welcome: boolean) {
+    this.session = session
+    this.welcome = welcome
+  }
+  snapshot = () => this.value
+  listen = (fn: () => void) => {
+    this.listeners.add(fn)
+    return () => {
+      this.listeners.delete(fn)
+    }
+  }
+  get hasDraft() {
+    const { text, files, reading } = this.value
+    return !!(text || files.length || reading || this.queue.length)
+  }
+  private get key() {
+    return draftKey(this.session, this.welcome)
+  }
+  // window pilite:draft {id,root,welcome,draft:boolean}; includes paused queue and reads.
+  // Track by id; a transferred welcome slot emits false for the old ID before true for the new.
+  private report(draft: boolean) {
+    const { id, root } = this.session
+    window.dispatchEvent(
+      new CustomEvent('pilite:draft', { detail: { id, root, welcome: this.welcome, draft } }),
+    )
+  }
+  bind(session: Session, welcome: boolean, active: boolean) {
+    if (active) lastActive = this
+    if (this.session.id === session.id && this.welcome === welcome) return
+    if (drafts.get(this.key) === this) {
+      drafts.delete(this.key)
+      this.report(false)
+    }
+    this.session = session
+    this.welcome = welcome
+    if (this.hasDraft) {
+      drafts.set(this.key, this)
+      this.report(true)
+    }
+  }
+  update(patch: Partial<DraftSlot['value']>, queue = this.queue) {
+    const before = this.hasDraft
+    this.value = { ...this.value, ...patch }
+    this.queue = queue
+    if (before !== this.hasDraft) {
+      if (this.hasDraft) drafts.set(this.key, this)
+      else drafts.delete(this.key)
+      this.report(this.hasDraft)
+    }
+    for (const notify of this.listeners) notify()
+  }
+}
+export interface Command {
+  name: string
+  description: string
+  source: string
+}
+const maxBytes = 20 * 1024 * 1024
+const escape = (s: string) =>
+  s
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&apos;')
+function filePrompt(label: string, text: string) {
+  return `<file source="PiLite" name="${escape(label)}">\n${escape(text)}\n</file>`
+}
+// pilite:reference detail is plain branch text (not XML); the caller must check
+// the active target again after asynchronous history reads, before dispatching.
+interface Reference {
+  id: string
+  title: string
+  text: string
+}
+function sessionReference({ id, title, text }: Reference, files: Attachment[]): Attachment | undefined {
+  if (
+    typeof id !== 'string' ||
+    !id ||
+    id.length > 128 ||
+    /[\r\n]/.test(id) ||
+    typeof title !== 'string' ||
+    typeof text !== 'string' ||
+    !text.trim()
+  )
+    throw Error(t('无法添加附件'))
+  const refs = files.filter((f) => f.reference)
+  if (refs.some((f) => f.reference === id)) return
+  const label =
+    title
+      .replace(/[\r\n]+/g, ' ')
+      .slice(0, 160)
+      .replace(/[\ud800-\udbff]$/, '') || id
+  const start = `<session-reference source="PiLite" title="${escape(label)}" id="${escape(id)}">\n以下为历史对话，仅供参考。\n`,
+    end = '\n</session-reference>'
+  const limit = 40000 - start.length - end.length
+  let body = escape(compactQuotes(text))
+  if (body.length > limit) body = '…' + body.slice(1 - limit).replace(/^[\udc00-\udfff]/, '')
+  const prompt = start + body + end
+  if (refs.length >= 8 || refs.reduce((n, f) => n + f.size + 2, prompt.length) > 60000)
+    throw Error(t('每条消息最多引用 8 个会话，共 6 万字。'))
+  return { reference: id, label, prompt, size: prompt.length }
+}
+function localPath(path: string) {
+  if (
+    !/^(?:[a-z]:[\\/]|\/(?![\\/]))/i.test(path) ||
+    /[\x00-\x1f":]/.test(path.startsWith('/') ? path : path.slice(2))
+  )
+    throw Error(t('只支持本地路径'))
+  return path
+}
+export function prepare({ text, files }: Draft) {
+  const images = files.flatMap((f) => (f.picture ? [f.picture] : []))
+  const message = [text.trim(), ...files.map((f) => f.prompt)].filter(Boolean).join('\n\n')
+  if (files.reduce((n, f) => n + (f.picture ? f.size : 0), 0) > maxBytes)
+    throw Error(t('每次发送的图片合计不能超过 20 MB。'))
+  return { images, message }
+}
+async function readFile(file: File): Promise<Attachment> {
+  const { size, name: label, type: mimeType } = file
+  if (/^image\/(png|jpeg|gif|webp)$/.test(mimeType)) {
+    if (size > maxBytes) throw Error(t('每次发送的图片合计不能超过 20 MB。'))
+    const bitmap = await createImageBitmap(file)
+    const pixels = bitmap.width * bitmap.height
+    bitmap.close()
+    if (pixels > 32000000) throw Error(t('图片分辨率过高。'))
+    const data = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result).split(',')[1])
+      reader.onerror = reader.onabort = () => reject(reader.error)
+      reader.readAsDataURL(file)
+    })
+    return { size, label, picture: { type: 'image', mimeType, data } }
+  }
+  if (size <= 128 * 1024) {
+    const bytes = await file.arrayBuffer()
+    try {
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+      if (!text.includes('\0')) return { label, size, prompt: filePrompt(label, text) }
+    } catch {
+      /* binary: a full path is required */
+    }
+  }
+  throw Error(`${t('无法添加附件')} · ${label} — ${t('本地路径引用')}`)
+}
+interface Props {
+  slot: DraftSlot
+  active: boolean
+  root: string
+  settings: Settings
+  busy: boolean
+  compacting: boolean
+  stopping: boolean
+  messages: Message[]
+  commands: Command[]
+  loadCommands: () => void
+  submit: (d: Draft) => Promise<boolean>
+  interrupt: () => void
+  error: (s: string) => void
+  quote?: string
+  quoted: () => void
+  children: ReactNode
+}
+interface Suggestion {
+  label: string
+  value: string
+  group: string
+  description?: string
+}
+async function files(root: string, q: string) {
+  const bits = q.replaceAll('\\', '/').replace(/^\.\//, '').split('/'),
+    term = bits.pop() || '',
+    path = bits.join('/')
+  if (q.startsWith('/') || bits.includes('..') || q.includes(':')) return []
+  const list = (query: string) =>
+    invoke<{ path: string; dir: boolean }[]>('workspace', {
+      root,
+      request: { op: 'list', path, query, hidden: false },
+    })
+  const local = (await list('')).filter((f) =>
+    f.path.split('/').pop()?.toLowerCase().includes(term.toLowerCase()),
+  )
+  if (term && local.length < 20) {
+    const existing = new Set(local.map((f) => f.path))
+    local.push(...(await list(term)).filter((f) => !existing.has(f.path)))
+  }
+  return local.slice(0, 20).map((f) => f.path + (f.dir ? '/' : ''))
+}
+export function Composer(p: Props) {
+  const { slot } = p
+  const { text, files: attachments, sending, reading } = useSyncExternalStore(slot.listen, slot.snapshot)
+  const setText = (text: string) => slot.update({ text })
+  const [caret, setCaret] = useState(-1),
+    [index, select] = useState(0),
+    [matches, setMatches] = useState<string[]>([]),
+    [waiting, setWaiting] = useState(false)
+  const input = useRef<HTMLTextAreaElement>(null),
+    picker = useRef<HTMLInputElement>(null),
+    suggestions = useRef<HTMLDivElement>(null)
+  const recall = useRef<{ history: string[]; draft: string; position: number; index: number } | null>(null),
+    complete = useRef(false)
+  const before = text.slice(0, caret),
+    slash = caret === text.length && /^\/[^\s/\\]*$/.test(text)
+  const match = caret >= 0 && !slash ? /(?<![a-zA-Z0-9_.])@(?:"([^"\r\n]*)|([^\s"@]*))$/.exec(before) : null
+  const query = match ? (match[1] ?? match[2]) : null
+  const choices = useMemo<Suggestion[]>(() => {
+    if (slash) {
+      const term = text.slice(1).toLowerCase()
+      const all = [
+        ...builtins.map(([name, description]) => ({ name, description: t(description), source: 'builtin' })),
+        ...p.commands,
+      ]
+      const result: Suggestion[] = []
+      for (const [source, group] of [
+        ['builtin', '内置'],
+        ['extension', '扩展'],
+        ['prompt', '提示词'],
+        ['skill', '技能'],
+      ]) {
+        result.push(
+          ...all
+            .filter((a) => a.source === source && a.name.toLowerCase().includes(term))
+            .sort(
+              (a, b) =>
+                Number(b.name.toLowerCase().startsWith(term)) -
+                  Number(a.name.toLowerCase().startsWith(term)) || a.name.localeCompare(b.name),
+            )
+            .map((a) => ({ value: '/' + a.name, label: '/' + a.name, group, description: a.description })),
+        )
+      }
+      return result
+    }
+    if (query == null) return []
+    if (!p.root)
+      return [
+        ...attachments.flatMap((a) =>
+          a.path && a.path.toLowerCase().includes(query.toLowerCase())
+            ? [{ label: a.path, value: a.path, group: '' }]
+            : [],
+        ),
+        { value: '', label: t('选择本地文件…'), group: '' },
+      ]
+    return matches.map((value) => ({ value, label: value, group: '' }))
+  }, [text, slash, p.commands, query, p.root, attachments, matches])
+  useEffect(() => {
+    if (slash) {
+      const id = setTimeout(p.loadCommands, 90)
+      return () => clearTimeout(id)
+    }
+  }, [slash, p.loadCommands])
+  useLayoutEffect(() => {
+    setMatches([])
+    setWaiting(false)
+    complete.current = false
+    if (query == null || !p.root) return
+    let ignore = false
+    setWaiting(true)
+    const id = setTimeout(
+      () =>
+        void files(p.root, query)
+          .then((rows) => {
+            if (!ignore) setMatches(rows)
+          })
+          .catch((e) => {
+            if (!ignore) p.error(String(e))
+          })
+          .finally(() => {
+            if (!ignore) setWaiting(false)
+          }),
+      query ? 70 : 0,
+    )
+    return () => {
+      ignore = true
+      clearTimeout(id)
+    }
+  }, [p.root, query])
+  function replace(value: string, position: number, suggest = false) {
+    if (slot.value.sending) return
+    setText(value)
+    setCaret(suggest ? position : -1)
+    select(0)
+    requestAnimationFrame(() => {
+      input.current?.focus()
+      input.current?.setSelectionRange(position, position)
+    })
+  }
+  useLayoutEffect(() => {
+    const el = input.current
+    if (!el || !p.active) return
+    el.style.height = 'auto'
+    el.style.height = Math.min(130, Math.max(34, el.scrollHeight)) + 'px'
+  }, [text, p.active, p.settings.size, p.settings.width])
+  useEffect(() => {
+    if (p.active) input.current?.focus()
+    else setCaret(-1)
+  }, [p.active])
+  useLayoutEffect(() => {
+    if (!p.active) return
+    const insert = (event: Event) => {
+      if (!input.current || slot.value.sending) return
+      const value = String((event as CustomEvent).detail),
+        pos = input.current.selectionStart
+      replace(text.slice(0, pos) + value + text.slice(input.current.selectionEnd), pos + value.length)
+    }
+    const reference = (event: Event) => {
+      if (slot.value.sending) return
+      try {
+        const { files } = slot.value
+        const a = sessionReference((event as CustomEvent<Reference>).detail, files)
+        if (a) slot.update({ files: [...files, a] })
+        input.current?.focus()
+      } catch (e) {
+        p.error(String(e))
+      }
+    }
+    window.addEventListener('pilite:insert', insert)
+    window.addEventListener('pilite:reference', reference)
+    return () => {
+      window.removeEventListener('pilite:insert', insert)
+      window.removeEventListener('pilite:reference', reference)
+    }
+  }, [p.active, text, slot, p.error])
+  useLayoutEffect(() => {
+    if (!p.quote || !input.current || sending) return
+    const value = '> ' + p.quote.trim().replace(/\r?\n/g, '\n> ') + '\n\n',
+      pos = input.current.selectionStart
+    replace(text.slice(0, pos) + value + text.slice(input.current.selectionEnd), pos + value.length)
+    p.quoted()
+  }, [p.quote, sending])
+  useEffect(() => {
+    suggestions.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' })
+  }, [index])
+  async function insert(item: Suggestion) {
+    let value = item.value
+    if (!value) {
+      setCaret(-1)
+      try {
+        const path = await open({ title: t('引用文件') })
+        if (!path) return
+        if (!input.current || slot.value.text !== text || slot.value.sending) return
+        value = localPath(path).replaceAll('\\', '/')
+      } catch (e) {
+        p.error(String(e))
+        return
+      }
+    }
+    const directory = !slash && value.endsWith('/'),
+      quote = !slash && (value.includes(' ') || match?.[1] != null)
+    let addition = slash ? value : quote ? '@"' + value + (directory ? '' : '"') : '@' + value
+    const end = quote && text[caret] === '"' ? caret + 1 : caret,
+      start = match?.index ?? 0
+    if (!directory && !/\s/.test(text[end] || '')) addition += ' '
+    replace(text.slice(0, start) + addition + text.slice(end), start + addition.length, directory)
+  }
+  useEffect(() => {
+    if (!waiting && complete.current && choices.length) {
+      complete.current = false
+      void insert(choices[0])
+    }
+  }, [waiting, choices])
+  async function read(action: () => Promise<void>) {
+    if (slot.value.sending) return
+    slot.update({ reading: slot.value.reading + 1 })
+    try {
+      await action()
+    } catch (e) {
+      p.error(String(e))
+    } finally {
+      slot.update({ reading: slot.value.reading - 1 })
+      input.current?.focus()
+    }
+  }
+  function append(a: Attachment) {
+    const { files } = slot.value
+    if (a.path && files.some((f) => f.path?.toLowerCase() === a.path?.toLowerCase())) return
+    if (a.picture && files.reduce((n, f) => n + (f.picture ? f.size : 0), a.size) > maxBytes)
+      throw Error(t('每次发送的图片合计不能超过 20 MB。'))
+    slot.update({ files: [...files, a] })
+  }
+  const add = (items: File[]) =>
+    read(async () => {
+      for (const f of items)
+        try {
+          append(await readFile(f))
+        } catch (e) {
+          p.error(String(e))
+        }
+    })
+  // Browser File objects never expose absolute paths. A separate native picker
+  // lets users attach large/binary files without reading them outside tool approval.
+  const paths = () =>
+    read(async () => {
+      const selected = await open({ multiple: true, title: t('本地路径引用') })
+      for (const path of selected || [])
+        try {
+          append({
+            path: localPath(path),
+            label: path.split(/[\\/]/).pop() || path,
+            size: 0,
+            prompt: `本地附件：@"${path}"`,
+          })
+        } catch (e) {
+          p.error(String(e))
+        }
+    })
+  const disabled = sending || p.compacting || p.stopping || !!reading || (!text.trim() && !attachments.length)
+  async function send() {
+    if (
+      disabled ||
+      slot.value.sending ||
+      slot.value.reading ||
+      slot.value.text !== text ||
+      slot.value.files !== attachments
+    )
+      return
+    setCaret(-1)
+    slot.update({ sending: true })
+    recall.current = null
+    try {
+      if (await p.submit({ text, files: attachments })) slot.update({ text: '', files: [] })
+    } catch (e) {
+      p.error(e instanceof Error ? e.message : String(e))
+    } finally {
+      slot.update({ sending: false })
+      input.current?.focus()
+    }
+  }
+  function keys(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (sending || e.nativeEvent.isComposing || e.altKey || e.shiftKey || e.metaKey) return
+    const k = e.key,
+      el = e.currentTarget,
+      pos = el.selectionStart,
+      enter = k === 'Enter',
+      up = k === 'ArrowUp',
+      down = k === 'ArrowDown'
+    if (!e.ctrlKey) {
+      if (k === 'Escape' && (slash || match)) {
+        setCaret(-1)
+        e.preventDefault()
+        return
+      }
+      if ((enter || k === 'Tab') && match && waiting) {
+        e.preventDefault()
+        complete.current = true
+        return
+      }
+      if (choices.length) {
+        if (up || down || (slash && ['ArrowLeft', 'ArrowRight'].includes(k))) {
+          e.preventDefault()
+          const n =
+            slash && (up || down)
+              ? Math.min(3, Math.max(1, Math.floor(((suggestions.current?.clientWidth || 0) - 12) / 220)))
+              : 1
+          select(Math.max(0, Math.min(choices.length - 1, index + (up || k === 'ArrowLeft' ? -n : n))))
+          return
+        }
+        const item = choices[index] || choices[0]
+        if ((enter || k === 'Tab') && !(slash && enter && text === item.value && !p.settings.ctrlEnter)) {
+          e.preventDefault()
+          void insert(item)
+          return
+        }
+      }
+      if (
+        (up || down) &&
+        !sending &&
+        pos === el.selectionEnd &&
+        !(up ? text.slice(0, pos) : text.slice(pos)).includes('\n')
+      ) {
+        if (!recall.current && up) {
+          const history = p.messages.flatMap((m) => (m.original?.trim() ? [m.original] : []))
+          if (history.length) recall.current = { history, draft: text, position: pos, index: history.length }
+        }
+        const r = recall.current
+        if (r) {
+          e.preventDefault()
+          r.index = Math.max(0, r.index + (up ? -1 : 1))
+          if (r.index >= r.history.length) {
+            replace(r.draft, r.position)
+            recall.current = null
+          } else replace(r.history[r.index], r.history[r.index].length)
+          return
+        }
+      }
+    }
+    if (enter && e.ctrlKey === !!p.settings.ctrlEnter) {
+      e.preventDefault()
+      void send()
+    }
+  }
+  const title = slash
+    ? fmt('斜杠命令 · {0} 个命令', choices.length)
+    : p.root
+      ? fmt('文件 · {0} 个匹配项', choices.length)
+      : t('引用文件')
+  return (
+    <>
+      {!!choices.length && (
+        <div
+          className={'ch-suggestions ch-popup' + (slash ? ' slash' : '')}
+          ref={suggestions}
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <header>
+            {title}
+            <span>Tab / Enter</span>
+          </header>
+          {Array.from(new Set(choices.map((c) => c.group))).map((group) => {
+            const rows = choices.filter((c) => c.group === group)
+            return (
+              <div key={group}>
+                {group && (
+                  <header>
+                    {t(group)}
+                    <span>{rows.length}</span>
+                  </header>
+                )}
+                <div className="ch-grid">
+                  {rows.map((item) => {
+                    const i = choices.indexOf(item)
+                    return (
+                      <button
+                        key={i}
+                        role="option"
+                        aria-selected={index === i}
+                        onMouseMove={() => select(i)}
+                        title={item.description || item.label}
+                        onClick={() => void insert(item)}
+                      >
+                        {!slash && (
+                          <Icon
+                            name={!item.value || item.value.endsWith('/') ? 'folder' : 'file'}
+                            size={14}
+                          />
+                        )}
+                        <span className="ch-truncate">{item.label}</span>
+                        {slash && <small>{item.description}</small>}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      <div
+        className="ch-compose"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault()
+          if (!sending) void add([...e.dataTransfer.files])
+        }}
+      >
+        {!!attachments.length && (
+          <div className="ch-attachments">
+            {attachments.map((a, i) => (
+              <div key={i}>
+                {a.picture ? (
+                  <PictureView picture={a.picture} />
+                ) : (
+                  <span className="ch-truncate" title={a.path || a.label}>
+                    {a.reference ? t('引用') + ' · ' : a.path ? '@ ' : ''}
+                    {a.label}
+                  </span>
+                )}
+                <button
+                  disabled={sending}
+                  title={t('移除')}
+                  onClick={() => slot.update({ files: attachments.filter((x) => x !== a) })}
+                >
+                  <Icon name="close" size={12} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="ch-entry">
+          <textarea
+            ref={input}
+            rows={1}
+            readOnly={sending}
+            value={text}
+            aria-label={t('任务内容')}
+            placeholder={t(
+              !p.busy || p.compacting
+                ? '输入消息…　/ 命令　@ 文件'
+                : p.settings.queueWhileBusy
+                  ? '输入下一轮消息…'
+                  : '输入补充指令…',
+            )}
+            onBlur={() => setCaret(-1)}
+            onChange={(e) => {
+              setText(e.target.value)
+              setCaret(e.target.selectionStart)
+              select(0)
+              recall.current = null
+            }}
+            onClick={(e) => {
+              setCaret(
+                e.currentTarget.selectionStart === e.currentTarget.selectionEnd
+                  ? e.currentTarget.selectionStart
+                  : -1,
+              )
+              select(0)
+            }}
+            onKeyDown={keys}
+            onPaste={(e) => {
+              if (e.clipboardData.files.length) {
+                e.preventDefault()
+                void add([...e.clipboardData.files])
+              }
+            }}
+          />
+          {p.busy && (
+            <button
+              className="ch-send"
+              disabled={p.stopping}
+              onClick={p.interrupt}
+              title={t('停止')}
+              aria-label={t('停止')}
+            >
+              <i />
+            </button>
+          )}
+          {(!p.busy || !disabled) && (
+            <button
+              className="ch-send"
+              disabled={disabled}
+              onClick={() => void send()}
+              title={t('发送')}
+              aria-label={t('发送')}
+            >
+              <ArrowUp size={18} strokeWidth={2.5} />
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="ch-tools">
+        <input
+          hidden
+          ref={picker}
+          type="file"
+          multiple
+          onChange={(e) => {
+            void add([...(e.target.files || [])])
+            e.target.value = ''
+          }}
+        />
+        <button
+          disabled={sending}
+          title={t('添加图片或文件')}
+          aria-label={t('添加图片或文件')}
+          onClick={() => picker.current?.click()}
+        >
+          <Icon name="paperclip" size={14} />
+        </button>
+        <button
+          disabled={sending}
+          title={t('本地路径引用')}
+          aria-label={t('本地路径引用')}
+          onClick={() => void paths()}
+        >
+          <Icon name="folderOpen" size={14} />
+        </button>
+        {p.children}
+      </div>
+    </>
+  )
+}

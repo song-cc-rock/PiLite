@@ -1,0 +1,98 @@
+use crate::{err, Result};
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{
+    menu::{Menu, MenuItem, PredefinedMenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Emitter, Manager,
+};
+static READY: AtomicBool = AtomicBool::new(false);
+static EXIT: AtomicBool = AtomicBool::new(false);
+fn show(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+#[derive(serde::Deserialize)]
+pub struct Recent {
+    id: String,
+    title: String,
+}
+#[tauri::command]
+pub fn tray_menu(app: AppHandle, labels: [String; 3], recent: Vec<Recent>) -> Result<()> {
+    let icon = app.tray_by_id("main").ok_or("Tray unavailable")?;
+    let menu = Menu::new(&app).map_err(err)?;
+    let add = |id: &str, text: &str| -> Result<()> {
+        let item = MenuItem::with_id(&app, id, text, true, None::<&str>).map_err(err)?;
+        menu.append(&item).map_err(err)
+    };
+    add("show", &labels[0])?;
+    add("new", &labels[1])?;
+    if !recent.is_empty() {
+        menu.append(&PredefinedMenuItem::separator(&app).map_err(err)?)
+            .map_err(err)?;
+    }
+    for row in recent.into_iter().take(12) {
+        if uuid::Uuid::parse_str(&row.id).is_ok() {
+            add(
+                &row.id,
+                &row.title
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .take(60)
+                    .collect::<String>()
+                    .replace('&', "&&"),
+            )?;
+        }
+    }
+    menu.append(&PredefinedMenuItem::separator(&app).map_err(err)?)
+        .map_err(err)?;
+    add("exit", &labels[2])?;
+    icon.set_menu(Some(menu)).map_err(err)?;
+    READY.store(true, Ordering::SeqCst);
+    Ok(())
+}
+#[tauri::command]
+pub fn quit(app: AppHandle) {
+    EXIT.store(true, Ordering::SeqCst);
+    app.exit(0)
+}
+pub fn init(app: &AppHandle) -> tauri::Result<()> {
+    let Some(icon) = app.default_window_icon().cloned() else {
+        return Ok(());
+    };
+    TrayIconBuilder::with_id("main")
+        .icon(icon)
+        .tooltip("PiLite")
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| {
+            show(app);
+            let _ = app.emit("tray-action", event.id().as_ref());
+        })
+        .on_tray_icon_event(|tray, event| {
+            if matches!(
+                event,
+                TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Up,
+                    ..
+                }
+            ) {
+                show(tray.app_handle())
+            }
+        })
+        .build(app)?;
+    Ok(())
+}
+pub fn window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
+    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+        if READY.load(Ordering::SeqCst)
+            && !EXIT.load(Ordering::SeqCst)
+            && window.app_handle().tray_by_id("main").is_some()
+            && window.hide().is_ok()
+        {
+            api.prevent_close()
+        }
+    }
+}

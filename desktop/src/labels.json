@@ -1,0 +1,2526 @@
+{
+  "设置": [
+    "設定",
+    "Settings"
+  ],
+  "常规": [
+    "一般",
+    "General"
+  ],
+  "外观与语言": [
+    "外觀與語言",
+    "Display & language"
+  ],
+  "存储与清理": [
+    "儲存與清理",
+    "Storage & cleanup"
+  ],
+  "通知与提示": [
+    "通知與提示",
+    "Notifications & alerts"
+  ],
+  "工具与网络": [
+    "工具與網路",
+    "Tools & network"
+  ],
+  "侧边栏文件浏览器": [
+    "側邊欄檔案瀏覽器",
+    "Sidebar file browser"
+  ],
+  "关于": [
+    "關於",
+    "About"
+  ],
+  "基于 Pi 的开源 Windows 编程助手": [
+    "基於 Pi 的開源 Windows 程式設計助手",
+    "An open-source coding assistant for Windows, powered by Pi"
+  ],
+  "构建": [
+    "建置",
+    "Build"
+  ],
+  "系统平台": [
+    "系統平台",
+    "Platform"
+  ],
+  "运行时": [
+    "執行階段",
+    "Runtime"
+  ],
+  "配置目录": [
+    "設定目錄",
+    "Configuration"
+  ],
+  "仓库地址": [
+    "儲存庫位址",
+    "Repository"
+  ],
+  "版本记录": [
+    "版本紀錄",
+    "Releases"
+  ],
+  "反馈问题": [
+    "回報問題",
+    "Report an issue"
+  ],
+  "复制版本信息": [
+    "複製版本資訊",
+    "Copy version info"
+  ],
+  "模型": [
+    "模型",
+    "Models"
+  ],
+  "技能": [
+    "技能",
+    "Skills"
+  ],
+  "子代理": [
+    "子代理",
+    "Subagents"
+  ],
+  "插件": [
+    "外掛程式",
+    "Plugins"
+  ],
+  "保存": [
+    "儲存",
+    "Save"
+  ],
+  "关闭设置": [
+    "關閉設定",
+    "Close settings"
+  ],
+  "外观": [
+    "外觀",
+    "Appearance"
+  ],
+  "跟随系统": [
+    "跟隨系統",
+    "Use system theme"
+  ],
+  "浅色": [
+    "淺色",
+    "Light"
+  ],
+  "雾青": [
+    "霧青",
+    "Mist"
+  ],
+  "丁香": [
+    "丁香",
+    "Lilac"
+  ],
+  "暖沙": [
+    "暖沙",
+    "Sand"
+  ],
+  "蔷薇": [
+    "薔薇",
+    "Rose"
+  ],
+  "深色": [
+    "深色",
+    "Dark"
+  ],
+  "松夜": [
+    "松夜",
+    "Pine"
+  ],
+  "暮紫": [
+    "暮紫",
+    "Dusk"
+  ],
+  "余烬": [
+    "餘燼",
+    "Ember"
+  ],
+  "岩蓝": [
+    "岩藍",
+    "Slate"
+  ],
+  "高对比浅色": [
+    "高對比淺色",
+    "High contrast light"
+  ],
+  "高对比深色": [
+    "高對比深色",
+    "High contrast dark"
+  ],
+  "字体与排版": [
+    "字型與排版",
+    "Typography"
+  ],
+  "填写本机字体名，多个用逗号分隔。代码和终端使用等宽字体，终端字重由系统控制。": [
+    "輸入本機字型名稱，多個名稱以逗號分隔。程式碼和終端機使用等寬字型，終端機字重由系統控制。",
+    "Separate installed font names with commas. Code and terminals use the monospace font. Windows controls the terminal font weight."
+  ],
+  "重置界面字体": [
+    "重設介面字型",
+    "Reset interface font"
+  ],
+  "界面字体": [
+    "介面字型",
+    "UI font"
+  ],
+  "系统默认": [
+    "系統預設",
+    "System default"
+  ],
+  "界面字体粗细": [
+    "介面字型粗細",
+    "UI font weight"
+  ],
+  "重置等宽字体": [
+    "重設等寬字型",
+    "Reset monospace font"
+  ],
+  "等宽字体": [
+    "等寬字型",
+    "Monospace"
+  ],
+  "默认 Noto Sans Mono": [
+    "預設 Noto Sans Mono",
+    "Default Noto Sans Mono"
+  ],
+  "等宽字体粗细": [
+    "等寬字型粗細",
+    "Monospace font weight"
+  ],
+  "重置字体大小": [
+    "重設字型大小",
+    "Reset font size"
+  ],
+  "聊天和终端字体大小": [
+    "對話和終端機字型大小",
+    "Chat and terminal font size"
+  ],
+  "重置聊天内容宽度": [
+    "重設對話內容寬度",
+    "Reset chat width"
+  ],
+  "聊天内容宽度": [
+    "對話內容寬度",
+    "Chat width"
+  ],
+  "对话": [
+    "對話",
+    "Chat"
+  ],
+  "Shift + Enter 换行": [
+    "Shift + Enter 換行",
+    "Shift + Enter for a new line"
+  ],
+  "Enter 换行": [
+    "Enter 換行",
+    "Enter for a new line"
+  ],
+  "发送按键": [
+    "傳送按鍵",
+    "Send shortcut"
+  ],
+  "界面预览 · 此版本不会执行操作或更改配置。": [
+    "介面預覽 · 此版本不會執行操作或變更設定。",
+    "Preview only. No actions will run or change your settings."
+  ],
+  "已打开的会话，重选该模型后生效。": [
+    "已開啟的對話需重新選取模型才會套用變更。",
+    "For open chats, reselect the model to apply changes."
+  ],
+  "技能开关自动保存，重新打开 Pi 会话后生效。": [
+    "技能開關會自動儲存，重新開啟 Pi 對話後生效。",
+    "Skill changes are saved automatically. Reopen your Pi chat to apply them."
+  ],
+  "主题即时预览，字体与排版保存后生效。": [
+    "佈景主題即時預覽，字型與排版儲存後生效。",
+    "Themes preview immediately. Fonts and layout apply when you save."
+  ],
+  "搜索会话 (Ctrl+K)": [
+    "搜尋對話 (Ctrl+K)",
+    "Search chats (Ctrl+K)"
+  ],
+  "搜索会话": [
+    "搜尋對話",
+    "Search chats"
+  ],
+  "新建任务 (Ctrl+N)": [
+    "新增工作 (Ctrl+N)",
+    "New task (Ctrl+N)"
+  ],
+  "新建": [
+    "新增",
+    "New"
+  ],
+  "设置 (Ctrl+,)": [
+    "設定 (Ctrl+,)",
+    "Settings (Ctrl+,)"
+  ],
+  "搜索项目和会话": [
+    "搜尋專案和對話",
+    "Search projects and chats"
+  ],
+  "打开项目…": [
+    "開啟專案…",
+    "Open project…"
+  ],
+  "选择本地文件…": [
+    "選擇本機檔案…",
+    "Choose a local file…"
+  ],
+  "置顶项目": [
+    "釘選專案",
+    "Pin project"
+  ],
+  "取消置顶项目": [
+    "取消釘選專案",
+    "Unpin project"
+  ],
+  "重命名…": [
+    "重新命名…",
+    "Rename…"
+  ],
+  "重置名称": [
+    "重設名稱",
+    "Reset name"
+  ],
+  "在文件中打开": [
+    "在檔案中開啟",
+    "Open in Files"
+  ],
+  "在资源管理器中打开": [
+    "在檔案總管中開啟",
+    "Open in File Explorer"
+  ],
+  "上移": [
+    "上移",
+    "Move up"
+  ],
+  "下移": [
+    "下移",
+    "Move down"
+  ],
+  "折叠其他项目": [
+    "摺疊其他專案",
+    "Collapse other projects"
+  ],
+  "展开全部项目": [
+    "展開所有專案",
+    "Expand all projects"
+  ],
+  "归档 7 天前的会话": [
+    "封存 7 天前的對話",
+    "Archive chats older than 7 days"
+  ],
+  "归档全部会话": [
+    "封存所有對話",
+    "Archive all chats"
+  ],
+  "查看已归档": [
+    "查看已封存",
+    "View archived"
+  ],
+  "删除全部会话…": [
+    "刪除所有對話…",
+    "Delete all chats…"
+  ],
+  "置顶": [
+    "釘選",
+    "Pin"
+  ],
+  "取消置顶": [
+    "取消釘選",
+    "Unpin"
+  ],
+  "分支": [
+    "分支",
+    "Fork"
+  ],
+  "标为未读": [
+    "標為未讀",
+    "Mark unread"
+  ],
+  "标为已读": [
+    "標為已讀",
+    "Mark read"
+  ],
+  "未读": [
+    "未讀",
+    "Unread"
+  ],
+  "任务运行中": [
+    "工作執行中",
+    "Task running"
+  ],
+  "任务已完成": [
+    "工作已完成",
+    "Task completed"
+  ],
+  "归档": [
+    "封存",
+    "Archive"
+  ],
+  "已归档": [
+    "已封存",
+    "Archived"
+  ],
+  "取消归档": [
+    "取消封存",
+    "Unarchive"
+  ],
+  "返回会话": [
+    "返回對話",
+    "Back to chats"
+  ],
+  "插入到对话": [
+    "插入至對話",
+    "Insert into chat"
+  ],
+  "复制会话 ID": [
+    "複製對話 ID",
+    "Copy session ID"
+  ],
+  "删除“{0}”？": [
+    "刪除「{0}」？",
+    "Delete “{0}”?"
+  ],
+  "删除“{0}”的 {1} 个会话（含已归档）？": [
+    "刪除「{0}」的 {1} 個對話（含已封存）？",
+    "Delete {1} chats in “{0}”, including archived chats?"
+  ],
+  "会话文件将移入回收站，旧版对话仅从列表移除。": [
+    "對話檔案將移入資源回收筒，舊版對話僅從清單移除。",
+    "Chat files move to the Recycle Bin. Legacy chats are only removed from this list."
+  ],
+  "刚刚": [
+    "剛剛",
+    "now"
+  ],
+  "{0}分钟前": [
+    "{0} 分鐘前",
+    "{0}m"
+  ],
+  "{0}小时前": [
+    "{0} 小時前",
+    "{0}h"
+  ],
+  "{0}天前": [
+    "{0} 天前",
+    "{0}d"
+  ],
+  "显示或隐藏侧栏 (Ctrl+B)": [
+    "顯示或隱藏側邊欄 (Ctrl+B)",
+    "Toggle sidebar (Ctrl+B)"
+  ],
+  "切换侧栏": [
+    "切換側邊欄",
+    "Toggle sidebar"
+  ],
+  "选择文件夹": [
+    "選擇資料夾",
+    "Choose folder"
+  ],
+  "发送": [
+    "傳送",
+    "Send"
+  ],
+  "停止": [
+    "停止",
+    "Stop"
+  ],
+  "输入任务…": [
+    "輸入工作…",
+    "Describe a task…"
+  ],
+  "任务内容": [
+    "工作內容",
+    "Task"
+  ],
+  "添加图片或文件": [
+    "新增圖片或檔案",
+    "Add images or files"
+  ],
+  "图片": [
+    "圖片",
+    "Image"
+  ],
+  "截图": [
+    "螢幕截圖",
+    "Screenshot"
+  ],
+  "附件": [
+    "附件",
+    "Attachment"
+  ],
+  "随消息发送": [
+    "隨訊息傳送",
+    "Included in message"
+  ],
+  "本地路径引用": [
+    "本機路徑引用",
+    "Local path reference"
+  ],
+  "无法添加附件": [
+    "無法新增附件",
+    "Could not add attachment"
+  ],
+  "图片分辨率过高。": [
+    "圖片解析度過高。",
+    "Image resolution is too high."
+  ],
+  "每次发送的图片合计不能超过 20 MB。": [
+    "每次傳送的圖片合計不能超過 20 MB。",
+    "Images in one message must not exceed 20 MB in total."
+  ],
+  "当前模型不支持图片，请切换模型。": [
+    "目前模型不支援圖片，請切換模型。",
+    "Switch to a model that supports images."
+  ],
+  "对话工作目录": [
+    "對話工作目錄",
+    "Chat directory"
+  ],
+  "打开历史目录": [
+    "開啟歷史目錄",
+    "Open history folder"
+  ],
+  "请勿将数据放在程序文件夹内，卸载时该文件夹会被删除。": [
+    "請勿將資料放在程式資料夾內，解除安裝時該資料夾會被刪除。",
+    "Choose a folder outside the application files. Uninstalling removes the application folder."
+  ],
+  "对话自动清理": [
+    "對話自動清理",
+    "Chat retention"
+  ],
+  "不清理": [
+    "不清理",
+    "Keep all"
+  ],
+  "7 天": [
+    "7 天",
+    "7 days"
+  ],
+  "30 天": [
+    "30 天",
+    "30 days"
+  ],
+  "90 天": [
+    "90 天",
+    "90 days"
+  ],
+  "按最后活动时间将超期会话（含已归档）移入回收站，保留工作区文件。": [
+    "按最後活動時間將過期對話（含已封存）移入資源回收筒，保留工作區檔案。",
+    "Move inactive chats, including archived chats, to the Recycle Bin. Workspace files stay in place."
+  ],
+  "跳过置顶、使用中、运行中或有草稿的会话。": [
+    "跳過置頂、使用中、執行中或有草稿的對話。",
+    "Skip pinned, open or running chats and chats with drafts."
+  ],
+  "恢复默认": [
+    "還原預設值",
+    "Restore default"
+  ],
+  "历史与图片保存在 sessions，独立工作区在 workspaces，临时截图在 temp。更改目录后重启迁移历史，原记录保留，已有项目路径不变。": [
+    "歷史與圖片儲存在 sessions，獨立工作區在 workspaces，暫存截圖在 temp。變更目錄後重啟生效，原紀錄保留，現有專案路徑不變。",
+    "History and images: sessions. Independent workspaces: workspaces. Temporary screenshots: temp. Restart to switch directories. Original records and existing project paths are preserved."
+  ],
+  "选择项目": [
+    "選擇專案",
+    "Select project"
+  ],
+  "搜索项目": [
+    "搜尋專案",
+    "Search projects"
+  ],
+  "不在项目中工作": [
+    "不在專案中工作",
+    "Work without a project"
+  ],
+  "独立对话": [
+    "獨立對話",
+    "Standalone chats"
+  ],
+  "无法创建工作区，请检查对话工作目录。": [
+    "無法建立工作區，請檢查對話工作目錄。",
+    "Could not create workspace. Check the chat directory."
+  ],
+  "压缩上下文": [
+    "壓縮上下文",
+    "Compact context"
+  ],
+  "压缩": [
+    "壓縮",
+    "Compact"
+  ],
+  "切换模型": [
+    "切換模型",
+    "Switch model"
+  ],
+  "最小化": [
+    "最小化",
+    "Minimize"
+  ],
+  "最大化": [
+    "最大化",
+    "Maximize"
+  ],
+  "还原": [
+    "還原",
+    "Restore"
+  ],
+  "关闭": [
+    "關閉",
+    "Close"
+  ],
+  "默认": [
+    "預設",
+    "Default"
+  ],
+  "选择模型": [
+    "選擇模型",
+    "Select model"
+  ],
+  "输入消息，发送时自动创建工作区…": [
+    "輸入訊息，傳送時自動建立工作區…",
+    "Send a message to create a workspace…"
+  ],
+  "输入补充指令…": [
+    "輸入補充指令…",
+    "Add more instructions…"
+  ],
+  "输入消息…　/ 命令　@ 文件": [
+    "輸入訊息…　/ 指令　@ 檔案",
+    "Message… / Commands @ Files"
+  ],
+  "文件 · {0} 个匹配项": [
+    "檔案 · {0} 個相符項目",
+    "Files · {0} matches"
+  ],
+  "斜杠命令 · {0} 个命令": [
+    "斜線命令 · {0} 個命令",
+    "Slash commands · {0} commands"
+  ],
+  "提示词": [
+    "提示詞",
+    "Prompts"
+  ],
+  "扩展": [
+    "擴充功能",
+    "Extensions"
+  ],
+  "切换自动上下文压缩（全局设置）": [
+    "切換自動壓縮上下文（全域設定）",
+    "Toggle automatic compaction globally"
+  ],
+  "将当前分支复制为独立新会话": [
+    "將目前分支複製為獨立新對話",
+    "Clone this branch into a new session"
+  ],
+  "压缩上下文，可选附加说明": [
+    "壓縮上下文，可附加說明",
+    "Compact context with optional instructions"
+  ],
+  "复制最后一条助手消息": [
+    "複製最後一則助手訊息",
+    "Copy the last assistant message"
+  ],
+  "设置会话显示名称": [
+    "設定對話顯示名稱",
+    "Rename this session"
+  ],
+  "重新加载技能、提示词和工具": [
+    "重新載入技能、提示詞和工具",
+    "Reload skills, prompts and tools"
+  ],
+  "显示会话消息、Token 和费用统计": [
+    "顯示對話訊息、Token 和費用統計",
+    "Show messages, tokens and cost"
+  ],
+  "从当前会话派生一个侧聊": [
+    "從目前對話建立側聊",
+    "Start a side chat from this session"
+  ],
+  "请等待当前任务结束，或先停止任务。": [
+    "請等待目前工作結束，或先停止工作。",
+    "Wait for the current task to finish or stop it first."
+  ],
+  "内置命令不支持附件。": [
+    "內建命令不支援附件。",
+    "Built-in commands do not accept attachments."
+  ],
+  "请先在当前对话中发送消息。": [
+    "請先在目前對話中傳送訊息。",
+    "Send a message in this session first."
+  ],
+  "侧聊中不能再创建侧聊。": [
+    "側聊中不能再建立側聊。",
+    "You cannot start another side chat here."
+  ],
+  "暂无可复制的回复。": [
+    "暫無可複製的回覆。",
+    "No reply to copy yet."
+  ],
+  "自动压缩已开启": [
+    "已開啟自動壓縮",
+    "Automatic compaction enabled"
+  ],
+  "自动压缩已关闭": [
+    "已關閉自動壓縮",
+    "Automatic compaction disabled"
+  ],
+  "已重新加载技能、提示词和工具。": [
+    "已重新載入技能、提示詞和工具。",
+    "Skills, prompts and tools reloaded."
+  ],
+  "侧聊": [
+    "側聊",
+    "Side chat"
+  ],
+  "副本": [
+    "複本",
+    "Copy"
+  ],
+  "{0} 条消息": [
+    "{0} 則訊息",
+    "{0} messages"
+  ],
+  "{0} 次工具调用": [
+    "{0} 次工具呼叫",
+    "{0} tool calls"
+  ],
+  "耗时 {0}": [
+    "耗時 {0}",
+    "Took {0}"
+  ],
+  "模型响应耗时": [
+    "模型回應耗時",
+    "Model response time"
+  ],
+  "输入": [
+    "輸入",
+    "Input"
+  ],
+  "输出": [
+    "輸出",
+    "Output"
+  ],
+  "缓存读取": [
+    "快取讀取",
+    "Cache read"
+  ],
+  "缓存写入": [
+    "快取寫入",
+    "Cache write"
+  ],
+  "估算费用": [
+    "預估費用",
+    "Estimated cost"
+  ],
+  "已复制": [
+    "已複製",
+    "Copied"
+  ],
+  "回到最新消息": [
+    "回到最新訊息",
+    "Jump to latest message"
+  ],
+  "会话统计": [
+    "對話統計",
+    "Session statistics"
+  ],
+  "用量": [
+    "用量",
+    "Usage"
+  ],
+  "查询账户用量": [
+    "查詢帳戶用量",
+    "Check account usage"
+  ],
+  "尚未查询": [
+    "尚未查詢",
+    "Not checked yet"
+  ],
+  "正在查询…": [
+    "正在查詢…",
+    "Checking…"
+  ],
+  "查询失败，请检查凭据和网络后重试。": [
+    "查詢失敗，請檢查憑證和網路後重試。",
+    "Check your credentials and connection, then try again."
+  ],
+  "余额": [
+    "餘額",
+    "Balance"
+  ],
+  "赠送余额": [
+    "贈送餘額",
+    "Granted balance"
+  ],
+  "充值余额": [
+    "儲值餘額",
+    "Topped-up balance"
+  ],
+  "剩余额度": [
+    "剩餘額度",
+    "Remaining credit"
+  ],
+  "今日用量": [
+    "今日用量",
+    "Today"
+  ],
+  "本周用量": [
+    "本週用量",
+    "This week"
+  ],
+  "本月用量": [
+    "本月用量",
+    "This month"
+  ],
+  "累计用量": [
+    "累計用量",
+    "Total usage"
+  ],
+  "当前周期剩余": [
+    "目前週期剩餘",
+    "Remaining this period"
+  ],
+  "本周剩余": [
+    "本週剩餘",
+    "Remaining this week"
+  ],
+  "并发上限": [
+    "並行上限",
+    "Parallel requests"
+  ],
+  "无法解密请求头。": [
+    "無法解密請求標頭。",
+    "Could not decrypt the headers."
+  ],
+  "未能读取旧版 Pi 配置。": [
+    "無法讀取舊版 Pi 設定。",
+    "Could not read the previous Pi configuration."
+  ],
+  "旧版 Pi 配置读取失败。跳过导入并保存当前列表？": [
+    "無法讀取舊版 Pi 設定。略過匯入並儲存目前清單？",
+    "Could not read the previous Pi configuration. Skip import and save this list?"
+  ],
+  "同步失败，已使用本地目录": [
+    "同步失敗，已使用本機目錄",
+    "Sync failed. Using the local catalog."
+  ],
+  "Token 活动": [
+    "Token 活動",
+    "Token activity"
+  ],
+  "年份": [
+    "年份",
+    "Year"
+  ],
+  "每天": [
+    "每天",
+    "Daily"
+  ],
+  "每周": [
+    "每週",
+    "Weekly"
+  ],
+  "累计总量": [
+    "累計總量",
+    "Cumulative"
+  ],
+  "累计 Token 数": [
+    "累計 Token 數",
+    "Total tokens"
+  ],
+  "Token 用量峰值": [
+    "Token 用量峰值",
+    "Peak daily tokens"
+  ],
+  "最长任务用时": [
+    "最長任務用時",
+    "Longest task"
+  ],
+  "最长连续天数": [
+    "最長連續天數",
+    "Longest streak"
+  ],
+  "当前连续天数": [
+    "目前連續天數",
+    "Current streak"
+  ],
+  "亿": [
+    "億",
+    "100M"
+  ],
+  "万": [
+    "萬",
+    "10K"
+  ],
+  "天": [
+    "天",
+    "d"
+  ],
+  "小时": [
+    "小時",
+    "h"
+  ],
+  "分": [
+    "分",
+    "m"
+  ],
+  "秒": [
+    "秒",
+    "s"
+  ],
+  "暂无用量记录": [
+    "暫無用量記錄",
+    "No usage recorded"
+  ],
+  "无法读取本机会话记录。": [
+    "無法讀取本機對話記錄。",
+    "Could not read local sessions."
+  ],
+  "用量显示": [
+    "用量顯示",
+    "Usage display"
+  ],
+  "同时控制消息下方和右上角的会话用量。输入 /session 可查看完整统计。": [
+    "同時控制訊息下方和右上角的對話用量。輸入 /session 可查看完整統計。",
+    "Show usage below messages and session totals at the top right. Type /session for full statistics."
+  ],
+  "输入 Token": [
+    "輸入 Token",
+    "Input tokens"
+  ],
+  "输出 Token": [
+    "輸出 Token",
+    "Output tokens"
+  ],
+  "缓存读取和写入": [
+    "快取讀取與寫入",
+    "Cache reads and writes"
+  ],
+  "上下文占用": [
+    "上下文佔用",
+    "Context usage"
+  ],
+  "按本地日期汇总 PiLite 各项目的用量，包含缓存读取和写入。": [
+    "按本機日期彙總 PiLite 各專案的用量，包含快取讀取與寫入。",
+    "All local PiLite projects by local date, including cache reads and writes."
+  ],
+  "用户消息": [
+    "使用者訊息",
+    "User messages"
+  ],
+  "助手消息": [
+    "助手訊息",
+    "Assistant messages"
+  ],
+  "工具结果": [
+    "工具結果",
+    "Tool results"
+  ],
+  "总词元数": [
+    "總詞元數",
+    "Total tokens"
+  ],
+  "上下文": [
+    "上下文",
+    "Context"
+  ],
+  "无法读取会话统计。": [
+    "無法讀取對話統計。",
+    "Could not load session statistics."
+  ],
+  "剪贴板正忙，请重试。": [
+    "剪貼簿忙碌中，請再試一次。",
+    "Clipboard busy. Try again."
+  ],
+  "无输出": [
+    "沒有輸出",
+    "No output"
+  ],
+  "（未完成）": [
+    "（未完成）",
+    " (incomplete)"
+  ],
+  "引导": [
+    "引導",
+    "Steer"
+  ],
+  "后续消息": [
+    "後續訊息",
+    "Follow-up"
+  ],
+  "思考摘要": [
+    "思考摘要",
+    "Reasoning summary"
+  ],
+  "复制": [
+    "複製",
+    "Copy"
+  ],
+  "打开": [
+    "開啟",
+    "Open"
+  ],
+  "在默认浏览器中打开": [
+    "在預設瀏覽器中開啟",
+    "Open in default browser"
+  ],
+  "在 PiLite 中打开": [
+    "在 PiLite 中開啟",
+    "Open in PiLite"
+  ],
+  "复制链接地址": [
+    "複製連結網址",
+    "Copy link address"
+  ],
+  "复制链接文字": [
+    "複製連結文字",
+    "Copy link text"
+  ],
+  "复制相对路径": [
+    "複製相對路徑",
+    "Copy relative path"
+  ],
+  "无法打开链接": [
+    "無法開啟連結",
+    "Cannot open link"
+  ],
+  "此路径位于当前工作区之外，是否继续？": [
+    "此路徑位於目前工作區之外，是否繼續？",
+    "This path is outside the current workspace. Continue?"
+  ],
+  "引用": [
+    "引用",
+    "Quote"
+  ],
+  "需要输入": [
+    "需要輸入",
+    "Input needed"
+  ],
+  "任务完成": [
+    "工作完成",
+    "Task complete"
+  ],
+  "收进托盘": [
+    "縮至系統匣",
+    "Hide in system tray"
+  ],
+  "最近对话": [
+    "最近對話",
+    "Recent chats"
+  ],
+  "暂无历史对话": [
+    "暫無歷史對話",
+    "No recent chats"
+  ],
+  "查看更多": [
+    "檢視更多",
+    "Show more"
+  ],
+  "收起": [
+    "收合",
+    "Show less"
+  ],
+  "退出 PiLite": [
+    "結束 PiLite",
+    "Quit PiLite"
+  ],
+  "选择目录": [
+    "選擇目錄",
+    "Choose a folder"
+  ],
+  "上一级 (Alt+↑)": [
+    "上一層 (Alt+↑)",
+    "Up one level (Alt+↑)"
+  ],
+  "上一级": [
+    "上一層",
+    "Up one level"
+  ],
+  "转到": [
+    "前往",
+    "Go"
+  ],
+  "目录路径": [
+    "目錄路徑",
+    "Folder path"
+  ],
+  "新建目录": [
+    "新增資料夾",
+    "New folder"
+  ],
+  "取消": [
+    "取消",
+    "Cancel"
+  ],
+  "选择此文件夹": [
+    "選擇此資料夾",
+    "Select this folder"
+  ],
+  "目录": [
+    "目錄",
+    "Folders"
+  ],
+  "正在读取…": [
+    "正在讀取…",
+    "Loading…"
+  ],
+  "此目录为空": [
+    "這個目錄是空的",
+    "This folder is empty"
+  ],
+  "此电脑": [
+    "本機",
+    "This PC"
+  ],
+  "新建目录名": [
+    "新資料夾名稱",
+    "New folder name"
+  ],
+  "无法打开该目录，请检查路径和访问权限。": [
+    "無法開啟該目錄，請檢查路徑和存取權限。",
+    "Cannot open this folder. Check its path and permissions."
+  ],
+  "请输入有效的单个目录名。": [
+    "請輸入有效的單一資料夾名稱。",
+    "Enter a valid folder name without a path."
+  ],
+  "该名称已存在。": [
+    "此名稱已存在。",
+    "That name is already in use."
+  ],
+  "信任并打开": [
+    "信任並開啟",
+    "Trust and open"
+  ],
+  "新任务": [
+    "新工作",
+    "New task"
+  ],
+  "展开或收起会话": [
+    "展開或收合對話",
+    "Expand or collapse chats"
+  ],
+  "保存文件修改？": [
+    "儲存檔案變更？",
+    "Save changes to this file?"
+  ],
+  "不保存": [
+    "不儲存",
+    "Don't save"
+  ],
+  "未能保存文件": [
+    "無法儲存檔案",
+    "Could not save file"
+  ],
+  "无法保存技能设置": [
+    "無法儲存技能設定",
+    "Could not save skill settings"
+  ],
+  "仍有任务在运行，停止任务并退出？": [
+    "仍有工作執行中，要停止並結束嗎？",
+    "A task is still running. Stop it and quit?"
+  ],
+  "仍有未发送的消息，放弃草稿并退出？": [
+    "仍有未傳送的訊息，要捨棄草稿並結束嗎？",
+    "You have unsent messages. Discard drafts and quit?"
+  ],
+  "停止并退出": [
+    "停止並結束",
+    "Stop and quit"
+  ],
+  "放弃并退出": [
+    "捨棄並結束",
+    "Discard and quit"
+  ],
+  "移除": [
+    "移除",
+    "Remove"
+  ],
+  "确认操作": [
+    "確認操作",
+    "Confirm action"
+  ],
+  "请选择": [
+    "請選擇",
+    "Choose an option"
+  ],
+  "输入内容": [
+    "輸入內容",
+    "Enter a value"
+  ],
+  "允许": [
+    "允許",
+    "Allow"
+  ],
+  "确定": [
+    "確定",
+    "OK"
+  ],
+  "信任并打开此项目？": [
+    "信任並開啟這個專案？",
+    "Trust and open this project?"
+  ],
+  "Agent 可读取项目文件，并按所选引擎的权限运行工具。": [
+    "Agent 可讀取專案檔案，並依所選引擎的權限執行工具。",
+    "The agent can read project files and run tools with the selected engine’s permissions."
+  ],
+  "收起所有文件夹": [
+    "收合所有資料夾",
+    "Collapse all folders"
+  ],
+  "刷新文件和工作树": [
+    "重新整理檔案與工作樹",
+    "Refresh files and worktrees"
+  ],
+  "文件": [
+    "檔案",
+    "Files"
+  ],
+  "打开终端": [
+    "開啟終端機",
+    "Open terminal"
+  ],
+  "导入文件或文件夹": [
+    "匯入檔案或資料夾",
+    "Import files or folders"
+  ],
+  "新建文件夹": [
+    "新增資料夾",
+    "New folder"
+  ],
+  "隐藏忽略项": [
+    "隱藏忽略項目",
+    "Hide ignored items"
+  ],
+  "显示忽略项": [
+    "顯示忽略項目",
+    "Show ignored items"
+  ],
+  "查看变更": [
+    "檢視變更",
+    "Show changes"
+  ],
+  "{0} 个文件": [
+    "{0} 個檔案",
+    "{0} files"
+  ],
+  "1 个文件": [
+    "1 個檔案",
+    "1 file"
+  ],
+  "搜索文件": [
+    "搜尋檔案",
+    "Search files"
+  ],
+  "清除搜索": [
+    "清除搜尋",
+    "Clear search"
+  ],
+  "按文件名或路径搜索": [
+    "依檔名或路徑搜尋",
+    "Search by name or path"
+  ],
+  "未找到匹配的文件": [
+    "找不到符合的檔案",
+    "No matching files"
+  ],
+  "将路径插入聊天": [
+    "將路徑插入對話",
+    "Insert path into chat"
+  ],
+  "更多操作": [
+    "更多操作",
+    "More actions"
+  ],
+  "切换为列表": [
+    "切換為清單",
+    "Switch to list"
+  ],
+  "切换为目录树": [
+    "切換為目錄樹",
+    "Switch to tree"
+  ],
+  "上传文件": [
+    "上傳檔案",
+    "Upload files"
+  ],
+  "上传文件夹": [
+    "上傳資料夾",
+    "Upload folder"
+  ],
+  "复制绝对路径": [
+    "複製絕對路徑",
+    "Copy absolute path"
+  ],
+  "在资源管理器中显示": [
+    "在檔案總管中顯示",
+    "Show in File Explorer"
+  ],
+  "重命名": [
+    "重新命名",
+    "Rename"
+  ],
+  "删除…": [
+    "刪除…",
+    "Delete…"
+  ],
+  "移入回收站": [
+    "移到資源回收筒",
+    "Move to Recycle Bin"
+  ],
+  "将“{0}”移入回收站？": [
+    "要將「{0}」移到資源回收筒嗎？",
+    "Move “{0}” to the Recycle Bin?"
+  ],
+  "文件操作失败": [
+    "檔案操作失敗",
+    "File operation failed"
+  ],
+  "需要绝对路径": [
+    "需要絕對路徑",
+    "An absolute path is required"
+  ],
+  "只支持本地路径": [
+    "僅支援本機路徑",
+    "Only local paths are supported"
+  ],
+  "不能操作 Git 元数据、链接或特殊路径": [
+    "不能操作 Git 中繼資料、連結或特殊路徑",
+    "Git metadata, links and special paths are protected"
+  ],
+  "只能操作工作区内的文件或文件夹": [
+    "只能操作工作區內的檔案或資料夾",
+    "Choose a file or folder inside the workspace"
+  ],
+  "文件名无效或受保护": [
+    "檔名無效或受保護",
+    "Invalid or protected name"
+  ],
+  "已存在同名文件或文件夹": [
+    "已有同名檔案或資料夾",
+    "A file or folder with this name already exists"
+  ],
+  "需要完整的目标文件路径": [
+    "需要完整的目標檔案路徑",
+    "A full destination path is required"
+  ],
+  "不能将文件夹复制到自身或子目录": [
+    "無法將資料夾複製到自身或子目錄",
+    "Cannot copy a folder into itself or a subfolder"
+  ],
+  "此位置不支持回收站": [
+    "此位置不支援資源回收筒",
+    "The Recycle Bin is unavailable here"
+  ],
+  "无法移入回收站": [
+    "無法移到資源回收筒",
+    "Cannot move to the Recycle Bin"
+  ],
+  "已暂存": [
+    "已暫存",
+    "Staged"
+  ],
+  "未暂存": [
+    "未暫存",
+    "Unstaged"
+  ],
+  "⋯  {0} 行未改动": [
+    "⋯  {0} 行未變更",
+    "⋯  {0} unchanged lines"
+  ],
+  "未跟踪": [
+    "未追蹤",
+    "Untracked"
+  ],
+  "没有文件变更": [
+    "沒有檔案變更",
+    "No changes"
+  ],
+  "无法读取 Git 变更。": [
+    "無法讀取 Git 變更。",
+    "Could not load Git changes."
+  ],
+  "变更过大，请在终端查看。": [
+    "變更過大，請在終端機中檢視。",
+    "Changes are too large. View them in the terminal."
+  ],
+  "已删除": [
+    "已刪除",
+    "Deleted"
+  ],
+  "新建终端": [
+    "新增終端機",
+    "New terminal"
+  ],
+  "重启终端": [
+    "重新啟動終端機",
+    "Restart terminal"
+  ],
+  "切换到浅色终端": [
+    "切換為淺色終端機",
+    "Use light terminal theme"
+  ],
+  "切换到深色终端": [
+    "切換為深色終端機",
+    "Use dark terminal theme"
+  ],
+  "终端跟随应用主题": [
+    "終端機跟隨應用程式佈景主題",
+    "Use app theme for terminal"
+  ],
+  "终端正在启动": [
+    "正在啟動終端機",
+    "Starting terminal"
+  ],
+  "终端运行中": [
+    "終端機執行中",
+    "Terminal running"
+  ],
+  "终端已退出": [
+    "終端機已結束",
+    "Terminal exited"
+  ],
+  "无法启动终端": [
+    "無法啟動終端機",
+    "Could not start terminal"
+  ],
+  "本地分支和工作树": [
+    "本機分支與工作樹",
+    "Local branches and worktrees"
+  ],
+  "本地分支": [
+    "本機分支",
+    "Local branches"
+  ],
+  "当前分支": [
+    "目前分支",
+    "Current"
+  ],
+  "打开工作树": [
+    "開啟工作樹",
+    "Open worktree"
+  ],
+  "其他工作树（分离 HEAD）": [
+    "其他工作樹（分離 HEAD）",
+    "Other worktrees (detached HEAD)"
+  ],
+  "无法读取分支": [
+    "無法讀取分支",
+    "Could not read branches"
+  ],
+  "切换分支": [
+    "切換分支",
+    "Switch branch"
+  ],
+  "切换分支失败": [
+    "切換分支失敗",
+    "Could not switch branch"
+  ],
+  "在当前工作树中切换分支？\n{0} → {1}\n{2}": [
+    "在目前工作樹中切換分支？\n{0} → {1}\n{2}",
+    "Switch branches in this worktree?\n{0} → {1}\n{2}"
+  ],
+  "工作树有未提交的更改，请先提交或暂存到 stash。": [
+    "工作樹有未提交的變更，請先提交或使用 git stash。",
+    "Commit or stash your changes before switching branches."
+  ],
+  "切换放大": [
+    "切換放大",
+    "Toggle full view"
+  ],
+  "关闭文件": [
+    "關閉檔案",
+    "Close file"
+  ],
+  "引用文件": [
+    "引用檔案",
+    "Reference file"
+  ],
+  "编辑": [
+    "編輯",
+    "Edit"
+  ],
+  "保存 (Ctrl+S)": [
+    "儲存 (Ctrl+S)",
+    "Save (Ctrl+S)"
+  ],
+  "源码": [
+    "原始碼",
+    "Source"
+  ],
+  "预览": [
+    "預覽",
+    "Preview"
+  ],
+  "启用全部模型": [
+    "啟用全部模型",
+    "Enable all models"
+  ],
+  "添加 Provider": [
+    "新增供應商",
+    "Add provider"
+  ],
+  "设为默认": [
+    "設為預設",
+    "Set default"
+  ],
+  "登录": [
+    "登入",
+    "Sign in"
+  ],
+  "删除": [
+    "刪除",
+    "Delete"
+  ],
+  "全部开启": [
+    "全部開啟",
+    "Enable all"
+  ],
+  "全部关闭": [
+    "全部關閉",
+    "Disable all"
+  ],
+  "刷新模型目录": [
+    "重新整理模型目錄",
+    "Refresh models"
+  ],
+  "可用模型": [
+    "可用模型",
+    "Models"
+  ],
+  "至少需要保留一个启用的模型。": [
+    "至少需保留一個啟用的模型。",
+    "Keep at least one model enabled."
+  ],
+  "筛选模型": [
+    "篩選模型",
+    "Filter models"
+  ],
+  "已限定": [
+    "已限定",
+    "Scoped"
+  ],
+  "全部": [
+    "全部",
+    "All"
+  ],
+  "模型设置": [
+    "模型設定",
+    "Model settings"
+  ],
+  "正在执行 {0}": [
+    "正在執行 {0}",
+    "Running {0}"
+  ],
+  "{0} 个工具并行": [
+    "{0} 個工具並行",
+    "{0} tools running"
+  ],
+  "等待模型响应…": [
+    "等待模型回應…",
+    "Waiting for the model…"
+  ],
+  "上下文窗口（tokens），留空使用默认值。": [
+    "上下文視窗（tokens），留空使用預設值。",
+    "Context window in tokens. Leave blank to use the default."
+  ],
+  "登录将替换本机 Pi 保存的该服务商 API 密钥，是否继续？": [
+    "登入將取代本機 Pi 儲存的此服務商 API 金鑰，是否繼續？",
+    "Signing in will replace this provider's API key saved in Pi on this computer. Continue?"
+  ],
+  "若未自动返回，请在下方粘贴回调地址或授权码。": [
+    "若未自動返回，請在下方貼上回呼網址或授權碼。",
+    "If sign-in does not finish automatically, paste the redirect URL or authorization code below."
+  ],
+  "请在浏览器中确认设备码": [
+    "請在瀏覽器中確認裝置碼",
+    "Confirm the device code in your browser"
+  ],
+  "更新方式": [
+    "更新方式",
+    "Update options"
+  ],
+  "下载更新": [
+    "下載更新",
+    "Download update"
+  ],
+  "正在检查…": [
+    "正在檢查…",
+    "Checking…"
+  ],
+  "已是最新版本": [
+    "已是最新版本",
+    "You’re up to date"
+  ],
+  "重试": [
+    "重試",
+    "Retry"
+  ],
+  "稍后更新": [
+    "稍後更新",
+    "Update later"
+  ],
+  "请从已登记的安装目录启动 PiLite 后再更新。": [
+    "請從已登記的安裝目錄啟動 PiLite 後再更新。",
+    "Start PiLite from its registered installation folder to update."
+  ],
+  "更新已就绪": [
+    "更新已就緒",
+    "Update ready"
+  ],
+  "更新会停止正在运行的任务并关闭终端，请先保存工作区。": [
+    "更新會停止正在執行的工作並關閉終端機，請先儲存工作區。",
+    "Save your workspace first. Updating stops running tasks and closes all terminals."
+  ],
+  "下次退出 PiLite 时将自动安装，不会重启。": [
+    "下次結束 PiLite 時將自動安裝，不會重新啟動。",
+    "PiLite will install the update when you quit and stay closed."
+  ],
+  "更新并重启": [
+    "更新並重新啟動",
+    "Update and restart"
+  ],
+  "更新并关闭": [
+    "更新並關閉",
+    "Update and close"
+  ],
+  "正在下载": [
+    "正在下載",
+    "Downloading"
+  ],
+  "点击暂停": [
+    "點擊暫停",
+    "Click to pause"
+  ],
+  "下载已暂停": [
+    "下載已暫停",
+    "Download paused"
+  ],
+  "点击继续，自动检查最新版本": [
+    "點擊繼續，自動檢查最新版本",
+    "Click to resume and check for the latest version"
+  ],
+  "下载范围不匹配，请重试。": [
+    "下載範圍不符，請重試。",
+    "Unexpected download range. Please retry."
+  ],
+  "正在校验…": [
+    "正在驗證…",
+    "Verifying…"
+  ],
+  "更新失败": [
+    "更新失敗",
+    "Update failed"
+  ],
+  "GitHub 请求失败（{0}）。请稍后重试，或从仓库的 Releases 页面手动下载。": [
+    "GitHub 請求失敗（{0}）。請稍後再試，或從儲存庫的 Releases 頁面手動下載。",
+    "GitHub request failed ({0}). Try again later or download the installer from the repository’s Releases page."
+  ],
+  "无法连接 GitHub，请检查网络或代理设置后重试。": [
+    "無法連線至 GitHub，請檢查網路或代理設定後再試。",
+    "Could not reach GitHub. Check your network or proxy settings and try again."
+  ],
+  "无法识别正式版本。": [
+    "無法辨識正式版本。",
+    "Could not identify a stable release."
+  ],
+  "未找到对应的安装包或校验文件。": [
+    "找不到對應的安裝程式或驗證檔。",
+    "The installer or checksum file is missing."
+  ],
+  "安装包 SHA256 校验失败，已取消更新。": [
+    "安裝程式 SHA256 驗證失敗，已取消更新。",
+    "Update canceled. The installer failed SHA256 verification."
+  ],
+  "自定义": [
+    "自訂",
+    "Custom"
+  ],
+  "自定义端点格式": [
+    "自訂端點格式",
+    "Custom endpoint"
+  ],
+  "订阅服务": [
+    "訂閱服務",
+    "Subscriptions"
+  ],
+  "搜索 Provider…": [
+    "搜尋供應商…",
+    "Search providers…"
+  ],
+  "未找到匹配的供应商。": [
+    "找不到符合的供應商。",
+    "No matching providers."
+  ],
+  "{0} 个模型": [
+    "{0} 個模型",
+    "{0} models"
+  ],
+  "添加第一个供应商": [
+    "新增第一個供應商",
+    "Add your first provider"
+  ],
+  "登录订阅账号、填写 API Key，或连接自定义端点。": [
+    "登入訂閱帳號、填寫 API Key，或連接自訂端點。",
+    "Sign in with a subscription, enter an API key, or connect a custom endpoint."
+  ],
+  "接入成功后将替换当前供应商的登录方式，是否继续？": [
+    "連接成功後將取代目前供應商的登入方式，是否繼續？",
+    "Replace this provider’s sign-in method after connecting?"
+  ],
+  "未配置": [
+    "未設定",
+    "Not configured"
+  ],
+  "授权码": [
+    "授權碼",
+    "Authorization code"
+  ],
+  "输入 {0} 的 API Key，即可启用 {1} 个模型。": [
+    "輸入 {0} 的 API Key，即可啟用 {1} 個模型。",
+    "Enter your {0} API key to enable {1} models."
+  ],
+  "输入新密钥以替换": [
+    "輸入新金鑰以取代",
+    "Enter a new key to replace the saved key"
+  ],
+  "请检查密钥和模型目录。": [
+    "請檢查金鑰和模型目錄。",
+    "Check your API key and model catalog."
+  ],
+  "＋ 添加 Header": [
+    "＋ 新增 Header",
+    "＋ Add header"
+  ],
+  "Provider ID 无效或已被占用。": [
+    "供應商 ID 無效或已被佔用。",
+    "Invalid or duplicate provider ID."
+  ],
+  "请填写 HTTPS 服务地址和模型 ID。本机服务也可使用 HTTP。": [
+    "請填寫 HTTPS 位址和模型 ID。本機服務也可用 HTTP。",
+    "Enter an HTTPS URL and model IDs. Local endpoints may use HTTP."
+  ],
+  "更换服务地址前，请先移除原请求头。": [
+    "更換服務位址前，請先移除原請求標頭。",
+    "Remove existing headers before changing the endpoint."
+  ],
+  "请检查请求头名称、重复项和内容。": [
+    "請檢查請求標頭名稱、重複項和內容。",
+    "Check for empty, invalid or duplicate headers."
+  ],
+  "切换文件面板": [
+    "切換檔案面板",
+    "Toggle file panel"
+  ],
+  "调整侧栏宽度": [
+    "調整側欄寬度",
+    "Resize sidebar"
+  ],
+  "调整文件区高度": [
+    "調整檔案區高度",
+    "Resize files area"
+  ],
+  "无法读取此 PiLite 会话。": [
+    "無法讀取此 PiLite 對話。",
+    "Cannot read this PiLite session."
+  ],
+  "此会话暂无可用消息。": [
+    "此對話暫無可用訊息。",
+    "This session has no messages to quote."
+  ],
+  "每条消息最多引用 8 个会话，共 6 万字。": [
+    "每則訊息最多引用 8 個對話，共 6 萬字。",
+    "Reference up to 8 sessions and 60,000 characters per message."
+  ],
+  "内置命令不支持会话引用。": [
+    "內建指令不支援對話引用。",
+    "Built-in commands do not support session references."
+  ],
+  "调整文件面板宽度": [
+    "調整檔案面板寬度",
+    "Resize file panel"
+  ],
+  "自动换行": [
+    "自動換行",
+    "Wrap lines"
+  ],
+  "另存为副本": [
+    "另存副本",
+    "Save a copy"
+  ],
+  "已载入文件": [
+    "已載入檔案",
+    "File loaded"
+  ],
+  "有未保存的修改": [
+    "有未儲存的變更",
+    "Unsaved changes"
+  ],
+  "请先保存修改，再另存为副本。": [
+    "請先儲存變更，再另存副本。",
+    "Save your changes before saving a copy."
+  ],
+  "请选择新的文件名，不能覆盖已有文件。": [
+    "請選擇新的檔名，不能覆寫現有檔案。",
+    "Choose a new name. Existing files cannot be overwritten."
+  ],
+  "完全访问": [
+    "完整存取",
+    "Full access"
+  ],
+  "请求批准": [
+    "請求核准",
+    "Ask for approval"
+  ],
+  "帮我批准": [
+    "幫我核准",
+    "Approve for me"
+  ],
+  "工具权限": [
+    "工具權限",
+    "Tool permissions"
+  ],
+  "每次调用工具前询问": [
+    "每次呼叫工具前詢問",
+    "Ask before each tool call"
+  ],
+  "自动批准项目内常规读取和常用 Git 查询，其余询问": [
+    "自動核准專案內一般讀取和常用 Git 查詢，其餘詢問",
+    "Allow routine project reads and common Git queries. Ask otherwise."
+  ],
+  "所有工具免审批，包括执行命令和写入文件": [
+    "所有工具免核准，包含執行指令和寫入檔案",
+    "Allow all tools, including commands and file writes"
+  ],
+  "此对话中的工具将不再请求批准，命令可访问项目外文件和网络。重新打开此对话时仍然生效。仅在信任此任务时开启。": [
+    "此對話中的工具將不再請求核准，命令可存取專案外檔案和網路。重新開啟此對話時仍然生效。僅在信任此工作時開啟。",
+    "Tools in this chat will run without approval. Commands can access files outside the project and use the network. This setting persists when you reopen the chat. Enable only for trusted tasks."
+  ],
+  "新建对话": [
+    "新增對話",
+    "New chat"
+  ],
+  "旧版对话 · 仅供查看": [
+    "舊版對話 · 僅供檢視",
+    "Previous chat · Read only"
+  ],
+  "未找到旧版对话内容。": [
+    "找不到舊版對話內容。",
+    "Previous chat content is unavailable."
+  ],
+  "会话文件缺失或为空，无法恢复。": [
+    "對話檔案遺失或為空，無法恢復。",
+    "The chat file is missing or empty and cannot be restored."
+  ],
+  "原模型不可用，请重新选择模型。": [
+    "原模型無法使用，請重新選擇模型。",
+    "The previous model is unavailable. Select another model to continue."
+  ],
+  "命令记录": [
+    "命令記錄",
+    "Command history"
+  ],
+  "供应商名称": [
+    "供應商名稱",
+    "Provider name"
+  ],
+  "接口协议": [
+    "介面通訊協定",
+    "API protocol"
+  ],
+  "服务地址（含版本路径，如 https://api.openai.com/v1）": [
+    "服務位址（含版本路徑，如 https://api.openai.com/v1）",
+    "Base URL including the version path, e.g. https://api.openai.com/v1"
+  ],
+  "服务地址": [
+    "服務位址",
+    "Base URL"
+  ],
+  "模型 ID，多个用逗号分隔": [
+    "模型 ID，多個以逗號分隔",
+    "Model IDs, separated by commas"
+  ],
+  "模型 ID": [
+    "模型 ID",
+    "Model ID"
+  ],
+  "API 密钥": [
+    "API 金鑰",
+    "API key"
+  ],
+  "完成": [
+    "完成",
+    "Done"
+  ],
+  "会话": [
+    "對話",
+    "Chats"
+  ],
+  "在当前任务结束后送达": [
+    "目前工作完成後傳送",
+    "Send after this task finishes"
+  ],
+  "默认展开对话步骤列表": [
+    "預設展開對話步驟清單",
+    "Expand the step list by default"
+  ],
+  "默认展开思考和工具调用详情": [
+    "預設展開思考和工具呼叫詳情",
+    "Expand reasoning and tool call details by default"
+  ],
+  "选中文字时显示操作浮窗": [
+    "選取文字時顯示工具列",
+    "Show actions when selecting text"
+  ],
+  "逐条送达": [
+    "逐一傳送",
+    "One at a time"
+  ],
+  "一次全部送达": [
+    "一次全部傳送",
+    "All at once"
+  ],
+  "引导消息 · Pi": [
+    "引導訊息 · Pi",
+    "Steering · Pi"
+  ],
+  "任务运行时发送": [
+    "工作執行時傳送",
+    "Send while running"
+  ],
+  "直接引导": [
+    "直接引導",
+    "Steer"
+  ],
+  "补充到当前任务的上下文": [
+    "補充到目前工作的上下文",
+    "Add to the current task’s context"
+  ],
+  "排队等候": [
+    "排隊等候",
+    "Queue"
+  ],
+  "排队中 · {0}": [
+    "排隊中 · {0}",
+    "Queued · {0}"
+  ],
+  "已暂停 · {0}": [
+    "已暫停 · {0}",
+    "Paused · {0}"
+  ],
+  "继续发送": [
+    "繼續傳送",
+    "Resume"
+  ],
+  "输入下一轮消息…": [
+    "輸入下一輪訊息…",
+    "Queue a message for the next turn…"
+  ],
+  "提示": [
+    "提示",
+    "Alerts"
+  ],
+  "缓存未命中": [
+    "快取未命中",
+    "Cache miss"
+  ],
+  "缓存预热": [
+    "快取預熱",
+    "Cache warmup"
+  ],
+  "压缩费用": [
+    "壓縮費用",
+    "Compaction cost"
+  ],
+  "推理被丢弃": [
+    "推理已捨棄",
+    "Reasoning discarded"
+  ],
+  "侧边栏": [
+    "側邊欄",
+    "Sidebar"
+  ],
+  "会话下方": [
+    "對話下方",
+    "Below chats"
+  ],
+  "单独标签页": [
+    "獨立分頁",
+    "Separate tab"
+  ],
+  "文件浏览器": [
+    "檔案總管",
+    "File explorer"
+  ],
+  "内置工具 · Pi": [
+    "內建工具 · Pi",
+    "Built-in tools · Pi"
+  ],
+  "搜索词会发送给 FreeSerp。网页获取会直接访问公开网址。": [
+    "搜尋詞會傳送給 FreeSerp。網頁擷取會直接存取公開網址。",
+    "Search sends queries to FreeSerp. Fetch accesses public URLs directly."
+  ],
+  "Shell 工具 · Pi": [
+    "Shell 工具 · Pi",
+    "Shell tools · Pi"
+  ],
+  "使用 PowerShell 替代 Bash": [
+    "使用 PowerShell 取代 Bash",
+    "Use PowerShell instead of Bash"
+  ],
+  "网络代理": [
+    "網路 Proxy",
+    "Network proxy"
+  ],
+  "代理地址": [
+    "Proxy 位址",
+    "Proxy address"
+  ],
+  "留空使用系统代理。关闭后沿用命令行环境。": [
+    "留空使用系統 Proxy。關閉後沿用命令列環境。",
+    "Leave blank for the system proxy. When off, use the shell environment."
+  ],
+  "请填写 HTTP 或 HTTPS 代理地址，不含账号、密码、路径或参数。": [
+    "請輸入 HTTP 或 HTTPS Proxy 位址，不含帳號、密碼、路徑或參數。",
+    "Enter an HTTP or HTTPS proxy URL without credentials, paths or parameters."
+  ],
+  "通知": [
+    "通知",
+    "Notifications"
+  ],
+  "桌面通知": [
+    "桌面通知",
+    "Desktop notifications"
+  ],
+  "语言": [
+    "語言",
+    "Language"
+  ],
+  "正在补充指令…": [
+    "正在補充指令…",
+    "Sending instructions…"
+  ],
+  "正在处理…": [
+    "正在處理…",
+    "Working…"
+  ],
+  "正在排队…": [
+    "正在排隊…",
+    "Queuing…"
+  ],
+  "正在停止…": [
+    "正在停止…",
+    "Stopping…"
+  ],
+  "正在压缩上下文…": [
+    "正在壓縮上下文…",
+    "Compacting context…"
+  ],
+  "压缩中…": [
+    "壓縮中…",
+    "Compacting…"
+  ],
+  "上下文压缩完成": [
+    "上下文壓縮完成",
+    "Context compacted"
+  ],
+  "{0:N0} → 约 {1:N0} tokens": [
+    "{0:N0} → 約 {1:N0} tokens",
+    "{0:N0} → about {1:N0} tokens"
+  ],
+  "上下文压缩失败：{0}": [
+    "上下文壓縮失敗：{0}",
+    "Context compaction failed: {0}"
+  ],
+  "压缩已取消": [
+    "壓縮已取消",
+    "Compaction canceled"
+  ],
+  "上下文已压缩，没有新内容。": [
+    "上下文已壓縮，沒有新內容。",
+    "Already compacted. No new content."
+  ],
+  "当前对话较短，暂时无需压缩。": [
+    "目前對話較短，暫時無需壓縮。",
+    "This conversation is too short to need compaction."
+  ],
+  "暂无已启用的模型，请在设置中连接供应商或启用模型。": [
+    "尚未啟用任何模型，請在設定中連線至供應商或啟用模型。",
+    "No models enabled. Connect a provider or enable a model in Settings."
+  ],
+  "极细": [
+    "極細",
+    "Thin"
+  ],
+  "特细": [
+    "特細",
+    "Extra light"
+  ],
+  "细体": [
+    "細體",
+    "Light"
+  ],
+  "中等": [
+    "中等",
+    "Medium"
+  ],
+  "半粗": [
+    "半粗",
+    "Semibold"
+  ],
+  "Zenburn": [
+    "Zenburn",
+    "Zenburn"
+  ],
+  "PiLite 在后台时，任务栏图标也会亮起。": [
+    "PiLite 在背景執行時，工作列圖示也會亮起。",
+    "When PiLite is in the background, its taskbar icon will also flash."
+  ],
+  "已启用": [
+    "已啟用",
+    "Enabled"
+  ],
+  "订阅": [
+    "訂閱",
+    "Subscription"
+  ],
+  "ChatGPT 订阅": [
+    "ChatGPT 訂閱",
+    "ChatGPT subscription"
+  ],
+  "未能连接": [
+    "無法連線",
+    "Connection failed"
+  ],
+  "●  已连接": [
+    "●  已連線",
+    "●  Connected"
+  ],
+  "未登录": [
+    "未登入",
+    "Signed out"
+  ],
+  "●  已配置": [
+    "●  已設定",
+    "●  Configured"
+  ],
+  "重新登录": [
+    "重新登入",
+    "Sign in again"
+  ],
+  "筛选 {0} 个模型…": [
+    "篩選 {0} 個模型…",
+    "Filter models ({0})…"
+  ],
+  "启用": [
+    "啟用",
+    "Enable"
+  ],
+  "禁用": [
+    "停用",
+    "Disable"
+  ],
+  "上下文窗口": [
+    "上下文視窗",
+    "Context window"
+  ],
+  "未找到匹配的模型。": [
+    "找不到符合的模型。",
+    "No matching models."
+  ],
+  "尚无可用模型。": [
+    "尚無可用模型。",
+    "No models available."
+  ],
+  "也可点击左下角添加 Provider。": [
+    "也可按左下角新增供應商。",
+    "You can also add a provider at the bottom left."
+  ],
+  "等待浏览器登录…": [
+    "等待瀏覽器登入…",
+    "Waiting for browser sign-in…"
+  ],
+  "未能登录": [
+    "未能登入",
+    "Could not sign in"
+  ],
+  "登录失败": [
+    "登入失敗",
+    "Sign-in failed"
+  ],
+  "从 PiLite 移除此供应商？不会注销本机账号或删除历史会话。": [
+    "要從 PiLite 移除此供應商嗎？不會登出本機帳號或刪除對話紀錄。",
+    "Remove this provider from PiLite? Your local account will stay signed in and your chats will be kept."
+  ],
+  "编辑 Provider": [
+    "編輯供應商",
+    "Edit provider"
+  ],
+  "API 密钥（本地服务可留空）": [
+    "API 金鑰（本機服務可留空）",
+    "API key (optional for local services)"
+  ],
+  "API 密钥（同一地址留空保留原密钥）": [
+    "API 金鑰（位址相同時可留空保留原金鑰）",
+    "API key (leave blank to keep the key for this URL)"
+  ],
+  "＋  添加技能": [
+    "＋  新增技能",
+    "＋  Add skill"
+  ],
+  "名称": [
+    "名稱",
+    "Name"
+  ],
+  "说明": [
+    "說明",
+    "Instructions"
+  ],
+  "描述": [
+    "描述",
+    "Description"
+  ],
+  "全局": [
+    "全域",
+    "Global"
+  ],
+  "项目": [
+    "專案",
+    "Project"
+  ],
+  "全局技能": [
+    "全域技能",
+    "global skills"
+  ],
+  "项目技能": [
+    "專案技能",
+    "project skills"
+  ],
+  "重新打开会话后生效": [
+    "重新開啟對話後生效",
+    "Reopen the chat to apply changes"
+  ],
+  "暂无技能，可通过左下角添加本地技能。": [
+    "尚無技能，可在左下角新增本機技能。",
+    "No skills yet. Add a local skill at the bottom left."
+  ],
+  "选择要作为全局技能加载的文件": [
+    "選擇要載入為全域技能的檔案",
+    "Select a global skill file"
+  ],
+  "技能文件": [
+    "技能檔案",
+    "Skill files"
+  ],
+  "Markdown 文件": [
+    "Markdown 檔案",
+    "Markdown files"
+  ],
+  "空文件夹": [
+    "空資料夾",
+    "Empty folder"
+  ],
+  "无法读取目录": [
+    "無法讀取目錄",
+    "Cannot read folder"
+  ],
+  "新建分支和工作树…": [
+    "新增分支和工作樹…",
+    "New branch and worktree…"
+  ],
+  "新分支名（基于当前提交创建工作树）": [
+    "新分支名稱（從目前提交建立工作樹）",
+    "New branch name for a worktree based on the current commit"
+  ],
+  "创建工作树失败": [
+    "建立工作樹失敗",
+    "Could not create worktree"
+  ],
+  "分支名无效。": [
+    "分支名稱無效。",
+    "Invalid branch name."
+  ],
+  "目录已存在。": [
+    "目錄已存在。",
+    "Folder already exists."
+  ],
+  "＋  新建子代理": [
+    "＋  新增子代理",
+    "＋  New subagent"
+  ],
+  "＋  添加插件": [
+    "＋  新增外掛程式",
+    "＋  Add plugin"
+  ],
+  "＋  添加 MCP": [
+    "＋  新增 MCP",
+    "＋  Add MCP"
+  ],
+  "自动": [
+    "自動",
+    "Auto"
+  ],
+  "启用 PiLite 内置子代理": [
+    "啟用 PiLite 內建子代理",
+    "Enable built-in subagents"
+  ],
+  "排队中": [
+    "排隊中",
+    "Queued"
+  ],
+  "运行中": [
+    "執行中",
+    "Running"
+  ],
+  "处理中": [
+    "處理中",
+    "Processing"
+  ],
+  "并发子代理数": [
+    "同時執行的子代理數",
+    "Concurrent subagents"
+  ],
+  "内置": [
+    "內建",
+    "Built-in"
+  ],
+  "为此项目单独配置": [
+    "為此專案單獨設定",
+    "Customize for this project"
+  ],
+  "恢复全局配置": [
+    "恢復全域設定",
+    "Use global settings"
+  ],
+  "思考强度": [
+    "思考強度",
+    "Reasoning effort"
+  ],
+  "保存后下次请求生效。子代理继承主会话的工具限制和审批规则，独立消耗 Token。": [
+    "儲存後下次請求生效。子代理繼承主對話的工具限制和審批規則，獨立消耗 Token。",
+    "Applies to the next request. Subagents inherit tool restrictions and approvals and consume additional tokens."
+  ],
+  "请填写名称、描述和系统指令，ID 须为唯一的小写英文、数字或连字符，以字母开头。": [
+    "請填寫名稱、描述和系統指令，ID 須為唯一的小寫英文、數字或連字號，以字母開頭。",
+    "Enter a name, description and instructions. Use a unique ID starting with a lowercase letter, with only lowercase letters, digits or hyphens."
+  ],
+  "请至少启用一个子代理。": [
+    "請至少啟用一個子代理。",
+    "Enable at least one subagent."
+  ],
+  "并发数须为 1–10，子代理配置不能超过 28000 字符。": [
+    "並行數須為 1–10，子代理設定不可超過 28000 字元。",
+    "Choose 1–10 workers and keep settings within 28000 characters."
+  ],
+  "只读检查代码库。": [
+    "以唯讀方式檢查程式碼。",
+    "Inspect the codebase in read-only mode."
+  ],
+  "查找与问题有关的代码，列出文件路径、关键符号和具体发现。不要修改文件。": [
+    "找出相關程式碼，列出檔案路徑、關鍵符號和具體發現。不要修改檔案。",
+    "Find the relevant code and report paths, key symbols and findings. Do not modify files."
+  ],
+  "执行独立的开发任务。": [
+    "執行獨立的開發工作。",
+    "Complete a self-contained development task."
+  ],
+  "按任务范围完成修改并运行必要检查，汇报结果与尚未验证的部分。": [
+    "依工作範圍完成修改並執行必要檢查，回報結果與尚未驗證的部分。",
+    "Make the requested changes, run the relevant checks and report any gaps in verification."
+  ],
+  "分析需求，制定实施计划。": [
+    "分析需求，擬定執行計畫。",
+    "Analyze requirements and prepare a plan."
+  ],
+  "检查现有实现，梳理依赖、变更步骤和验收条件。不要修改文件。": [
+    "檢查現有實作，整理相依性、變更步驟和驗收條件。不要修改檔案。",
+    "Review the implementation, dependencies, steps and acceptance criteria. Do not modify files."
+  ],
+  "内置    内置配置": [
+    "內建    內建設定",
+    "Built-in    Default configuration"
+  ],
+  "创建副本": [
+    "建立副本",
+    "Duplicate"
+  ],
+  "子代理 ID": [
+    "子代理 ID",
+    "Subagent ID"
+  ],
+  "显示名称": [
+    "顯示名稱",
+    "Display name"
+  ],
+  "系统指令": [
+    "系統指令",
+    "System instructions"
+  ],
+  "工具": [
+    "工具",
+    "Tools"
+  ],
+  "插件市场": [
+    "外掛市集",
+    "Marketplace"
+  ],
+  "上次加载": [
+    "上次載入",
+    "Last load"
+  ],
+  "会话连接后显示已注册的工具和命令。": [
+    "連線後顯示已註冊的工具與指令。",
+    "Registered tools and commands appear after a session connects."
+  ],
+  "已安装": [
+    "已安裝",
+    "Installed"
+  ],
+  "可更新": [
+    "可更新",
+    "Updates"
+  ],
+  "手动安装": [
+    "手動安裝",
+    "Manual install"
+  ],
+  "搜索插件…": [
+    "搜尋外掛…",
+    "Search packages…"
+  ],
+  "刷新": [
+    "重新整理",
+    "Refresh"
+  ],
+  "更新": [
+    "更新",
+    "Update"
+  ],
+  "主题": [
+    "佈景主題",
+    "Themes"
+  ],
+  "已禁用": [
+    "已停用",
+    "Disabled"
+  ],
+  "卸载": [
+    "解除安裝",
+    "Uninstall"
+  ],
+  "重新加载": [
+    "重新載入",
+    "Reload"
+  ],
+  "返回": [
+    "返回",
+    "Back"
+  ],
+  "推荐": [
+    "推薦",
+    "Relevance"
+  ],
+  "月下载量": [
+    "每月下載量",
+    "Downloads"
+  ],
+  "最近更新": [
+    "最近更新",
+    "Recently updated"
+  ],
+  "月": [
+    "月",
+    "mo"
+  ],
+  "正在安装插件…": [
+    "正在安裝外掛…",
+    "Installing package…"
+  ],
+  "安装超时": [
+    "安裝逾時",
+    "Installation timed out"
+  ],
+  "插件名称或版本不匹配。": [
+    "外掛名稱或版本不相符。",
+    "Package name or version mismatch."
+  ],
+  "此范围已安装同名插件。": [
+    "此範圍已安裝同名外掛。",
+    "Already installed in this scope."
+  ],
+  "配置已更改，请重新打开设置。": [
+    "設定已變更，請重新開啟設定。",
+    "Configuration changed. Reopen settings."
+  ],
+  "部分插件检查失败，请重试。": [
+    "部分外掛檢查失敗，請重試。",
+    "Some package checks failed. Try again."
+  ],
+  "仅检查未锁定版本的 npm 插件。": [
+    "僅檢查未鎖定版本的 npm 外掛。",
+    "Only unpinned npm packages are checked."
+  ],
+  "网络不可用，显示缓存的插件。": [
+    "網路無法使用，顯示快取的外掛。",
+    "Offline. Showing cached packages."
+  ],
+  "未找到插件": [
+    "找不到外掛",
+    "No packages found"
+  ],
+  "暂无可用更新": [
+    "暫無可用更新",
+    "No updates available"
+  ],
+  "加载更多": [
+    "載入更多",
+    "Load more"
+  ],
+  "远程安装需要 npm，Git 来源还需 Git。本地来源只引用原文件，不复制、不删除。": [
+    "遠端安裝需要 npm，Git 來源另需 Git。本機來源僅引用原檔，不複製或刪除。",
+    "Remote packages require npm. Git sources also need Git. Local files are referenced, never copied or deleted."
+  ],
+  "终端主题和依赖 TUI 的界面不会在桌面端显示。": [
+    "終端佈景與依賴 TUI 的介面不會在桌面端顯示。",
+    "Terminal themes and TUI interfaces do not appear in the desktop app."
+  ],
+  "扩展可执行本地代码、访问文件和网络，不受工具审批限制。只安装和启用可信来源。": [
+    "擴充功能可執行本機程式碼、存取檔案與網路，不受工具審批限制。請只安裝與啟用可信來源。",
+    "Extensions can execute code and access files and the network outside tool approvals. Only install or enable trusted packages."
+  ],
+  "插件更改自动保存，下次连接生效。第三方扩展可执行本地代码，请仅安装可信来源。": [
+    "外掛變更會自動儲存，於下次連線生效。第三方擴充功能可執行本機程式碼，請只安裝可信來源。",
+    "Changes are saved automatically and apply on reconnect. Extensions run local code. Only install trusted packages."
+  ],
+  "添加插件": [
+    "新增外掛程式",
+    "Add plugin"
+  ],
+  "来源": [
+    "來源",
+    "Source"
+  ],
+  "安装": [
+    "安裝",
+    "Install"
+  ],
+  "示例": [
+    "範例",
+    "Examples"
+  ],
+  "还没有 MCP 服务器。全局配置 ~/.pi/agent/mcp.json 和项目配置 .pi/mcp.json 中的服务器会显示在这里。": [
+    "尚無 MCP 伺服器。全域設定 ~/.pi/agent/mcp.json 和專案設定 .pi/mcp.json 的伺服器會顯示在這裡。",
+    "No MCP servers yet. Servers in the global ~/.pi/agent/mcp.json and project .pi/mcp.json files will appear here."
+  ],
+  "代码模式": [
+    "程式碼模式",
+    "Code mode"
+  ],
+  "没有服务器": [
+    "沒有伺服器",
+    "No servers"
+  ]
+}

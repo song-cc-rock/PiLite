@@ -1,0 +1,987 @@
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::{
+    collections::{BTreeMap, HashSet, VecDeque},
+    fs::{self, File},
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex,
+    },
+    time::{Duration, Instant},
+};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+
+const MB: usize = 1024 * 1024;
+const INVALID: &str = "文件名无效或受保护";
+const OUTSIDE: &str = "不能访问项目外的文件或链接。";
+type Result<T> = std::result::Result<T, String>;
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+pub enum Request {
+    Index,
+    SwitchBranch {
+        name: String,
+        current: String,
+    },
+    CreateWorktree {
+        name: String,
+        current: String,
+    },
+    OpenWorktree {
+        path: String,
+    },
+    List {
+        path: String,
+        query: String,
+        ignored: Option<HashSet<String>>,
+        hidden: bool,
+    },
+    Read {
+        path: String,
+    },
+    Patch {
+        path: String,
+    },
+    Save {
+        path: String,
+        original: String,
+        text: String,
+    },
+    Folder {
+        path: String,
+        name: String,
+    },
+    Rename {
+        path: String,
+        name: String,
+    },
+    Copy {
+        path: String,
+        name: String,
+    },
+    Upload {
+        path: String,
+        data: String,
+    },
+    Recycle {
+        path: String,
+    },
+}
+
+#[tauri::command]
+pub async fn workspace(app: tauri::AppHandle, root: String, request: Request) -> Result<Value> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = crate::checked_root(&root)?.canonicalize().map_err(err)?;
+        run(&root, request, Some(&app))
+    })
+    .await
+    .map_err(err)?
+}
+
+fn err(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+fn valid(s: &str) -> bool {
+    let upper = s
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_ascii_uppercase();
+    let device = upper
+        .strip_prefix("COM")
+        .or_else(|| upper.strip_prefix("LPT"))
+        .is_some_and(|n| n.chars().count() == 1 && "0123456789¹²³".contains(n));
+    !(s.is_empty()
+        || s.ends_with([' ', '.'])
+        || s.eq_ignore_ascii_case(".git")
+        || s.chars()
+            .any(|c| c.is_control() || "<>:\"/\\|?*".contains(c))
+        || device
+        || matches!(
+            upper.as_str(),
+            "CON" | "CONIN$" | "CONOUT$" | "NUL" | "AUX" | "PRN"
+        ))
+}
+fn link(m: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if m.file_attributes() & 0x400 != 0 {
+            return true;
+        }
+    }
+    m.is_symlink()
+}
+
+// IPC paths are slash-separated, relative to the approved root. Check every
+// component, including Windows junctions, aliases and missing Git deletions.
+fn resolve(root: &Path, path: &str, missing: bool) -> Result<PathBuf> {
+    let mut p = root.to_owned();
+    if path.is_empty() {
+        return Ok(p);
+    }
+    for part in path.split('/') {
+        if !valid(part) {
+            return Err(INVALID.into());
+        }
+        p.push(part);
+        match p.symlink_metadata() {
+            Ok(m) => {
+                if link(&m) || !(m.is_dir() || m.is_file()) {
+                    return Err(OUTSIDE.into());
+                }
+                let full = p.canonicalize().map_err(err)?;
+                if !full.starts_with(root)
+                    || full
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .is_none_or(|n| !valid(n))
+                {
+                    return Err(OUTSIDE.into());
+                }
+            }
+            Err(e) if missing && e.kind() == io::ErrorKind::NotFound => (),
+            Err(e) => return Err(err(e)),
+        }
+    }
+    Ok(p)
+}
+fn destination(dir: &Path, name: &str) -> Result<PathBuf> {
+    if !valid(name) {
+        return Err(INVALID.into());
+    }
+    let p = dir.join(name);
+    match p.symlink_metadata() {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(p),
+        Err(e) => Err(err(e)),
+        Ok(_) => Err("已存在同名文件或文件夹".into()),
+    }
+}
+fn read(path: &Path, max: usize) -> Result<Vec<u8>> {
+    let f = File::open(path).map_err(err)?;
+    let mut bytes = Vec::new();
+    f.take(max as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(err)?;
+    if bytes.len() > max {
+        return Err(format!("文件超过 {} MB，无法在此打开。", max / MB));
+    }
+    Ok(bytes)
+}
+fn document(path: &Path) -> Result<Value> {
+    let ext = path
+        .extension()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let mime = match ext.as_str() {
+        "jpg" | "jpeg" => "jpeg",
+        "png" | "gif" | "bmp" | "webp" => &ext,
+        "ico" => "x-icon",
+        _ => "",
+    };
+    if !mime.is_empty() {
+        let bytes = read(path, 20 * MB)?;
+        return Ok(
+            json!({"size":bytes.len(), "image":format!("data:image/{mime};base64,{}",STANDARD.encode(&bytes))}),
+        );
+    }
+    let bytes = read(path, 2 * MB)?;
+    let text = String::from_utf8(bytes).map_err(|_| "仅支持 UTF-8 文本。")?;
+    if text.contains('\0') {
+        return Err("此文件不是可编辑的 UTF-8 文本。".into());
+    }
+    Ok(json!({"size":text.len(), "text":text}))
+}
+fn save(path: &Path, original: String, text: String) -> Result<()> {
+    if text.len() > 2 * MB || text.contains('\0') {
+        return Err("仅支持不超过 2 MB 的 UTF-8 文本。".into());
+    }
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let temp = path.with_file_name(format!(
+        ".pilite-{}-{}.tmp",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let mut file = File::create_new(&temp).map_err(err)?;
+    let result = (move || {
+        let permissions = path.metadata().map_err(err)?.permissions();
+        if permissions.readonly() {
+            return Err("文件只读".into());
+        }
+        file.set_permissions(permissions).map_err(err)?;
+        file.write_all(text.as_bytes()).map_err(err)?;
+        file.sync_all().map_err(err)?;
+        drop(file);
+        if read(path, 2 * MB)? != original.as_bytes() {
+            return Err("文件已被其他程序修改。请先复制当前内容，再重新打开文件。".into());
+        }
+        Ok(())
+    })()
+    .and_then(|_| fs::rename(&temp, path).map_err(err));
+    if result.is_err() {
+        let _ = fs::remove_file(temp);
+    }
+    result
+}
+
+fn run(root: &Path, request: Request, app: Option<&tauri::AppHandle>) -> Result<Value> {
+    use Request::*;
+    // Serialize mutations so concurrent IPC requests cannot overwrite each other.
+    static WRITER: Mutex<()> = Mutex::new(());
+    let mutation = !matches!(request, Index | List { .. } | Read { .. } | Patch { .. });
+    let _guard = mutation.then(|| WRITER.lock().unwrap_or_else(|e| e.into_inner()));
+    match request {
+        Index => return Ok(index(root)),
+        SwitchBranch { name, current } => return Git::checked(root)?.switch(&name, &current),
+        CreateWorktree { name, current } => {
+            return Git::checked(root)?
+                .worktree(app.ok_or(OUTSIDE)?, TreeAction::Create(&name, &current))
+        }
+        OpenWorktree { path } => {
+            return Git::checked(root)?.worktree(app.ok_or(OUTSIDE)?, TreeAction::Open(&path))
+        }
+        List {
+            path,
+            query,
+            ignored,
+            hidden,
+        } => return list(root, path, query, ignored, hidden),
+        Read { path } => return document(&resolve(root, &path, false)?),
+        Patch { path } => return patch(root, &path),
+        Folder { path, name } => {
+            let dir = resolve(root, &path, false)?;
+            fs::create_dir(destination(&dir, &name)?).map_err(err)?;
+        }
+        Upload { path, data } => {
+            let (dir, name) = path.rsplit_once('/').unwrap_or(("", &path));
+            let target = destination(&resolve(root, dir, false)?, name)?;
+            if data.len() > 28 * MB {
+                return Err("文件过大".into());
+            }
+            let bytes = STANDARD.decode(data).map_err(err)?;
+            let mut out = File::create_new(&target).map_err(err)?;
+            if let Err(e) = out.write_all(&bytes) {
+                drop(out);
+                let _ = fs::remove_file(target);
+                return Err(err(e));
+            }
+        }
+        Save {
+            path,
+            original,
+            text,
+        } => {
+            if path.is_empty() {
+                return Err(OUTSIDE.into());
+            }
+            save(&resolve(root, &path, false)?, original, text)?;
+        }
+        Rename { path, name } => {
+            if path.is_empty() {
+                return Err(OUTSIDE.into());
+            }
+            let p = resolve(root, &path, false)?;
+            fs::rename(&p, destination(p.parent().ok_or(OUTSIDE)?, &name)?).map_err(err)?;
+        }
+        Copy { path, name } => {
+            let p = resolve(root, &path, false)?;
+            if !p.is_file() {
+                return Err(INVALID.into());
+            }
+            let target = destination(p.parent().ok_or(OUTSIDE)?, &name)?;
+            let mut input = File::open(p).map_err(err)?;
+            let mut out = File::create_new(&target).map_err(err)?;
+            if let Err(e) = io::copy(&mut input, &mut out) {
+                drop(out);
+                let _ = fs::remove_file(target);
+                return Err(err(e));
+            }
+        }
+        Recycle { path } => {
+            if path.is_empty() {
+                return Err(OUTSIDE.into());
+            }
+            trash::delete(resolve(root, &path, false)?).map_err(err)?;
+        }
+    }
+    Ok(Value::Null)
+}
+
+fn generated(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    n.ends_with(".pyc")
+        || matches!(
+            n.as_str(),
+            "node_modules"
+                | ".next"
+                | "dist"
+                | "build"
+                | "__pycache__"
+                | ".turbo"
+                | ".cache"
+                | "coverage"
+                | ".pytest_cache"
+                | ".mypy_cache"
+                | "target"
+                | "vendor"
+        )
+}
+fn list(
+    root: &Path,
+    path: String,
+    query: String,
+    ignored: Option<HashSet<String>>,
+    hidden: bool,
+) -> Result<Value> {
+    let q = query.trim().replace('\\', "/").to_lowercase();
+    let mut queue = VecDeque::from([path]);
+    let mut rows = Vec::new();
+    let started = Instant::now();
+    'search: while let Some(parent) = queue.pop_front() {
+        let entries = match resolve(root, &parent, false).and_then(|p| fs::read_dir(p).map_err(err))
+        {
+            Ok(entries) => entries,
+            Err(e) if q.is_empty() || parent.is_empty() => return Err(e),
+            Err(_) => continue,
+        };
+        for entry in entries.flatten() {
+            let Ok(name) = entry.file_name().into_string() else {
+                continue;
+            };
+            if !valid(&name) || name.eq_ignore_ascii_case(".DS_Store") {
+                continue;
+            }
+            let rel = if parent.is_empty() {
+                name.clone()
+            } else {
+                format!("{parent}/{name}")
+            };
+            let skip = ignored
+                .as_ref()
+                .map_or_else(|| generated(&name), |set| set.contains(&rel));
+            if skip && !hidden {
+                continue;
+            }
+            let Ok(meta) = entry.metadata() else { continue };
+            if link(&meta) || !(meta.is_dir() || meta.is_file()) {
+                continue;
+            }
+            if !q.is_empty() {
+                if started.elapsed() > Duration::from_secs(12) {
+                    return Err("搜索超时".into());
+                }
+                if meta.is_dir() {
+                    queue.push_back(rel);
+                    continue;
+                }
+                if !rel.to_lowercase().contains(&q) {
+                    continue;
+                }
+            }
+            rows.push((
+                meta.is_file(),
+                !name.to_lowercase().contains(&q),
+                rel.to_lowercase(),
+                rel,
+                skip,
+            ));
+            if !q.is_empty() && rows.len() >= 100 {
+                break 'search;
+            }
+        }
+    }
+    rows.sort_unstable();
+    Ok(Value::Array(
+        rows.into_iter()
+            .map(|(file, _, _, path, ignored)| json!({"path":path,"dir":!file,"ignored":ignored}))
+            .collect(),
+    ))
+}
+
+struct Git<'a> {
+    root: &'a Path,
+    overrides: Vec<String>,
+}
+impl<'a> Git<'a> {
+    fn new(root: &'a Path) -> Option<Self> {
+        let mut git = Self {
+            root,
+            overrides: vec![],
+        };
+        // Do not let repository attributes run user-defined clean or smudge filters.
+        let keys = git.call(&["config", "--null", "--name-only", "--list"])?;
+        if keys.contains('\u{fffd}') {
+            return None;
+        }
+        for key in keys.split('\0') {
+            if key.starts_with("filter.")
+                && (key.ends_with(".process")
+                    || key.ends_with(".clean")
+                    || key.ends_with(".smudge")
+                    || key.ends_with(".required"))
+            {
+                if key.contains(['=', '\n', '\r']) {
+                    return None;
+                }
+                git.overrides.push(format!(
+                    "{key}={}",
+                    if key.ends_with(".required") {
+                        "false"
+                    } else {
+                        ""
+                    }
+                ));
+            }
+        }
+        Some(git)
+    }
+    fn call(&self, args: &[&str]) -> Option<String> {
+        self.execute(args, false)
+    }
+    fn execute(&self, args: &[&str], write: bool) -> Option<String> {
+        let mut cmd = Command::new("git");
+        // Neither inherit another checkout/index nor permit transport helpers.
+        for (key, _) in std::env::vars_os() {
+            if key
+                .to_string_lossy()
+                .to_ascii_uppercase()
+                .starts_with("GIT_")
+            {
+                cmd.env_remove(key);
+            }
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
+        cmd.current_dir(self.root)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .stdout(Stdio::piped())
+            .env("GIT_ALLOW_PROTOCOL", "")
+            .env("LC_ALL", "C")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_NO_LAZY_FETCH", "1")
+            .args([
+                "--no-pager",
+                "--no-optional-locks",
+                "--literal-pathspecs",
+                "-c",
+                "core.fsmonitor=false",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "-c",
+                "diff.autoRefreshIndex=false",
+                "-c",
+                "submodule.recurse=false",
+                "-c",
+                "gc.auto=0",
+                "-c",
+                "maintenance.auto=false",
+            ]);
+        for value in &self.overrides {
+            cmd.arg("-c").arg(value);
+        }
+        // Never kill Git in the middle of updating an index or populating a tree.
+        if write {
+            return cmd
+                .args(args)
+                .stdout(Stdio::null())
+                .status()
+                .ok()?
+                .success()
+                .then(String::new);
+        }
+        let mut child = cmd.args(args).spawn().ok()?;
+        let stream = child.stdout.take()?;
+        let reader = std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            stream
+                .take((16 * MB + 1) as u64)
+                .read_to_end(&mut bytes)
+                .ok()?;
+            (bytes.len() <= 16 * MB).then(|| String::from_utf8_lossy(&bytes).into_owned())
+        });
+        let start = Instant::now();
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) if status.success() => return reader.join().ok()?,
+                Ok(Some(_)) => return None,
+                Ok(None) if start.elapsed() < Duration::from_secs(10) => {
+                    std::thread::sleep(Duration::from_millis(15))
+                }
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return None;
+                }
+            }
+        }
+    }
+}
+
+fn safe_branch(name: &str) -> bool {
+    name != "@" && !name.starts_with('-') && !name.contains("@{") && name.split('/').all(valid)
+}
+
+struct Tree {
+    path: String,
+    name: String,
+    branch: Option<String>,
+}
+enum TreeAction<'a> {
+    Open(&'a str),
+    Create(&'a str, &'a str),
+}
+const REPO_ERROR: &str = "无法读取分支";
+
+impl<'a> Git<'a> {
+    fn checked(root: &'a Path) -> Result<Self> {
+        let git = Self::new(root).ok_or(REPO_ERROR)?;
+        // A selected subfolder must not authorize switching its parent repository.
+        if git.repo_path("--show-toplevel")? != root {
+            return Err(OUTSIDE.into());
+        }
+        Ok(git)
+    }
+    fn repo_path(&self, flag: &str) -> Result<PathBuf> {
+        let output = self
+            .call(&["rev-parse", "--path-format=absolute", flag])
+            .ok_or(REPO_ERROR)?;
+        let path = Path::new(output.trim_end_matches(['\r', '\n']));
+        if !path.is_absolute() {
+            return Err(OUTSIDE.into());
+        }
+        path.canonicalize().map_err(err)
+    }
+    fn current(&self) -> (Option<String>, String) {
+        let branch = self
+            .call(&["symbolic-ref", "HEAD"])
+            .and_then(|s| s.trim().strip_prefix("refs/heads/").map(str::to_owned));
+        let label = branch.clone().unwrap_or_else(|| {
+            format!(
+                "detached HEAD · {}",
+                self.call(&["rev-parse", "--short", "HEAD"])
+                    .unwrap_or_default()
+                    .trim()
+            )
+        });
+        (branch, label)
+    }
+    fn trees(&self) -> Result<Vec<Tree>> {
+        let data = self
+            .call(&["worktree", "list", "--porcelain", "-z"])
+            .ok_or(REPO_ERROR)?;
+        if data.contains('\u{fffd}') {
+            return Err(OUTSIDE.into());
+        }
+        Ok(data
+            .split("\0\0")
+            .filter_map(|row| {
+                let mut fields = row.split('\0');
+                let path = fields.next()?.strip_prefix("worktree ")?;
+                let head = fields.next()?.strip_prefix("HEAD ")?.get(..8)?;
+                let branch = fields
+                    .find_map(|s| s.strip_prefix("branch refs/heads/"))
+                    .map(str::to_owned);
+                let name = branch
+                    .clone()
+                    .unwrap_or_else(|| format!("detached HEAD · {head}"));
+                Some(Tree {
+                    path: path.into(),
+                    name,
+                    branch,
+                })
+            })
+            .collect())
+    }
+    fn validate(&self, name: &str, current: &str) -> Result<()> {
+        if !safe_branch(name)
+            || !self
+                .call(&["check-ref-format", "--branch", name])
+                .is_some_and(|s| s.trim_end() == name)
+        {
+            return Err("分支名无效。".into());
+        }
+        if self.current().1 != current {
+            return Err(REPO_ERROR.into());
+        }
+        Ok(())
+    }
+    fn switch(&self, name: &str, current: &str) -> Result<Value> {
+        self.validate(name, current)?;
+        let failure = "切换分支失败";
+        self.call(&[
+            "show-ref",
+            "--verify",
+            "--quiet",
+            &format!("refs/heads/{name}"),
+        ])
+        .ok_or(failure)?;
+        let status = self
+            .call(&[
+                "status",
+                "--porcelain=v1",
+                "-z",
+                "--untracked-files=normal",
+                "--ignore-submodules=none",
+            ])
+            .ok_or(failure)?;
+        if !status.is_empty() {
+            return Err("工作树有未提交的更改，请先提交或暂存到 stash。".into());
+        }
+        self.execute(
+            &[
+                "switch",
+                "--no-guess",
+                "--no-recurse-submodules",
+                "--no-overwrite-ignore",
+                "--",
+                name,
+            ],
+            true,
+        )
+        .ok_or(failure)?;
+        Ok(Value::Null)
+    }
+    fn worktree(&self, app: &tauri::AppHandle, action: TreeAction) -> Result<Value> {
+        let trees = self.trees()?;
+        let common = self.repo_path("--git-common-dir")?;
+        // The webview may select a listed tree, never supply a destination directory.
+        let (target, create) = match action {
+            TreeAction::Open(path) => {
+                let tree = trees.iter().find(|tree| tree.path == path).ok_or(OUTSIDE)?;
+                (dunce::canonicalize(&tree.path).map_err(err)?, None)
+            }
+            TreeAction::Create(name, current) => {
+                self.validate(name, current)?;
+                let refs = self
+                    .call(&["for-each-ref", "--format=%(refname:strip=2)", "refs/heads/"])
+                    .ok_or(REPO_ERROR)?;
+                if refs.lines().any(|branch| branch == name) {
+                    return Err("分支名无效。".into());
+                }
+                // Keep canonical prefixes consistent inside resolve() on Windows.
+                let main = Path::new(&trees.first().ok_or(REPO_ERROR)?.path)
+                    .canonicalize()
+                    .map_err(err)?;
+                if main.join(".git").canonicalize().map_err(err)? != common {
+                    return Err(OUTSIDE.into());
+                }
+                let folder = format!(
+                    "{}-worktrees",
+                    main.file_name().and_then(|n| n.to_str()).ok_or(INVALID)?
+                );
+                let parent = main.parent().ok_or(OUTSIDE)?;
+                let dir = resolve(parent, &folder, true)?;
+                let dir = dunce::simplified(&dir);
+                let file = name.replace('/', "-");
+                let path = destination(dir, &file)?;
+                let commit = self
+                    .call(&["rev-parse", "--verify", "HEAD^{commit}"])
+                    .ok_or("创建工作树失败")?;
+                (path, Some((name, current, commit)))
+            }
+        };
+        let path = target.to_str().ok_or(INVALID)?;
+        if !target.is_absolute() || path.chars().any(char::is_control) {
+            return Err(INVALID.into());
+        }
+        // Opening a worktree grants project/process access. Require native consent
+        // even if a compromised webview sends a direct workspace request.
+        let title = match &create {
+            Some((name, _, _)) => format!("创建分支 {name} 和工作树 / Create branch and worktree"),
+            None => "打开工作树 / Open worktree".into(),
+        };
+        if !app.dialog().message(format!("{title}\n\n{path}\n\n信任并允许在此目录运行命令？\nTrust and allow commands in this directory?"))
+            .buttons(MessageDialogButtons::OkCancel).blocking_show() { return Ok(Value::Null); }
+        if let Some((name, current, commit)) = create {
+            self.validate(name, current)?;
+            let dir = target.parent().ok_or(OUTSIDE)?;
+            match fs::create_dir(dir) {
+                Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(err(e)),
+                _ => (),
+            }
+            if link(&dir.symlink_metadata().map_err(err)?)
+                || dunce::canonicalize(dir).map_err(err)? != dir
+            {
+                return Err(OUTSIDE.into());
+            }
+            // Reserve a new empty directory; never reuse, prune or force a worktree.
+            fs::create_dir(&target).map_err(err)?;
+            self.execute(
+                &["worktree", "add", "-b", name, "--", path, commit.trim()],
+                true,
+            )
+            .ok_or("创建工作树失败")?;
+        }
+        let canonical = target.canonicalize().map_err(err)?;
+        if dunce::canonicalize(&target).map_err(err)? != target
+            || canonical == self.root
+            || !self
+                .trees()?
+                .iter()
+                .any(|t| Path::new(&t.path).canonicalize().ok().as_ref() == Some(&canonical))
+            || Git::checked(&canonical)?.repo_path("--git-common-dir")? != common
+        {
+            return Err(OUTSIDE.into());
+        }
+        let mut projects = crate::PROJECTS.lock().map_err(err)?;
+        if !projects.contains(&target) {
+            let mut updated = projects.clone();
+            updated.insert(target.clone());
+            fs::write(
+                crate::data(app)?.join("projects.json"),
+                serde_json::to_vec(&updated).map_err(err)?,
+            )
+            .map_err(err)?;
+            *projects = updated;
+        }
+        Ok(json!(path))
+    }
+}
+fn index(root: &Path) -> Value {
+    let Some(git) = Git::new(root) else {
+        return Value::Null;
+    };
+    let Some(prefix) = git.call(&["rev-parse", "--show-prefix"]) else {
+        return Value::Null;
+    };
+    let Some(status) = git.call(&[
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--untracked-files=all",
+        "--ignored=matching",
+        "--ignore-submodules=all",
+        "--renames",
+        "--",
+        ".",
+    ]) else {
+        return Value::Null;
+    };
+    let mut changes = BTreeMap::new();
+    let mut ignored = Vec::new();
+    let mut rows = status.split('\0');
+    while let Some(row) = rows.next() {
+        let Some(pair) = row.get(..2) else { continue };
+        let rename = pair.contains(['R', 'C']);
+        if rename {
+            rows.next();
+        }
+        let Some(path) = row
+            .get(3..)
+            .and_then(|s| s.strip_prefix(prefix.trim_end_matches(['\n', '\r'])))
+        else {
+            continue;
+        };
+        let path = path.trim_end_matches('/');
+        if path
+            .split('/')
+            .any(|p| !valid(p) || p.eq_ignore_ascii_case(".DS_Store"))
+        {
+            continue;
+        }
+        if pair == "!!" {
+            ignored.push(path);
+            continue;
+        }
+        if row.ends_with('/') || resolve(root, path, true).is_err() {
+            continue;
+        }
+        let mark = match pair {
+            "??" => "?",
+            "AA" | "DD" => "C",
+            s if s.contains('U') => "C",
+            s if s.contains('D') => "D",
+            _ if rename => "R",
+            s if s.contains('A') => "A",
+            _ => "M",
+        };
+        changes.insert(path, mark);
+    }
+    let (branch, current) = git.current();
+    let refs = git
+        .call(&[
+            "for-each-ref",
+            "--sort=refname",
+            "--format=%(refname:strip=2)%09%(upstream:track,nobracket)",
+            "refs/heads/",
+        ])
+        .unwrap_or_default();
+    let mut branches = BTreeMap::new();
+    for line in refs.lines() {
+        if let Some((name, track)) = line.split_once('\t') {
+            branches.insert(name, track.replace("ahead ", "↗ ").replace("behind ", "↙ "));
+        }
+    }
+    if let Some(ref name) = branch {
+        branches.entry(name).or_default();
+    }
+    let trees: Vec<_> = git
+        .trees()
+        .unwrap_or_default()
+        .iter()
+        .map(|tree| {
+            json!({"path":tree.path,"name":tree.name,"branch":tree.branch,
+               "current":Path::new(&tree.path).canonicalize().ok().as_deref() == Some(root)})
+        })
+        .collect();
+    let (mut added, mut deleted) = (0usize, 0usize);
+    if !changes.is_empty() {
+        let diff = git.call(&[
+            "diff",
+            "--numstat",
+            "-z",
+            "--relative",
+            "--find-renames",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--ignore-submodules=all",
+            "HEAD",
+            "--",
+            ".",
+        ]);
+        let mut rows = diff.as_deref().unwrap_or_default().split('\0');
+        while let Some(row) = rows.next() {
+            let mut fields = row.splitn(3, '\t');
+            let (Some(a), Some(d), Some(mut path)) = (fields.next(), fields.next(), fields.next())
+            else {
+                continue;
+            };
+            if path.is_empty() {
+                rows.next();
+                path = rows.next().unwrap_or_default();
+            }
+            if changes.contains_key(path) {
+                added += a.parse::<usize>().unwrap_or_default();
+                deleted += d.parse::<usize>().unwrap_or_default();
+            }
+        }
+        for (&path, &mark) in &changes {
+            if diff.is_some() && mark != "?" {
+                continue;
+            }
+            let Ok(p) = resolve(root, path, false) else {
+                continue;
+            };
+            if let Ok(bytes) = read(&p, 256 * 1024) {
+                if !bytes.is_empty() && !bytes.contains(&0) {
+                    added += bytes.iter().filter(|b| **b == b'\n').count()
+                        + usize::from(!bytes.ends_with(b"\n"));
+                }
+            }
+        }
+    }
+    json!({"top":prefix.trim().is_empty(),"ignored":ignored,"changes":changes,"current":current,"branches":branches,"trees":trees,"added":added,"deleted":deleted})
+}
+fn patch(root: &Path, path: &str) -> Result<Value> {
+    if path.is_empty() {
+        return Err(INVALID.into());
+    }
+    let p = resolve(root, path, true)?;
+    let Some(git) = Git::new(root) else {
+        return Ok(Value::Null);
+    };
+    let diff = git.call(&[
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--ignore-submodules=all",
+        "HEAD",
+        "--",
+        path,
+    ]);
+    if let Some(s) = diff.as_ref().filter(|s| !s.is_empty()) {
+        if s.len() > 2 * MB {
+            return Err("文件过大".into());
+        }
+        return Ok(json!(s));
+    }
+    if p.is_file()
+        && git
+            .call(&[
+                "status",
+                "--porcelain=v1",
+                "-z",
+                "--ignore-submodules=all",
+                "--",
+                path,
+            ])
+            .is_some_and(|s| s.starts_with("??") || (diff.is_none() && s.starts_with('A')))
+    {
+        let doc = document(&p)?;
+        if let Some(text) = doc["text"].as_str() {
+            return Ok(json!(format!(
+                "+++ {path}\n+{}",
+                text.trim_end_matches('\n').replace('\n', "\n+")
+            )));
+        }
+    }
+    Ok(Value::Null)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn names_and_boundaries() {
+        for name in [
+            "..", ".Git", "C:", "foo\\bar", "CON.txt", "nul ", "a.", "x:y", "LPT²",
+        ] {
+            assert!(!valid(name));
+        }
+        assert!(valid("中文.md"));
+        let root = std::env::temp_dir().canonicalize().unwrap();
+        for path in ["../x", "/x", "a//b", ".git/config", "D:/tmp"] {
+            assert!(resolve(&root, path, true).is_err());
+        }
+        assert!(run(
+            &root,
+            Request::Recycle {
+                path: String::new()
+            },
+            None
+        )
+        .is_err());
+    }
+    #[test]
+    fn branch_path_boundaries() {
+        for name in [
+            "",
+            "-f",
+            "@",
+            "@{-1}",
+            "../dev",
+            "dev//a",
+            "d:/dev",
+            "topic/.git",
+            "topic/CON",
+        ] {
+            assert!(!safe_branch(name));
+        }
+        assert!(safe_branch("feat/中文-1"));
+    }
+    #[test]
+    fn saves_check_snapshot() {
+        let dir =
+            std::env::temp_dir().join(format!("pilite-workspace-test-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("test.txt");
+        fs::write(&path, b"old").unwrap();
+        assert!(save(&path, "stale".into(), "bad".into()).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"old");
+        save(&path, "old".into(), "new".into()).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"new");
+        fs::remove_dir_all(dir).unwrap();
+    }
+}

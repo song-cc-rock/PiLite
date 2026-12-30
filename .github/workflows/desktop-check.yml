@@ -1,0 +1,61 @@
+name: PiLite desktop candidates
+on:
+  workflow_dispatch:
+  push:
+    branches: [migration/tauri]
+    paths: ['desktop/**', 'runtime/**', '.github/workflows/desktop-check.yml']
+permissions:
+  contents: read
+concurrency:
+  group: desktop-check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  candidate:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            arch: x64
+            bundle: nsis
+          - os: macos-15
+            arch: arm64
+            bundle: dmg
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            desktop/package-lock.json
+            runtime/package-lock.json
+      - run: node -e "if(process.arch!=='${{ matrix.arch }}')throw Error('wrong Node architecture')"
+      - run: rustup default stable
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - run: npm run tauri -- build --bundles ${{ matrix.bundle }} --no-sign
+      - if: runner.os == 'Windows'
+        run: npm run test:runtime
+      - if: runner.os == 'macOS'
+        run: |
+          node_path=src-tauri/target/release/bundle/macos/PiLite.app/Contents/Resources/runtime/node
+          test -x "$node_path"
+          "$node_path" -e 'if(process.arch!=="arm64")process.exit(1)'
+          hdiutil verify src-tauri/target/release/bundle/dmg/*.dmg
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PiLite-test-${{ runner.os }}-${{ matrix.arch }}
+          path: |
+            desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+            desktop/src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 7

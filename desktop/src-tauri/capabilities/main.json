@@ -1,0 +1,21 @@
+{
+  "identifier": "desktop-main",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "dialog:allow-open",
+    "dialog:allow-ask",
+    "dialog:allow-confirm",
+    "opener:allow-reveal-item-in-dir",
+    "opener:allow-default-urls",
+    "notification:default",
+    {
+      "identifier": "opener:allow-open-path",
+      "allow": [{ "path": "$APPDATA" }, { "path": "$APPDATA/sessions" }, { "path": "$APPCONFIG" }]
+    }
+  ]
+}
