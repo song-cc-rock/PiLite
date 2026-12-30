@@ -9,7 +9,7 @@
 
 ## 在同一个窗口里讨论代码、查看工具调用、编辑文件和切换 Git 工作树。
 
-![PiLite 左侧展示最近会话和项目文件树，右侧展示版本发布对话与工具调用记录](assets/pilite-overview.jpg)
+![PiLite 左侧展示最近会话和项目文件树，右侧展示版本发布对话与工具调用记录](assets/pilite-overview.png)
 
 ## 同题实测：PiLite 与 Codex Desktop
 
