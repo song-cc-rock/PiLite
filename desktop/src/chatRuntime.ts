@@ -667,6 +667,7 @@ export class ChatRuntime {
   private async command(command: string, arg: string) {
     if (this.view.busy && !['session', 'copy'].includes(command))
       throw Error(t('请等待当前任务结束，或先停止任务。'))
+    if (command === 'side' && this.props.session.isSide) throw Error(t('侧聊中不能再创建侧聊。'))
     if (['clone', 'side', 'compact'].includes(command) && !this.view.messages.length)
       throw Error(t('请先在当前对话中发送消息。'))
     if (command === 'reload') {

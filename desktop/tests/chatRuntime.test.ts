@@ -131,6 +131,20 @@ test('C04/C05 text-only models reject images before prompt; file payload and bub
   expect(chat.view.messages[0].text).not.toContain('secret')
 })
 
+test('C08 a side chat rejects nested /side before opening another session', async () => {
+  const { chat, props, writes } = setup()
+  props.session.isSide = true
+  const clone = vi.fn()
+  window.addEventListener('pilite:clone', clone)
+  try {
+    await expect(chat.submit(draft('/side nested'))).rejects.toThrow('侧聊中不能再创建侧聊。')
+    expect(clone).not.toHaveBeenCalled()
+    expect(writes.some((c) => c.type === 'prompt')).toBe(false)
+  } finally {
+    window.removeEventListener('pilite:clone', clone)
+  }
+})
+
 test('C06/C07 builtins reject attachments and references; busy only accepts session and copy', async () => {
   const { chat, writes } = setup({ answer: 'reply' })
   for (const reference of [undefined, 'id']) {

@@ -230,7 +230,7 @@ export default function Sidebar(p: Props) {
         'P',
       )
       add('重命名', 'edit', () => edit(s.id), false, 'R')
-      add('分支', 'fork', () => p.fork(s), busy || running(p, p.active), 'F')
+      add('分支', 'fork', () => p.fork(s), !!s.isSide || busy || running(p, p.active), 'F')
       if (!s.archived) {
         add(
           s.unread ? '标为已读' : '标为未读',

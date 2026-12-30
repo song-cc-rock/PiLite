@@ -1,5 +1,6 @@
 export interface Session {
   id: string
+  isSide?: boolean
   root: string
   title: string
   created: number

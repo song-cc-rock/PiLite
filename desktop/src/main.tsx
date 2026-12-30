@@ -164,7 +164,10 @@ function Welcome({
       <div>
         <img width={40} height={40} src={logo} />
         <div>
-          PiLite<small>v{version}　·　pi v{runtimeDependencies['@earendil-works/pi-coding-agent']}</small>
+          PiLite
+          <small>
+            v{version}　·　pi v{runtimeDependencies['@earendil-works/pi-coding-agent']}
+          </small>
         </div>
       </div>
       <button className="pill" onClick={() => show(!open)}>
@@ -344,9 +347,19 @@ export function App({ initial }: { initial: Settings }) {
     setDraft(next)
     select(next)
   }
-  async function fork(session: Session, title = t('分支') + ' · ' + session.title, draftText = '') {
-    const next = { ...fresh(session.root), title }
+  async function fork(
+    session: Session,
+    title = t('分支') + ' · ' + session.title,
+    draftText = '',
+    isSide = false,
+  ) {
+    const next = { ...fresh(session.root), title, isSide }
     await invoke('fork_session', { source: session.id, id: next.id })
+    // Model and effort follow the source; never inherit a broader approval mode.
+    for (const field of ['model', 'effort']) {
+      const value = localStorage.getItem(`pilite.chat.${session.id}.${field}`)
+      if (value) localStorage.setItem(`pilite.chat.${next.id}.${field}`, value)
+    }
     setSessions((old) => [next, ...old])
     select(next)
     if (draftText) setTimeout(() => insert(draftText), 100)
@@ -403,8 +416,8 @@ export function App({ initial }: { initial: Settings }) {
       void save({ ...s, ...(e as CustomEvent).detail }).catch(report)
     }
     function clone(e: Event) {
-      const { source, title, draft } = (e as CustomEvent).detail
-      void fork(source, title, draft).catch(report)
+      const { source, title, draft, side } = (e as CustomEvent).detail
+      void fork(source, title, draft, side).catch(report)
     }
     window.addEventListener('keydown', key)
     window.addEventListener('pilite:chat-settings', config)
