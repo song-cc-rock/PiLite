@@ -4,7 +4,7 @@
 
 A minimalist AI coding client for Windows, built on [pi-agent-core](https://github.com/earendil-works/pi/tree/main/packages/agent) and [pi-ai](https://github.com/earendil-works/pi/tree/main/packages/ai).
 
-[Download for Windows x64](https://github.com/song-cc-rock/PiLite/releases/latest).
+[Download for Windows x64](https://github.com/song-cc-rock/PiLite/releases/latest)
 
 [![PiLite website](assets/website.svg)](https://song-cc-rock.github.io/PiLite/?lang=en)
 
