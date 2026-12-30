@@ -22,7 +22,7 @@ New installs prefer `D:\PiLite` on a fixed D: drive. Otherwise the app installs 
 
 PiLite saves chats locally and sends requests to your chosen model provider. Approved commands can access files outside the project.
 
-Click the circular download button next to **Settings** to check for updates. The ring shows download progress. Once verified, save your work and choose **Update and restart** or **Update and close**. If you dismiss the prompt, PiLite installs the update when you quit and stays closed. Minimizing to the tray does not count as quitting. Updates keep your settings and chats.
+PiLite checks for updates 15 seconds after startup and every 4 hours thereafter, retrying after 30 minutes if a check fails. A circular download button appears next to **Settings** only when a newer version is available. Click it to download in the background. The ring shows download progress. Once verified, save your work and choose **Update and restart** or **Update and close**. If you dismiss the prompt, PiLite installs the update when you quit and stays closed. Minimizing to the tray does not count as quitting. Updates keep your settings and chats.
 
 ## Plugins
 

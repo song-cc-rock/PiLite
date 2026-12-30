@@ -401,7 +401,7 @@ internal static class UiLanguage
         ["若未自动返回，请在下方粘贴回调地址或授权码。"] = ("若未自動返回，請在下方貼上回呼網址或授權碼。", "If sign-in does not finish automatically, paste the redirect URL or authorization code below."),
         ["请在浏览器中确认设备码"] = ("請在瀏覽器中確認裝置碼", "Confirm the device code in your browser"),
         ["更新方式"] = ("更新方式", "Update options"),
-        ["检查更新"] = ("檢查更新", "Check for updates"),
+        ["下载更新"] = ("下載更新", "Download update"),
         ["正在检查…"] = ("正在檢查…", "Checking…"),
         ["已是最新版本"] = ("已是最新版本", "You’re up to date"),
         ["重试"] = ("重試", "Retry"),

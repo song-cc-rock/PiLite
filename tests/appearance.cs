@@ -395,16 +395,25 @@ class AppearanceTest
         window.UpdateLayout();
         if (Math.Abs(side.ActualWidth - width - 40) > 1) throw new Exception("左分隔线没有实时调整侧栏宽度");
         var updateButton = (Button)window.FindName("ReviewUpdate");
+        if (updateButton.Visibility != Visibility.Collapsed) throw new Exception("未发现新版时应隐藏下载按钮");
+        var showUpdate = typeof(MainWindow).GetMethod("ShowAvailableUpdate", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var updateType = showUpdate.GetParameters()[0].ParameterType;
+        var release = Activator.CreateInstance(updateType, new Version(99, 0, 1), "");
+        showUpdate.Invoke(window, [release]);
+        window.UpdateLayout();
+        if (!updateButton.IsVisible || !updateButton.ToolTip.ToString()!.Contains("99.0.1")) throw new Exception("新版按钮应提示目标版本");
         var progress = typeof(MainWindow).GetMethod("UpdateProgress", BindingFlags.NonPublic | BindingFlags.Instance)!;
         var ring = (System.Windows.Shapes.Ellipse)window.FindName("UpdateRing");
-        progress.Invoke(window, ["正在检查…", null]);
-        if (!ring.IsVisible || !ring.RenderTransform.HasAnimatedProperties) throw new Exception("检查时应旋转进度环");
+        progress.Invoke(window, ["正在下载", null]);
+        if (!ring.IsVisible || !ring.RenderTransform.HasAnimatedProperties) throw new Exception("未知下载大小时应旋转进度环");
         progress.Invoke(window, ["正在下载", 33]);
         if (ring.RenderTransform.HasAnimatedProperties || Math.Abs(ring.StrokeDashArray[0] / ring.StrokeDashArray[1] - .33) > .001)
             throw new Exception("下载时应按实际百分比显示进度环");
         var gap = updateButton.TranslatePoint(new Point(), settings).X - settings.ActualWidth;
         if (gap is < 2 or > 8 || settings.ActualHeight != updateButton.ActualHeight || ToolTipService.GetPlacement(settings) != PlacementMode.Top)
             throw new Exception("设置应填满底栏到更新按钮前，等高留间距，提示显示在上方");
+        showUpdate.Invoke(window, [null]);
+        if (updateButton.Visibility != Visibility.Collapsed) throw new Exception("新版撤回后应隐藏下载按钮");
         splitter.RaiseEvent(new DragCompletedEventArgs(40, 0, false) { RoutedEvent = Thumb.DragCompletedEvent });
         var model = (Button)window.FindName("Model");
         model.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

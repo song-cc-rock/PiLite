@@ -3,7 +3,7 @@
     Title="PiLite" Icon="PiTaskbar.ico" Width="1350" Height="804" MinHeight="520" MinWidth="850"
     WindowStartupLocation="CenterScreen" FontFamily="{DynamicResource UIFont}" FontWeight="{DynamicResource UIWeight}" FontSize="12"
     Foreground="{DynamicResource Ink}" Background="{DynamicResource Surface}" UseLayoutRounding="True"
-    Loaded="CleanInstallPackage" Closing="OnClosing" PreviewKeyDown="Keys" SizeChanged="OnResize">
+    Loaded="StartUpdateChecks" Closing="OnClosing" PreviewKeyDown="Keys" SizeChanged="OnResize">
     <Window.Resources>
         <Style x:Key="ProjectRow" TargetType="Border">
             <Setter Property="CornerRadius" Value="{StaticResource HoverRadius}"/>
@@ -98,9 +98,9 @@
                         </DockPanel>
                     </Border>
                     <DockPanel DockPanel.Dock="Bottom" Height="32" Margin="6">
-                        <Button x:Name="ReviewUpdate" DockPanel.Dock="Right" Click="CheckUpdate" Width="32" Margin="4,0,0,0" Foreground="{DynamicResource Muted}"
+                        <Button x:Name="ReviewUpdate" DockPanel.Dock="Right" Visibility="Collapsed" Click="DownloadUpdate" Width="32" Margin="4,0,0,0" Foreground="{DynamicResource Muted}"
                                 ToolTipService.Placement="Top" ToolTipService.VerticalOffset="-5"
-                                ToolTip="{DynamicResource '检查更新'}" AutomationProperties.Name="{DynamicResource '检查更新'}" AutomationProperties.LiveSetting="Polite">
+                                AutomationProperties.LiveSetting="Polite">
                             <Grid Width="20" Height="20">
                                 <Ellipse x:Name="UpdateTrack" Stroke="{Binding Foreground, ElementName=ReviewUpdate}" StrokeThickness="1.6"/>
                                 <Ellipse x:Name="UpdateRing" Width="20" Height="20" Stroke="{DynamicResource Accent}" StrokeThickness="1.6" Visibility="Collapsed"

@@ -79,15 +79,65 @@ internal sealed record AppUpdate(Version Number, string Digest = "")
 
 public partial class MainWindow
 {
-    bool checkingUpdate, restartAfterUpdate;
-    AppUpdate? pendingUpdate;
+    bool downloadingUpdate, restartAfterUpdate;
+    AppUpdate? availableUpdate, pendingUpdate;
 
-    async void CleanInstallPackage(object sender, RoutedEventArgs e)
+    HttpClient UpdateClient()
     {
-        UpdateHint("检查更新");
-        if (!File.Exists(AppUpdate.Current.Package)) return;
-        await Task.Delay(1500);
-        RemovePackage(AppUpdate.Current.Package);
+        var handler = new HttpClientHandler { UseProxy = state.SystemProxy };
+        if (state.SystemProxy && Uri.TryCreate(state.ProxyUrl, UriKind.Absolute, out var proxy))
+            handler.Proxy = new System.Net.WebProxy(proxy);
+        var client = new HttpClient(handler) { MaxResponseContentBufferSize = 1024 };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd($"PiLite/{AppUpdate.Current.Number}");
+        return client;
+    }
+
+    async void StartUpdateChecks(object sender, RoutedEventArgs e)
+    {
+        Loaded -= StartUpdateChecks;
+        using var stop = new CancellationTokenSource();
+        void Stop(object? sender, EventArgs e) => stop.Cancel();
+        Closed += Stop;
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(15), stop.Token);
+            RemovePackage(AppUpdate.Current.Package);
+            while (pendingUpdate == null)
+            {
+                var delay = TimeSpan.FromHours(4);
+                try
+                {
+                    if (!downloadingUpdate)
+                    {
+                        using var client = UpdateClient();
+                        client.Timeout = TimeSpan.FromSeconds(30);
+                        var update = AppUpdate.Parse(await client.GetStringAsync(AppUpdate.Latest, stop.Token));
+                        // 检查期间用户可能已点击上次发现的版本，不能覆盖下载状态。
+                        if (!downloadingUpdate && pendingUpdate == null && !stop.IsCancellationRequested)
+                            ShowAvailableUpdate(update);
+                    }
+                }
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or InvalidDataException or InvalidOperationException)
+                {
+                    // 离线时保留上次成功检查的结果，不弹窗。
+                    delay = TimeSpan.FromMinutes(30);
+                }
+                await Task.Delay(delay, stop.Token);
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        finally { Closed -= Stop; }
+    }
+
+    void ShowAvailableUpdate(AppUpdate? update)
+    {
+        if (availableUpdate == update) return;
+        availableUpdate = update;
+        ReviewUpdate.Visibility = update == null ? Visibility.Collapsed : Visibility.Visible;
+        if (update == null) return;
+        UpdateMark.Data = Geometry.Parse("M10 5.5V14 M6.5 10.5L10 14L13.5 10.5");
+        ReviewUpdate.SetResourceReference(ForegroundProperty, "Muted");
+        UpdateHint("下载更新");
     }
 
     static void RemovePackage(string path)
@@ -98,7 +148,7 @@ public partial class MainWindow
 
     void UpdateHint(string stage, string? detail = null)
     {
-        string text = $"{UiLanguage.T(stage)} · v{pendingUpdate?.Number ?? AppUpdate.Current.Number}";
+        string text = $"{UiLanguage.T(stage)} · v{availableUpdate?.Number}";
         if (detail != null) text += "\n" + detail;
         ReviewUpdate.ToolTip = text;
         AutomationProperties.SetName(ReviewUpdate, text);
@@ -118,43 +168,33 @@ public partial class MainWindow
         else if (rotation.HasAnimatedProperties) rotation.BeginAnimation(RotateTransform.AngleProperty, null);
     }
 
-    async void CheckUpdate(object sender, RoutedEventArgs e)
+    async void DownloadUpdate(object sender, RoutedEventArgs e)
     {
-        if (!IsLoaded || checkingUpdate) return;
+        if (!IsLoaded || downloadingUpdate || availableUpdate is not { } update) return;
         if (pendingUpdate != null) { PromptUpdate(); return; }
-        checkingUpdate = true;
+        downloadingUpdate = true;
         UpdateMark.Data = Geometry.Parse("M10 5.5V14 M6.5 10.5L10 14L13.5 10.5");
         ReviewUpdate.SetResourceReference(ForegroundProperty, "Muted");
-        UpdateProgress("正在检查…");
+        UpdateProgress("正在下载");
         string? package = null;
         FileStream? file = null;
         try
         {
-            var handler = new HttpClientHandler { UseProxy = state.SystemProxy };
-            if (state.SystemProxy && Uri.TryCreate(state.ProxyUrl, UriKind.Absolute, out var proxy))
-                handler.Proxy = new System.Net.WebProxy(proxy);
-            using var client = new HttpClient(handler) { MaxResponseContentBufferSize = 1024 };
-            client.DefaultRequestHeaders.UserAgent.ParseAdd($"PiLite/{AppUpdate.Current.Number}");
-            var update = AppUpdate.Parse(await client.GetStringAsync(AppUpdate.Latest));
+            using var client = UpdateClient();
+            var dir = AppUpdate.InstallDirectory() ?? throw new InvalidOperationException(UiLanguage.T("请从已登记的安装目录启动 PiLite 后再更新。"));
+            package = update.Package;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+            await update.Download(client, percent => UpdateProgress("正在下载", percent), timeout.Token);
+            UpdateProgress("正在校验…");
+            file = File.OpenRead(package);
+            await update.Verify(file);
             if (!IsLoaded) return;
-            if (update != null)
-            {
-                var dir = AppUpdate.InstallDirectory() ?? throw new InvalidOperationException(UiLanguage.T("请从已登记的安装目录启动 PiLite 后再更新。"));
-                package = update.Package;
-                UpdateProgress("正在下载");
-                using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
-                await update.Download(client, percent => UpdateProgress("正在下载", percent), timeout.Token);
-                UpdateProgress("正在校验…");
-                file = File.OpenRead(package);
-                await update.Verify(file);
-                if (!IsLoaded) return;
-                QueueInstall(update, dir, file);
-                file = null;
-                package = null;
-            }
+            QueueInstall(update, dir, file);
+            file = null;
+            package = null;
             UpdateMark.Data = Geometry.Parse("M5.8 10L8.8 13L14.3 7");
-            ReviewUpdate.SetResourceReference(ForegroundProperty, update == null ? "Success" : "Accent");
-            UpdateHint(update == null ? "已是最新版本" : "更新已就绪");
+            ReviewUpdate.SetResourceReference(ForegroundProperty, "Accent");
+            UpdateHint("更新已就绪");
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or InvalidDataException
             or UnauthorizedAccessException or InvalidOperationException or Win32Exception)
@@ -174,7 +214,7 @@ public partial class MainWindow
         {
             file?.Dispose();
             if (package != null) RemovePackage(package);
-            checkingUpdate = false;
+            downloadingUpdate = false;
             UpdateRing.RenderTransform.BeginAnimation(RotateTransform.AngleProperty, null);
             UpdateRing.Visibility = Visibility.Collapsed;
             UpdateTrack.Opacity = 1;
