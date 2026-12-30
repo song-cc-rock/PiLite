@@ -64,12 +64,6 @@ public partial class MainWindow : Window
             Midnight.Tick -= CleanExpiredChats;
             SystemEvents.UserPreferenceChanged -= SystemThemeChanged;
         };
-        void ShowViewer()
-        {
-            RestorePane.Visibility = Visibility.Collapsed;
-            RightPanel.Visibility = Visibility.Visible;
-            ArrangePanes();
-        }
         Tree.OpenFile = (path, diff) =>
         {
             if (active == null) return;
@@ -246,6 +240,13 @@ public partial class MainWindow : Window
         expanded = false;
         RestorePane.Visibility = Visibility.Collapsed;
         RightPanel.Visibility = Visibility.Collapsed;
+        ArrangePanes();
+    }
+
+    void ShowViewer()
+    {
+        RestorePane.Visibility = Visibility.Collapsed;
+        RightPanel.Visibility = Visibility.Visible;
         ArrangePanes();
     }
 

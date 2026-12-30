@@ -92,6 +92,7 @@ internal static class Markdown
         // FlowDocument 自带 Georgia，显式跟随外层界面字体。
         view.Document.SetResourceReference(FlowDocument.FontFamilyProperty, "UIFont");
         view.Document.SetResourceReference(FlowDocument.FontWeightProperty, "UIWeight");
+        MarkdownLink.Attach(view);
         return view;
     }
 
@@ -151,32 +152,42 @@ internal static class Markdown
         }
     }
 
-    static void AddInlines(ContainerInline source, InlineCollection target, double size)
+    static void AddInlines(ContainerInline source, InlineCollection target, double size, bool allowLinks = true)
     {
         foreach (var item in source)
         {
             switch (item)
             {
-                case LiteralInline literal: target.Add(literal.Content.ToString()); break;
+                case LiteralInline literal:
+                    if (allowLinks) MarkdownLink.AddText(target, literal.Content.ToString());
+                    else target.Add(literal.Content.ToString());
+                    break;
                 case HtmlEntityInline entity: target.Add(entity.Transcoded.ToString()); break;
                 case LineBreakInline line: target.Add(line.IsHard ? new LineBreak() : new Run(" ")); break;
-                case AutolinkInline link: target.Add(link.Url); break;
+                case AutolinkInline link:
+                    if (allowLinks && !link.IsEmail && LinkTarget.Parse(link.Url) is { Web: not null } web)
+                        target.Add(new MarkdownLink(web, new Run(link.Url)));
+                    else target.Add(link.Url);
+                    break;
                 case CodeInline code:
                     var run = new Run(code.Content) { FontSize = size * .92, Background = Theme.Paper };
                     run.SetResourceReference(TextElement.FontFamilyProperty, "MonoFont");
                     run.SetResourceReference(TextElement.FontWeightProperty, "MonoWeight");
-                    target.Add(run);
+                    if (allowLinks && LinkTarget.InlineCode(code.Content) is { } destination)
+                        target.Add(new MarkdownLink(destination, run));
+                    else target.Add(run);
                     break;
                 case ContainerInline children:
-                    // 链接和图片只显示文字，既不导航也不下载远程资源。
+                    // 图片只显示替代文字，链接标题内不再自动识别其它目标。
                     Span span = children switch
                     {
                         EmphasisInline { DelimiterCount: 2 } => new Bold(),
                         EmphasisInline => new Italic(),
-                        LinkInline anchor => new Span { ToolTip = anchor.Url, Foreground = Theme.Accent },
+                        LinkInline { IsImage: false } anchor when allowLinks && LinkTarget.Parse(anchor.Url) is { } linkTarget
+                            => new MarkdownLink(linkTarget),
                         _ => new Span()
                     };
-                    AddInlines(children, span.Inlines, size);
+                    AddInlines(children, span.Inlines, size, allowLinks && children is not LinkInline);
                     target.Add(span);
                     break;
             }

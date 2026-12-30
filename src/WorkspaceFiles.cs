@@ -8,7 +8,7 @@ internal static class WorkspaceFiles
 {
     static bool IsGit(string name) => name.Equals(".git", StringComparison.OrdinalIgnoreCase);
 
-    static string Local(string path)
+    internal static string Local(string path)
     {
         if (!Path.IsPathFullyQualified(path)) throw new IOException("需要绝对路径");
         path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
@@ -22,7 +22,7 @@ internal static class WorkspaceFiles
         return path;
     }
 
-    static bool Outside(string root, string path)
+    internal static bool Outside(string root, string path)
     {
         var relative = Path.GetRelativePath(root, path);
         return Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith(@"..\");

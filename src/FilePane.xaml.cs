@@ -58,19 +58,20 @@ internal sealed partial class FilePane : UserControl
         return current.Root;
     }
 
-    public void Open(string root, string path, bool diff = false)
+    public void Open(string root, string path, bool diff = false, int line = 0, int column = 0, bool externalPreview = false)
     {
         root = SelectRoot(root);
         path = Path.GetFullPath(path, root);
         var tab = current.FirstOrDefault(t => t.View is FileDocument && t.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
         if (tab == null)
         {
-            var document = new FileDocument(root, path, this, diff);
+            var document = new FileDocument(root, path, this, diff, externalPreview);
             tab = new(path, Icon.FileKind(path), document);
             Add(tab);
         }
         else Tabs.SelectedItem = tab;
         if (diff) ((FileDocument)tab.View).OpenDiff();
+        else if (line > 0) ((FileDocument)tab.View).GoTo(line, column);
     }
 
     internal void RefreshTerminalFonts()

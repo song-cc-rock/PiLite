@@ -23,7 +23,9 @@ internal sealed partial class FileDocument : UserControl, IDisposable
     int revision;
     bool Dirty => !Editor.IsReadOnly && Editor.Text != original;
 
-    public FileDocument(string root, string path, FilePane pane, bool diff)
+    internal string Folder => Path.GetDirectoryName(file)!;
+
+    public FileDocument(string root, string path, FilePane pane, bool diff, bool externalPreview = false)
     {
         InitializeComponent();
         this.pane = pane;
@@ -39,7 +41,8 @@ internal sealed partial class FileDocument : UserControl, IDisposable
         string ext = Path.GetExtension(path).ToLowerInvariant();
         try
         {
-            CheckPath();
+            if (externalPreview) WorkspaceFiles.Local(file);
+            else CheckPath();
             bool image = ext is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".ico" or ".webp" or ".tiff";
             using var stream = File.OpenRead(file);
             int limit = image ? 20 : 2;
@@ -66,9 +69,10 @@ internal sealed partial class FileDocument : UserControl, IDisposable
                 if (!diff)
                 {
                     Show(markdown ? Markdown.Render(original) : null);
-                    CheckDiff();
+                    if (!externalPreview) CheckDiff();
                 }
             }
+            if (externalPreview) { ShowMetadata(image); return; } // 项目外文件仅预览，不提供编辑、引用或 Git 操作。
             EditButton.Visibility = image ? Visibility.Collapsed : Visibility.Visible;
             SaveButton.Visibility = Visibility.Collapsed;
             ShowMetadata(image);
@@ -79,6 +83,17 @@ internal sealed partial class FileDocument : UserControl, IDisposable
             Show(new TextBlock { Text = ex is DecoderFallbackException ? "仅支持 UTF-8 文本。" : ex.Message,
                 TextWrapping = TextWrapping.Wrap, Foreground = Theme.Muted });
         }
+    }
+
+    internal void GoTo(int line, int column)
+    {
+        if (!editable) return;
+        Show(null);
+        var row = Editor.Document.GetLineByNumber(Math.Clamp(line, 1, Editor.Document.LineCount));
+        int offset = Math.Clamp(column, 1, row.Length + 1) - 1;
+        Editor.Select(row.Offset + offset, column > 0 ? 0 : row.Length);
+        Editor.CaretOffset = row.Offset + offset;
+        Dispatcher.InvokeAsync(() => Editor.ScrollTo(row.LineNumber, offset + 1), System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     void ShowMetadata(bool image = false)

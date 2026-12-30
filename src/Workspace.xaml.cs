@@ -331,6 +331,15 @@ internal sealed partial class Workspace : UserControl
 
     async void Refresh(object sender, RoutedEventArgs e) => await RefreshAsync();
 
+    internal async void LocateFolder(string path)
+    {
+        RevealRequested?.Invoke();
+        selected = path;
+        RevealFolder(path);
+        await RenderAsync();
+        if (Files.SelectedItem is TreeViewItem node) node.BringIntoView();
+    }
+
     void RevealFolder(string path)
     {
         SetOpen(true);
