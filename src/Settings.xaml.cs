@@ -86,7 +86,19 @@ internal sealed partial class Settings : UserControl
             Hint.Text = UiLanguage.T("技能开关自动保存，重新打开 Pi 会话后生效。");
             SkillPanel.Content ??= Skills.Panel(root);
         }
-        else Hint.Text = UiLanguage.T("主题即时预览，字体与排版保存后生效。");
+        else UpdateGeneralHint();
+    }
+
+    void CategoryChanged(object sender, RoutedEventArgs e)
+    {
+        if (!IsInitialized) return;
+        GroupScroll.ScrollToTop();
+        UpdateGeneralHint();
+    }
+
+    void UpdateGeneralHint()
+    {
+        Hint.Text = DisplayGroup.IsChecked == true ? UiLanguage.T("主题即时预览，字体与排版保存后生效。") : "";
     }
 
     void Cancel(object sender, RoutedEventArgs e) => Close?.Invoke(false);
@@ -152,6 +164,7 @@ internal sealed partial class Settings : UserControl
                 || proxy.IndexOfAny(['@', '?', '#', '\\']) >= 0))
             {
                 General.IsChecked = true;
+                ToolsGroup.IsChecked = true;
                 SelectTab(General, e);
                 Proxy.IsChecked = true;
                 ProxyUrl.BringIntoView();

@@ -19,6 +19,7 @@
     <PackageReference Include="Microsoft.Windows.Console.ConPTY" Version="1.24.260710001" />
     <Using Include="System.IO" />
     <Resource Include="..\assets\Pi.ico" Link="Pi.ico" />
+    <Resource Include="..\assets\*-resize.cur" Link="%(Filename)%(Extension)" />
     <Resource Include="..\assets\PiTaskbar.ico" Link="PiTaskbar.ico" />
     <None Include="..\assets\PiTaskbar.ico" Link="PiTaskbar.ico" CopyToOutputDirectory="PreserveNewest" />
     <Resource Include="..\assets\*.ttf" Link="Fonts\%(Filename)%(Extension)" />

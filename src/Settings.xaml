@@ -28,6 +28,35 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <BooleanToVisibilityConverter x:Key="ShowGroup"/>
+        <Style x:Key="Category" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,2"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Row" CornerRadius="7" Background="Transparent" Height="38" Padding="12,0">
+                            <DockPanel VerticalAlignment="Center">
+                                <ContentPresenter ContentSource="Tag" Margin="0,0,10,0"/>
+                                <ContentPresenter VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource Selected}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style TargetType="RadioButton">
             <Setter Property="FocusVisualStyle" Value="{StaticResource {x:Static SystemParameters.FocusVisualStyleKey}}"/>
             <Setter Property="MinWidth" Value="80"/>
@@ -100,15 +129,35 @@
                 </DockPanel>
             </Border>
             <Grid>
-                <ScrollViewer x:Name="Form" VerticalScrollBarVisibility="Auto">
-                    <StackPanel MaxWidth="480" Margin="30,20">
-                        <p:Appearance x:Name="AppearancePanel" Margin="0,0,0,34"/>
-                        <StackPanel x:Name="Basics">
+                <DockPanel x:Name="Form">
+                    <Border Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0" Width="174">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="12,16" RadioButton.Checked="CategoryChanged">
+                                <RadioButton x:Name="DisplayGroup" Style="{StaticResource Category}" Content="{DynamicResource '外观与语言'}" IsChecked="True">
+                                    <RadioButton.Tag><p:Icon Kind="monitor"/></RadioButton.Tag>
+                                </RadioButton>
+                                <RadioButton x:Name="ChatGroup" Style="{StaticResource Category}" Content="{DynamicResource '对话'}">
+                                    <RadioButton.Tag><p:Icon Kind="chat"/></RadioButton.Tag>
+                                </RadioButton>
+                                <RadioButton x:Name="StorageGroup" Style="{StaticResource Category}" Content="{DynamicResource '存储与清理'}">
+                                    <RadioButton.Tag><p:Icon Kind="folder"/></RadioButton.Tag>
+                                </RadioButton>
+                                <RadioButton x:Name="AlertsGroup" Style="{StaticResource Category}" Content="{DynamicResource '通知与提示'}">
+                                    <RadioButton.Tag><p:Icon Kind="lightbulb"/></RadioButton.Tag>
+                                </RadioButton>
+                                <RadioButton x:Name="ToolsGroup" Style="{StaticResource Category}" Content="{DynamicResource '工具与网络'}">
+                                    <RadioButton.Tag><p:Icon Kind="terminal"/></RadioButton.Tag>
+                                </RadioButton>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                    <ScrollViewer x:Name="GroupScroll" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="Basics" MaxWidth="640" Margin="28,22">
                             <StackPanel.Resources>
                                 <Style x:Key="Section" TargetType="TextBlock">
                                     <Setter Property="FontWeight" Value="SemiBold"/>
                                     <Setter Property="FontSize" Value="13"/>
-                                    <Setter Property="Margin" Value="0,30,0,4"/>
+                                    <Setter Property="Margin" Value="0,0,0,6"/>
                                 </Style>
                                 <Style TargetType="CheckBox" BasedOn="{StaticResource SettingSwitch}"/>
                                 <Style x:Key="Segment" TargetType="ToggleButton">
@@ -143,7 +192,8 @@
                                     <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
                                 </Style>
                             </StackPanel.Resources>
-                            <TextBlock Text="{DynamicResource '对话'}" Style="{StaticResource Section}" Margin="0,0,0,4"/>
+                            <StackPanel Visibility="{Binding IsChecked, ElementName=ChatGroup, Converter={StaticResource ShowGroup}}">
+                            <TextBlock Text="{DynamicResource '对话'}" Style="{StaticResource Section}"/>
                             <CheckBox x:Name="ExpandSteps" Content="{DynamicResource '默认展开对话步骤列表'}" IsChecked="{Binding ExpandSteps, Mode=OneTime}"/>
                             <CheckBox x:Name="ExpandThinking" Content="{DynamicResource '默认展开思考和工具调用详情'}" IsChecked="{Binding ExpandThinking, Mode=OneTime}"/>
                             <CheckBox x:Name="SelectionMenu" Content="{DynamicResource '选中文字时显示操作浮窗'}" IsChecked="{Binding SelectionMenu, Mode=OneTime}"/>
@@ -174,7 +224,19 @@
                                 </Border>
                                 <TextBlock Text="{DynamicResource '任务运行时发送'}" VerticalAlignment="Center"/>
                             </DockPanel>
-                            <DockPanel Margin="0,24,0,6">
+                            <Border Height="1" Background="{DynamicResource Line}" Margin="0,18"/>
+                            <DockPanel>
+                                <Border Style="{StaticResource Segments}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton Content="{DynamicResource '会话下方'}" IsChecked="True"/>
+                                        <RadioButton x:Name="FilesTab" Content="{DynamicResource '单独标签页'}" IsChecked="{Binding FilesTab, Mode=OneTime}"/>
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock Text="{DynamicResource '侧边栏文件浏览器'}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding IsChecked, ElementName=StorageGroup, Converter={StaticResource ShowGroup}}">
+                            <DockPanel Margin="0,0,0,8">
                                 <Button x:Name="ResetChatPath" DockPanel.Dock="Right" Click="ResetChatDirectory"
                                         Content="{DynamicResource '恢复默认'}" Padding="8,4"/>
                                 <Button DockPanel.Dock="Right" Click="OpenSessions" Content="{DynamicResource '打开历史目录'}" Padding="8,4"/>
@@ -195,7 +257,8 @@
                             </DockPanel>
                             <TextBlock Text="{DynamicResource '历史与图片保存在 sessions，独立工作区在 workspaces，临时截图在 temp。更改目录后重启迁移历史，原记录保留，已有项目路径不变。'}"
                                        FontSize="11" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0"/>
-                            <DockPanel Margin="0,22,0,0">
+                            <Border Height="1" Background="{DynamicResource Line}" Margin="0,22,0,16"/>
+                            <DockPanel>
                                 <Border Style="{StaticResource Segments}">
                                     <UniformGrid x:Name="Retention" Rows="1" AutomationProperties.Name="{DynamicResource '对话自动清理'}">
                                         <RadioButton Tag="0" Content="{DynamicResource '不清理'}" IsChecked="True"/>
@@ -211,21 +274,22 @@
                                        FontSize="11" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
                             <TextBlock Text="{DynamicResource '跳过置顶、使用中、运行中或有草稿的会话。'}"
                                        FontSize="11" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding IsChecked, ElementName=AlertsGroup, Converter={StaticResource ShowGroup}}">
+                            <CheckBox x:Name="Notifications" Content="{DynamicResource '桌面通知'}" FontSize="13" FontWeight="SemiBold" IsChecked="{Binding Notifications, Mode=OneTime}"/>
+                            <TextBlock Text="{DynamicResource 'PiLite 在后台时，任务栏图标也会亮起。'}" FontSize="11" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                            <StackPanel IsEnabled="{Binding IsChecked, ElementName=Notifications}">
+                                <CheckBox x:Name="NotifyComplete" Content="{DynamicResource '任务完成'}" IsChecked="{Binding NotifyComplete, Mode=OneTime}"/>
+                                <CheckBox x:Name="NotifyInput" Content="{DynamicResource '需要输入'}" IsChecked="{Binding NotifyInput, Mode=OneTime}"/>
+                            </StackPanel>
+                            <Border Height="1" Background="{DynamicResource Line}" Margin="0,18"/>
                             <TextBlock Text="{DynamicResource '提示'}" Style="{StaticResource Section}"/>
                             <CheckBox x:Name="CacheMiss" Content="{DynamicResource '缓存未命中'}" IsChecked="{Binding CacheMiss, Mode=OneTime}"/>
                             <CheckBox x:Name="CacheWarm" Content="{DynamicResource '缓存预热'}" IsChecked="{Binding CacheWarm, Mode=OneTime}"/>
                             <CheckBox x:Name="CompactionCost" Content="{DynamicResource '压缩费用'}" IsChecked="{Binding CompactionCost, Mode=OneTime}"/>
                             <CheckBox x:Name="DroppedReasoning" Content="{DynamicResource '推理被丢弃'}" IsChecked="{Binding DroppedReasoning, Mode=OneTime}"/>
-                            <TextBlock Text="{DynamicResource '侧边栏'}" Style="{StaticResource Section}"/>
-                            <DockPanel>
-                                <Border Style="{StaticResource Segments}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <RadioButton Content="{DynamicResource '会话下方'}" IsChecked="True"/>
-                                        <RadioButton x:Name="FilesTab" Content="{DynamicResource '单独标签页'}" IsChecked="{Binding FilesTab, Mode=OneTime}"/>
-                                    </StackPanel>
-                                </Border>
-                                <TextBlock Text="{DynamicResource '文件浏览器'}" VerticalAlignment="Center"/>
-                            </DockPanel>
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding IsChecked, ElementName=ToolsGroup, Converter={StaticResource ShowGroup}}">
                             <TextBlock Text="{DynamicResource '内置工具 · Pi'}" Style="{StaticResource Section}"/>
                             <Border Style="{StaticResource Segments}">
                                 <UniformGrid x:Name="Tools" Rows="1" TextElement.FontFamily="{DynamicResource MonoFont}" TextElement.FontWeight="{DynamicResource MonoWeight}">
@@ -250,60 +314,30 @@
                                 </UniformGrid>
                             </Border>
                             <TextBlock Text="{DynamicResource '搜索词会发送给 FreeSerp。网页获取会直接访问公开网址。'}" FontSize="11" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0"/>
-                            <TextBlock Text="{DynamicResource 'Shell 工具 · Pi'}" Style="{StaticResource Section}"/>
-                            <Border Background="{DynamicResource Paper}" CornerRadius="6" Padding="10,2" Margin="0,6,0,0">
-                                <CheckBox x:Name="UsePowerShell" Content="{DynamicResource '使用 PowerShell 替代 Bash'}" IsChecked="{Binding UsePowerShell, Mode=OneTime}"/>
-                            </Border>
-                            <CheckBox x:Name="Proxy" Content="{DynamicResource '网络代理'}" IsChecked="{Binding SystemProxy, Mode=OneTime}" Margin="0,22,0,4" FontSize="13" FontWeight="SemiBold"/>
+                            <CheckBox x:Name="UsePowerShell" Content="{DynamicResource '使用 PowerShell 替代 Bash'}" IsChecked="{Binding UsePowerShell, Mode=OneTime}" Margin="0,8,0,0"/>
+                            <Border Height="1" Background="{DynamicResource Line}" Margin="0,16,0,12"/>
+                            <CheckBox x:Name="Proxy" Content="{DynamicResource '网络代理'}" IsChecked="{Binding SystemProxy, Mode=OneTime}" Margin="0,0,0,4" FontSize="13" FontWeight="SemiBold"/>
                             <TextBox x:Name="ProxyUrl" Text="{Binding ProxyUrl, Mode=OneTime}" Padding="10,0" Height="36" VerticalContentAlignment="Center"
                                      Background="{DynamicResource Paper}" FontFamily="{DynamicResource MonoFont}" FontWeight="{DynamicResource MonoWeight}" IsEnabled="{Binding IsChecked, ElementName=Proxy}" AutomationProperties.Name="{DynamicResource '代理地址'}"/>
                             <TextBlock Text="{DynamicResource '留空使用系统代理。关闭后沿用命令行环境。'}" FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,6,0,0"/>
-                            <TextBlock Text="{DynamicResource '通知'}" Style="{StaticResource Section}"/>
-                            <CheckBox x:Name="Notifications" Content="{DynamicResource '桌面通知'}" IsChecked="{Binding Notifications, Mode=OneTime}"/>
-                            <StackPanel Margin="14,0,0,0" IsEnabled="{Binding IsChecked, ElementName=Notifications}">
-                                <CheckBox x:Name="NotifyComplete" Content="{DynamicResource '任务完成'}" IsChecked="{Binding NotifyComplete, Mode=OneTime}"/>
-                                <CheckBox x:Name="NotifyInput" Content="{DynamicResource '需要输入'}" IsChecked="{Binding NotifyInput, Mode=OneTime}"/>
                             </StackPanel>
-                            <TextBlock Text="{DynamicResource 'PiLite 在后台时，任务栏图标也会亮起。'}" FontSize="11" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0"/>
-                            <TextBlock Text="{DynamicResource '语言'}" Style="{StaticResource Section}"/>
-                            <StackPanel x:Name="Languages">
-                                <StackPanel.Resources>
-                                    <Style TargetType="RadioButton">
-                                        <Setter Property="FocusVisualStyle" Value="{StaticResource {x:Static SystemParameters.FocusVisualStyleKey}}"/>
-                                        <Setter Property="Cursor" Value="Hand"/>
-                                        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-                                        <Setter Property="Template">
-                                            <Setter.Value>
-                                                <ControlTemplate TargetType="RadioButton">
-                                                    <Border x:Name="Row" Padding="10,0" Background="Transparent" CornerRadius="{StaticResource HoverRadius}" Height="44" Margin="0,2">
-                                                        <DockPanel VerticalAlignment="Center">
-                                                            <TextBlock Text="{TemplateBinding Tag}" DockPanel.Dock="Right" FontFamily="{DynamicResource MonoFont}" FontWeight="{DynamicResource MonoWeight}" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
-                                                            <Border x:Name="Ring" BorderThickness="1" BorderBrush="{DynamicResource Line}" CornerRadius="8" Width="16" Height="16" Padding="3" Margin="0,0,10,0">
-                                                                <Ellipse x:Name="Dot"/>
-                                                            </Border>
-                                                            <ContentPresenter VerticalAlignment="Center"/>
-                                                        </DockPanel>
-                                                    </Border>
-                                                    <ControlTemplate.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
-                                                        <Trigger Property="IsChecked" Value="True">
-                                                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource Selected}"/>
-                                                            <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                                                            <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource Accent}"/>
-                                                        </Trigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Setter.Value>
-                                        </Setter>
-                                    </Style>
-                                </StackPanel.Resources>
-                                <RadioButton Content="English" Tag="en"/>
-                                <RadioButton Content="简体中文" Tag="zh-CN" IsChecked="True"/>
-                                <RadioButton Content="繁體中文" Tag="zh-TW"/>
+                            <StackPanel Visibility="{Binding IsChecked, ElementName=DisplayGroup, Converter={StaticResource ShowGroup}}">
+                            <p:Appearance x:Name="AppearancePanel"/>
+                            <Border Height="1" Background="{DynamicResource Line}" Margin="0,18"/>
+                            <DockPanel>
+                                <Border Style="{StaticResource Segments}">
+                                    <StackPanel x:Name="Languages" Orientation="Horizontal">
+                                        <RadioButton Content="English" Tag="en"/>
+                                        <RadioButton Content="简体中文" Tag="zh-CN" IsChecked="True"/>
+                                        <RadioButton Content="繁體中文" Tag="zh-TW"/>
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock Text="{DynamicResource '语言'}" VerticalAlignment="Center"/>
+                            </DockPanel>
                             </StackPanel>
                         </StackPanel>
-                    </StackPanel>
-                </ScrollViewer>
+                    </ScrollViewer>
+                </DockPanel>
                 <ScrollViewer x:Name="UsagePage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                     <StackPanel MaxWidth="746" Margin="26,20,26,10">
                         <Border x:Name="OverviewBox" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="15"

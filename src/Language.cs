@@ -32,6 +32,11 @@ internal static class UiLanguage
     {
         ["设置"] = ("設定", "Settings"),
         ["常规"] = ("一般", "General"),
+        ["外观与语言"] = ("外觀與語言", "Display & language"),
+        ["存储与清理"] = ("儲存與清理", "Storage & cleanup"),
+        ["通知与提示"] = ("通知與提示", "Notifications & alerts"),
+        ["工具与网络"] = ("工具與網路", "Tools & network"),
+        ["侧边栏文件浏览器"] = ("側邊欄檔案瀏覽器", "Sidebar file browser"),
         ["关于"] = ("關於", "About"),
         ["基于 Pi 的开源 Windows 编程助手"] = ("基於 Pi 的開源 Windows 程式設計助手", "An open-source coding assistant for Windows, powered by Pi"),
         ["构建"] = ("建置", "Build"),

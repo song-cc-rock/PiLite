@@ -8,15 +8,7 @@
         <ControlTemplate x:Key="ImagePreviewTemplate" TargetType="Button">
             <Grid Background="Transparent">
                 <ContentPresenter/>
-                <p:Icon x:Name="Eye" Kind="eye" IsHitTestVisible="False" Visibility="Hidden" Width="16" Height="16" Stroke="White"
-                        HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <p:Icon.Effect><DropShadowEffect ShadowDepth="0" BlurRadius="3" Color="Black"/></p:Icon.Effect>
-                </p:Icon>
             </Grid>
-            <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Eye" Property="Visibility" Value="Visible"/></Trigger>
-                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Eye" Property="Visibility" Value="Visible"/></Trigger>
-            </ControlTemplate.Triggers>
         </ControlTemplate>
         <Style x:Key="RemoveImage" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Width" Value="20"/>
@@ -59,45 +51,22 @@
             <Setter Property="Margin" Value="-6,0,0,0"/>
             <Setter Property="ResizeBehavior" Value="PreviousAndCurrent"/>
             <Setter Property="KeyboardIncrement" Value="12"/>
-            <Setter Property="FocusVisualStyle">
-                <Setter.Value>
-                    <Style TargetType="Control">
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate>
-                                    <Border Width="2" Background="{DynamicResource Accent}" IsHitTestVisible="False"/>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </Setter.Value>
-            </Setter>
+            <Setter Property="Cursor" Value="{StaticResource ColumnDrag}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource {x:Static SystemParameters.FocusVisualStyleKey}}"/>
             <EventSetter Event="MouseDoubleClick" Handler="ResetDivider"/>
             <EventSetter Event="PreviewKeyDown" Handler="DividerKey"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="GridSplitter">
-                        <Grid Background="Transparent">
-                            <Border x:Name="Grip" Width="2" Background="{DynamicResource Accent}" Opacity="0"/>
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="ResizeDirection" Value="Rows">
-                                <Setter TargetName="Grip" Property="Width" Value="Auto"/>
-                                <Setter TargetName="Grip" Property="Height" Value="2"/>
-                            </Trigger>
-                            <MultiTrigger>
-                                <MultiTrigger.Conditions>
-                                    <Condition Property="ResizeDirection" Value="Rows"/>
-                                    <Condition Property="IsKeyboardFocused" Value="True"/>
-                                </MultiTrigger.Conditions>
-                                <Setter TargetName="Grip" Property="Opacity" Value=".65"/>
-                            </MultiTrigger>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Grip" Property="Opacity" Value=".65"/></Trigger>
-                            <Trigger Property="IsDragging" Value="True"><Setter TargetName="Grip" Property="Opacity" Value="1"/></Trigger>
-                        </ControlTemplate.Triggers>
+                        <Border Background="Transparent"/>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <Trigger Property="ResizeDirection" Value="Rows">
+                    <Setter Property="Cursor" Value="{StaticResource RowDrag}"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
     </Window.Resources>
     <WindowChrome.WindowChrome>
@@ -170,7 +139,7 @@
                         <p:Workspace Grid.Row="1" x:Name="Tree" Visibility="Collapsed"/>
                         <GridSplitter Grid.Row="1" x:Name="TreeDivider" Style="{StaticResource PaneDivider}" Visibility="Collapsed"
                                       ResizeDirection="Rows" HorizontalAlignment="Stretch" VerticalAlignment="Top" Width="Auto"
-                                      Height="10" Margin="0,-5,0,0" FocusVisualStyle="{x:Null}"
+                                      Height="10" Margin="0,-5,0,0"
                                       AutomationProperties.Name="{DynamicResource '调整文件区高度'}"/>
                     </Grid>
                 </DockPanel>
@@ -360,8 +329,9 @@
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
                                     <StackPanel.Resources>
                                         <Style TargetType="Button">
-                                            <Setter Property="Width" Value="34"/>
-                                            <Setter Property="Height" Value="34"/>
+                                            <Setter Property="Width" Value="30"/>
+                                            <Setter Property="Height" Value="30"/>
+                                            <Setter Property="Margin" Value="0,2"/>
                                             <Setter Property="Cursor" Value="Hand"/>
                                             <Setter Property="Template">
                                                 <Setter.Value>
@@ -381,11 +351,11 @@
                                         </Style>
                                     </StackPanel.Resources>
                                     <Button x:Name="Send" Click="Submit" IsEnabled="False" ToolTip="{DynamicResource '发送'}" AutomationProperties.Name="{DynamicResource '发送'}">
-                                        <Path Width="18" Height="18" Data="M9 16V2 M3 8L9 2 15 8" StrokeThickness="2.2" Stroke="{DynamicResource OnAccent}"
+                                        <Path Width="16" Height="16" Data="M8 14V2 M3 7L8 2 13 7" StrokeThickness="2" Stroke="{DynamicResource OnAccent}"
                                               StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                     </Button>
                                     <Button x:Name="Stop" Click="Interrupt" Visibility="Collapsed" ToolTip="{DynamicResource '停止'}" AutomationProperties.Name="{DynamicResource '停止'}">
-                                        <Rectangle Width="11" Height="11" RadiusX="2" RadiusY="2" Fill="{DynamicResource OnAccent}"/>
+                                        <Rectangle Width="10" Height="10" RadiusX="2" RadiusY="2" Fill="{DynamicResource OnAccent}"/>
                                     </Button>
                                 </StackPanel>
                                 <Grid Margin="0,0,8,0">

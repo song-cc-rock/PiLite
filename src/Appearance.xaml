@@ -88,7 +88,7 @@
                                 </Track.DecreaseRepeatButton>
                                 <Track.IncreaseRepeatButton><RepeatButton Focusable="False" Opacity="0" Command="Slider.IncreaseLarge"/></Track.IncreaseRepeatButton>
                                 <Track.Thumb>
-                                    <Thumb Width="16" Cursor="Hand">
+                                    <Thumb Width="16" Cursor="{StaticResource ColumnDrag}">
                                         <Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Fill="{DynamicResource Accent}"/></ControlTemplate></Thumb.Template>
                                     </Thumb>
                                 </Track.Thumb>
