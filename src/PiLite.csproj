@@ -22,6 +22,6 @@
     <Resource Include="..\assets\PiTaskbar.ico" Link="PiTaskbar.ico" />
     <None Include="..\assets\PiTaskbar.ico" Link="PiTaskbar.ico" CopyToOutputDirectory="PreserveNewest" />
     <Resource Include="..\assets\*.ttf" Link="Fonts\%(Filename)%(Extension)" />
-    <Content Include="..\runtime\*.mjs" Link="runtime\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\runtime\*.mjs" Link="runtime\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Always" />
   </ItemGroup>
 </Project>

@@ -40,6 +40,9 @@ internal abstract class Agent : IDisposable
         };
         start.Environment["PI_CODING_AGENT_SESSION_DIR"] = Preferences.SessionsPath;
         start.Environment["PILITE_APPROVAL"] = Approval;
+        var subagents = Options.Subagents.For(cwd);
+        start.Environment.Remove("PILITE_SUBAGENTS");
+        if (subagents.Enabled) start.Environment["PILITE_SUBAGENTS"] = subagents.Payload(Options.Disabled);
         // 长驻会话让 V8 优先节省内存，不硬性限制大上下文的堆大小。
         start.ArgumentList.Add("--optimize-for-size");
         start.ArgumentList.Add(Path.Combine(Runtime, "session.mjs"));

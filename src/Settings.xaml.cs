@@ -42,8 +42,14 @@ internal sealed partial class Settings : UserControl
         ModelPanel.Visibility = tab == Models ? Visibility.Visible : Visibility.Collapsed;
         SkillPanel.Visibility = tab == SkillsTab ? Visibility.Visible : Visibility.Collapsed;
         PreviewPanel.Visibility = preview ? Visibility.Visible : Visibility.Collapsed;
+        AgentPanel.Visibility = tab == AgentsTab ? Visibility.Visible : Visibility.Collapsed;
         Apply.Visibility = tab == SkillsTab || preview ? Visibility.Collapsed : Visibility.Visible;
-        if (preview)
+        if (tab == AgentsTab)
+        {
+            Hint.Text = UiLanguage.T("保存后下次请求生效。子代理继承主会话的工具限制和审批规则，独立消耗 Token。");
+            AgentPanel.Content ??= AgentEditor();
+        }
+        else if (preview)
         {
             Hint.Text = UiLanguage.T("界面预览 · 此版本不会执行操作或更改配置。");
             PreviewPanel.Content = PreviewPages.Panel(page);
@@ -128,6 +134,8 @@ internal sealed partial class Settings : UserControl
                 Hint.Text = UiLanguage.T("请填写 HTTP 或 HTTPS 代理地址，不含账号、密码、路径或参数。");
                 return;
             }
+            agentDraft?.Global.Validate();
+            if (agentDraft != null && root != null) agentDraft.For(root).Validate();
             if (ModelPanel.Content is ModelPanel panel) panel.ApplyTo(options);
             options.ExpandSteps = ExpandSteps.IsChecked == true;
             options.ExpandThinking = ExpandThinking.IsChecked == true;
@@ -160,9 +168,12 @@ internal sealed partial class Settings : UserControl
             options.Fonts = AppearancePanel.SelectedFonts;
             options.ChatDirectory = ChatPath.Text;
             options.RetentionDays = int.Parse((string)retention.Tag);
+            var previousAgents = options.Subagents;
+            if (agentDraft != null) options.Subagents = agentDraft;
             try { options.Save(Theme.Current); }
             catch
             {
+                options.Subagents = previousAgents;
                 (options.ChatDirectory, options.RetentionDays, options.Fonts, options.Tools, options.WebTools) = previous;
                 throw;
             }

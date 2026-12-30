@@ -124,6 +124,7 @@ internal sealed class Preferences
     public string[] Tools { get; set; } = [.. DefaultTools];
     public string[] WebTools { get; set; } = ["web_search", "web_fetch"];
     internal IEnumerable<string> EnabledTools => Tools.Concat(WebTools);
+    public SubagentSettings Subagents { get; set; } = new();
     public bool UsePowerShell { get; set; }
     public bool Notifications { get; set; }
     public bool NotifyComplete { get; set; } = true;

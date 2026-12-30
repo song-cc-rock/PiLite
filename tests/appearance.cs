@@ -309,6 +309,32 @@ class AppearanceTest
         var settings = Children(window).OfType<Button>().Single(b => Equals(b.ToolTip, window.FindResource("设置 (Ctrl+,)")));
         settings.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var page = (FrameworkElement)((Border)window.FindName("Overlay")).Child;
+        var agentsTab = (RadioButton)page.FindName("AgentsTab");
+        agentsTab.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var agentPanel = (FrameworkElement)((ContentControl)page.FindName("AgentPanel")).Content;
+        agentPanel.Measure(new Size(1060, 500));
+        agentPanel.Arrange(new Rect(0, 0, 1060, 500));
+        var agentLabels = Children(agentPanel).OfType<TextBlock>().Select(t => t.Text).ToList();
+        if (!new[] { "Explore", "General Purpose", "Plan" }.All(agentLabels.Contains) ||
+            ((Button)page.FindName("Apply")).Visibility != Visibility.Visible)
+            throw new Exception("子代理设置应使用英文内置名称并提供保存按钮");
+        var duplicate = Children(agentPanel).OfType<Button>().Single(b => Equals(b.Content, window.FindResource("创建副本")));
+        duplicate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        agentPanel.UpdateLayout();
+        if (!Children(agentPanel).OfType<TextBox>().Any(t => !t.IsReadOnly && t.Text == "Explore 1"))
+            throw new Exception("内置子代理应可复制为独立可编辑配置");
+        var draft = page.GetType().GetField("agentDraft", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(page)!;
+        var global = draft.GetType().GetProperty("Global")!.GetValue(draft)!;
+        var projects = (System.Collections.IDictionary)draft.GetType().GetProperty("Projects")!.GetValue(draft)!;
+        var projectConfig = JsonSerializer.Deserialize(JsonSerializer.Serialize(global), global.GetType())!;
+        global.GetType().GetProperty("Enabled")!.SetValue(global, false);
+        projectConfig.GetType().GetProperty("Enabled")!.SetValue(projectConfig, true);
+        projects[@"D:\PROJECT"] = projectConfig;
+        var restored = JsonSerializer.Deserialize(JsonSerializer.Serialize(draft), draft.GetType())!;
+        bool ActiveFor(string path) => (bool)global.GetType().GetProperty("Enabled")!.GetValue(
+            restored.GetType().GetMethod("For", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(restored, [path]))!;
+        if (!ActiveFor(@"D:\Project") || ActiveFor(@"D:\Other")) throw new Exception("子代理项目覆盖不应影响全局配置");
+        ((RadioButton)page.FindName("General")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var years = (ComboBox)page.FindName("YearPicker");
         var plot = (Canvas)page.FindName("ActivityPlot");
         years.ItemsSource = new[] { 2026 };
@@ -382,6 +408,13 @@ class AppearanceTest
         if (!status.Text.Contains("git status") || status.Text.Contains("read"))
             throw new Exception("并行读取结束后应显示仍在运行的命令");
         end.Invoke(window, ["1"]);
+        start.Invoke(window, ["job", "Agent\nExplore · test"]);
+        var rows = (Panel)window.FindName("SubagentRows");
+        if (rows.Children.Count != 1) throw new Exception("子代理应有独立进度行");
+        start.Invoke(window, ["job", "Agent\nExplore · 25 tokens\nread a.cs"]);
+        if (rows.Children.Count != 1) throw new Exception("子代理进度更新不应重复创建任务");
+        end.Invoke(window, ["job"]);
+        if (rows.Children.Count != 0) throw new Exception("子代理结束后应清除进度行");
         busy.SetValue(window, false);
         if (status.Text != (string)window.FindResource("等待模型响应…")) throw new Exception("命令结束后应清除工具状态");
         var tray = typeof(MainWindow).GetMethod("TrayMenu", flags) ?? throw new Exception("缺少托盘菜单");

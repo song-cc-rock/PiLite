@@ -24,6 +24,12 @@ PiLite saves chats locally and sends requests to your chosen model provider. App
 
 Before updating, right-click the tray icon and choose **Quit PiLite**. Updates keep your settings and chats.
 
+## Subagents
+
+Enable **Settings → Subagents** and save globally or for the current project. Try “Use two Explore agents to inspect the frontend and backend separately, then ask Plan for an implementation plan.” The main model decides when to call `Agent`.
+
+**Explore** and **Plan** are read-only. **General Purpose** can make changes. Duplicate a role to customize its instructions, model, reasoning effort and tools. Workers inherit the parent’s tool restrictions and approval rules and cannot delegate recursively. They have separate contexts and token usage but share the working directory, so avoid overlapping writes. Each session runs up to three workers by default (adjustable from 1 to 10); additional tasks queue. Expand a progress row to see tools or stop a worker individually.
+
 ## Codex Desktop × PiLite
 
 GPT-6.3 Astra · `medium` · 1 run per client · 0 tool calls · [build.ps1](https://github.com/song-cc-rock/PiLite/blob/fab44da37e8d520e046bd627cd1fc6f8fb366e8e/build.ps1) · [单次实测与估算方法](README.zh-CN.md#同题实测)

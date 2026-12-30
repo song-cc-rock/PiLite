@@ -73,7 +73,7 @@
                         <RadioButton x:Name="SkillsTab" Click="SelectTab">
                             <StackPanel Orientation="Horizontal"><p:Icon Kind="layers" Margin="0,0,6,0"/><TextBlock Text="{DynamicResource '技能'}"/></StackPanel>
                         </RadioButton>
-                        <RadioButton x:Name="AgentsTab" Click="SelectTab" Tag="3">
+                        <RadioButton x:Name="AgentsTab" Click="SelectTab">
                             <StackPanel Orientation="Horizontal"><p:Icon Kind="bot" Margin="0,0,6,0"/><TextBlock Text="{DynamicResource '子代理'}"/></StackPanel>
                         </RadioButton>
                         <RadioButton x:Name="PluginsTab" Click="SelectTab" Tag="4">
@@ -363,6 +363,7 @@
                 </ScrollViewer>
                 <ContentControl x:Name="ModelPanel" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="Collapsed"/>
                 <ContentControl x:Name="SkillPanel" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="Collapsed"/>
+                <ContentControl x:Name="AgentPanel" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="Collapsed"/>
                 <ContentControl x:Name="PreviewPanel" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="Collapsed"/>
             </Grid>
         </DockPanel>

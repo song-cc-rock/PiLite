@@ -11,6 +11,7 @@ internal sealed record ModelCatalog(ModelInfo[] Available, ModelInfo[] Builtins,
 internal sealed class PiAgent : Agent
 {
     readonly Dictionary<string, string> tools = [];
+    string processRoot = "";
     volatile bool approved, running;
     int stopVersion;
     string? currentModel, currentEffort, lastError;
@@ -66,6 +67,7 @@ internal sealed class PiAgent : Agent
         else args.AddRange(["--tools", string.Join(',', enabled)]);
         if (Options.CacheMiss) args.Add("--cache-miss");
         if (sessionId != null) args.AddRange(["--session", sessionId]);
+        processRoot = cwd;
         Start(cwd, [.. args]);
         Emit("session", await ReadSessionAsync());
         var models = (await RequestAsync("get_available_models")).GetProperty("models");
@@ -260,6 +262,15 @@ internal sealed class PiAgent : Agent
                 tools[id] = ToolInput(message.GetProperty("args"));
                 Emit("toolStart", id, Field(message, "toolName") + "\n" + tools[id]);
                 break;
+            case "tool_execution_update" when Field(message, "toolName") == "Agent":
+                var job = Field(message, "toolCallId")!;
+                if (tools.TryGetValue(job, out var task) && message.GetProperty("partialResult").TryGetProperty("details", out var progress))
+                {
+                    var status = UiLanguage.T(Field(progress, "status") ?? "");
+                    var trace = string.Join('\n', progress.GetProperty("trace").EnumerateArray().Select(t => t.GetString()));
+                    Emit("toolStart", job, $"Agent\n{status} · {Field(progress, "tokens")} tokens · {task.ReplaceLineEndings(" ")}\n{trace}");
+                }
+                break;
             case "tool_execution_end":
                 // 并行工具分别结束，toolResult 要等整批执行完才按调用顺序送达。
                 Emit("toolEnd", Field(message, "toolCallId")!);
@@ -308,7 +319,11 @@ internal sealed class PiAgent : Agent
         }
     }
 
-    static string ToolInput(JsonElement args) =>
+    internal Task StopSubagent(string id) => WriteAsync(new { type = "extension_ui_response", id = "pilite-stop:" + id });
+
+    string ToolInput(JsonElement args) =>
+        Field(args, "agent") is string role && Field(args, "task") is string task
+            ? (Options.Subagents.For(processRoot).Roles.Find(r => r.Id == role)?.Label ?? role) + " · " + task :
         Field(args, "command") ?? Field(args, "path") ?? Field(args, "pattern") ?? Field(args, "query") ?? Field(args, "url") ?? "";
 
     void ShowReasoning(JsonElement message, JsonElement content, bool history, Action<string, string, string?> output)
@@ -363,6 +378,9 @@ internal sealed class PiAgent : Agent
             static string Limit(string value, int max) => value.Length > max ? value[..max] + "…" : value;
             tools.Remove(Field(message, "toolCallId")!, out var detail);
             var title = Field(message, "toolName") ?? "工具";
+            if (title == "Agent" && Value("details") is { ValueKind: JsonValueKind.Object } info &&
+                info.TryGetProperty("trace", out var trace) && trace.ValueKind == JsonValueKind.Array && trace.GetArrayLength() > 0)
+                text += "\n\n" + string.Join('\n', trace.EnumerateArray().Select(t => t.ToString()));
             bool isError = message.GetProperty("isError").GetBoolean();
             output("meta", JsonSerializer.Serialize(new
             {

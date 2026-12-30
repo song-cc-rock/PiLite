@@ -516,7 +516,11 @@ public partial class MainWindow : Window
 
     void ShowSettings(object sender, RoutedEventArgs e)
     {
-        var settings = new Settings(state, active?.Root, sender == Model);
+        var settings = new Settings(state, active?.Root, sender == Model) {
+            AgentModels = EnabledModels.Concat(state.Providers.SelectMany(p => p.Models.Select(m => p.Id + "/" + m)))
+                .Where(m => !state.Disabled.Contains(m)).Distinct().ToArray(), Independent = active?.Independent == true
+        };
+        var previousAgents = System.Text.Json.JsonSerializer.Serialize(state.Subagents);
         int retention = state.RetentionDays;
         var fonts = state.Fonts;
         var previous = EngineSettings();
@@ -537,7 +541,8 @@ public partial class MainWindow : Window
                 RebuildList();
                 UpdateHeading();
                 ShowSide(ProjectList.Visibility != Visibility.Visible);
-                reconnect |= previous != EngineSettings() || settings.ModelPanel.Content != null;
+                reconnect |= previous != EngineSettings() || settings.ModelPanel.Content != null ||
+                    previousAgents != System.Text.Json.JsonSerializer.Serialize(state.Subagents);
                 if (reconnect) foreach (var chat in background.Values) chat.Reconnect = true;
                 if (reconnect && !busy && !connecting)
                 {

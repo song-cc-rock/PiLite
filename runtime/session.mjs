@@ -20,6 +20,8 @@ import approval from "./approval.mjs"
 import { webTools } from "./web.mjs"
 
 // 在加载项目资源前取出临时密钥，只交给 Pi 的进程内凭据存储。
+const subagents = JSON.parse(process.env.PILITE_SUBAGENTS || "null")
+delete process.env.PILITE_SUBAGENTS
 const keys = new Map()
 const providers = [JSON.parse(process.env.PILITE_PROVIDER || "[]")].flat()
 delete process.env.PILITE_PROVIDER
@@ -101,9 +103,16 @@ const runtime = await createAgentSessionRuntime(async ({ cwd, sessionManager, se
     }
   })
   for (const [id, key] of keys) await modelRuntime.setRuntimeApiKey(id, key)
+  const customTools = webTools.filter(tool => args.tools?.includes(tool.name))
+  let tools = args.tools
+  if (subagents?.Enabled && !args.noTools && tools?.length) {
+    const { agentTool } = await import("./subagents.mjs")
+    const delegate = agentTool(subagents, () => created.session.agent, modelRuntime)
+    if (delegate) { customTools.push(delegate); tools = [...tools, delegate.name] }
+  }
   const created = await createAgentSessionFromServices({
-    services, sessionManager, sessionStartEvent, tools: args.tools, noTools: args.noTools ? "all" : undefined,
-    customTools: webTools.filter(tool => args.tools?.includes(tool.name))
+    services, sessionManager, sessionStartEvent, tools, noTools: args.noTools ? "all" : undefined,
+    customTools
   })
   return { ...created, services, diagnostics: services.diagnostics }
 }, { cwd, agentDir, sessionManager })
