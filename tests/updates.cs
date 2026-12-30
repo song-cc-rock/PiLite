@@ -4,6 +4,9 @@
 #:project ../src/PiLite.csproj
 
 using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Reflection;
 using System.Security.Cryptography;
 using PiLite;
@@ -47,7 +50,57 @@ foreach (bool restart in new[] { false, true })
         start.Environment["PILITE_UPDATE_RESTART"] != (restart ? "1" : "0"))
         throw new Exception("安装程序未收到正确的安装目录和重启选项");
 }
+// 模拟发布服务器，实际取消一次传输，校验续传位置和完整内容。
+var payload = new byte[256 * 1024];
+new Random(42).NextBytes(payload);
+var release = Parse($"{Convert.ToHexStringLower(SHA256.HashData(payload))}  {name}")!;
+using var partial = new MemoryStream();
+using var pause = new CancellationTokenSource();
+async Task Download(Func<HttpRequestMessage, HttpResponseMessage> reply, Action<int> report, CancellationToken token)
+{
+    using var client = new HttpClient(new FakeRelease(reply));
+    await (Task)type.GetMethod("Download")!.Invoke(release, [client, partial, report, token])!;
+}
+try
+{
+    await Download(_ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(payload) },
+        p => { if (p == 50) pause.Cancel(); }, pause.Token);
+    throw new Exception("未暂停下载");
+}
+catch (OperationCanceledException) when (pause.IsCancellationRequested) { }
+int offset = payload.Length / 2;
+if (partial.Length != offset) throw new Exception("暂停没有保留断点");
+var reports = new List<int>();
+await Download(request =>
+{
+    if (request.Headers.Range?.Ranges.Single().From != offset) throw new Exception("续传起点错误");
+    var content = new ByteArrayContent(payload[offset..]);
+    content.Headers.ContentRange = new ContentRangeHeaderValue(offset, payload.Length - 1, payload.Length);
+    return new(HttpStatusCode.PartialContent) { Content = content };
+}, reports.Add, default);
+if (reports.First() != 50 || reports.Last() != 100 || !partial.ToArray().SequenceEqual(payload)) throw new Exception("续传进度或内容错误");
+partial.SetLength(offset);
+await Download(_ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(payload) }, _ => { }, default);
+if (!partial.ToArray().SequenceEqual(payload)) throw new Exception("忽略 Range 时应重下完整文件");
+using (var client = new HttpClient(new FakeRelease(request =>
+{
+    if (request.RequestUri?.AbsoluteUri != releases + "latest/download/SHA256SUMS.txt" || request.Headers.CacheControl?.NoCache != true)
+        throw new Exception("恢复下载前应重新检查最新版本");
+    return new(HttpStatusCode.OK) { Content = new StringContent(checksum.Replace("99.10.2", "99.10.3")) };
+})))
+{
+    var check = (Task)type.GetMethod("FetchLatest")!.Invoke(null, [client, CancellationToken.None])!;
+    await check;
+    if (!Equals(check.GetType().GetProperty("Result")!.GetValue(check), Parse(checksum.Replace("99.10.2", "99.10.3"))))
+        throw new Exception("未识别暂停期间发布的新版本");
+}
+Console.WriteLine("暂停、断点续传、完整下载回退及新版检查通过");
 await Verify("PiLite");
 try { await Verify("被更改"); }
 catch (InvalidDataException) { Console.WriteLine("正式版本、安装包地址和 SHA256 校验通过"); return; }
 throw new Exception("未拒绝被更改的安装包");
+
+sealed class FakeRelease(Func<HttpRequestMessage, HttpResponseMessage> reply) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) => Task.FromResult(reply(request));
+}

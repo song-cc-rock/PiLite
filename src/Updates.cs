@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Windows;
@@ -46,26 +48,57 @@ internal sealed record AppUpdate(Version Number, string Digest = "")
         return start;
     }
 
-    public async Task Download(HttpClient client, Action<int> status, CancellationToken token)
+    public static async Task<AppUpdate?> FetchLatest(HttpClient client, CancellationToken token)
     {
-        using var response = await client.GetAsync(DownloadUrl, HttpCompletionOption.ResponseHeadersRead, token);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        using var request = new HttpRequestMessage(HttpMethod.Get, Latest);
+        request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true };
+        using var response = await client.SendAsync(request, timeout.Token);
         response.EnsureSuccessStatusCode();
+        return Parse(await response.Content.ReadAsStringAsync(timeout.Token));
+    }
+
+    public async Task Download(HttpClient client, Stream output, Action<int> status, CancellationToken token)
+    {
+        long offset = output.Length;
+        using var request = new HttpRequestMessage(HttpMethod.Get, DownloadUrl);
+        if (offset > 0) request.Headers.Range = new RangeHeaderValue(offset, null);
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+        if (offset > 0 && response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+        {
+            output.SetLength(0);
+            await Download(client, output, status, token);
+            return;
+        }
+        response.EnsureSuccessStatusCode();
+        var headers = response.Content.Headers;
+        long? total = headers.ContentLength;
+        if (response.StatusCode == HttpStatusCode.PartialContent)
+        {
+            var range = headers.ContentRange;
+            if (range?.Unit != "bytes" || range.From != offset || range.Length == null || range.To != range.Length - 1)
+                throw new InvalidDataException(UiLanguage.T("下载范围不匹配，请重试。"));
+            total = range.Length;
+        }
+        else output.SetLength(0); // 不支持 Range 的服务器返回完整文件，不能追加到断点后。
+        output.Position = output.Length;
         await using var input = await response.Content.ReadAsStreamAsync(token);
-        Directory.CreateDirectory(Path.GetDirectoryName(Package)!);
-        File.Delete(Package);
-        await using var output = new FileStream(Package, FileMode.CreateNew, FileAccess.Write, FileShare.None, 8192, true);
         byte[] buffer = new byte[128 * 1024];
         int last = -1;
-        int read;
-        while ((read = await input.ReadAsync(buffer, token)) > 0)
+        while (true)
         {
-            await output.WriteAsync(buffer.AsMemory(0, read), token);
-            if (response.Content.Headers.ContentLength is long total && total > 0)
+            if (total > 0)
             {
-                int percent = (int)(output.Position * 100 / total);
+                int percent = (int)(output.Position * 100 / total.Value);
                 if (percent != last) status(percent);
                 last = percent;
             }
+            token.ThrowIfCancellationRequested();
+            int read = await input.ReadAsync(buffer, token);
+            if (read == 0) break;
+            // 已读到的块写完再暂停，断点始终对应完整落盘的数据。
+            await output.WriteAsync(buffer.AsMemory(0, read));
         }
     }
 
@@ -81,6 +114,9 @@ public partial class MainWindow
 {
     bool downloadingUpdate, restartAfterUpdate;
     AppUpdate? availableUpdate, pendingUpdate;
+    CancellationTokenSource? pauseDownload;
+    FileStream? partialUpdate;
+    int? downloadPercent;
 
     HttpClient UpdateClient()
     {
@@ -96,7 +132,12 @@ public partial class MainWindow
     {
         Loaded -= StartUpdateChecks;
         using var stop = new CancellationTokenSource();
-        void Stop(object? sender, EventArgs e) => stop.Cancel();
+        void Stop(object? sender, EventArgs e)
+        {
+            stop.Cancel();
+            pauseDownload?.Cancel();
+            if (!downloadingUpdate) DiscardPartial();
+        }
         Closed += Stop;
         try
         {
@@ -110,10 +151,10 @@ public partial class MainWindow
                     if (!downloadingUpdate)
                     {
                         using var client = UpdateClient();
-                        client.Timeout = TimeSpan.FromSeconds(30);
-                        var update = AppUpdate.Parse(await client.GetStringAsync(AppUpdate.Latest, stop.Token));
+                        var previous = availableUpdate;
+                        var update = await AppUpdate.FetchLatest(client, stop.Token);
                         // 检查期间用户可能已点击上次发现的版本，不能覆盖下载状态。
-                        if (!downloadingUpdate && pendingUpdate == null && !stop.IsCancellationRequested)
+                        if (previous == availableUpdate && !downloadingUpdate && pendingUpdate == null && !stop.IsCancellationRequested)
                             ShowAvailableUpdate(update);
                     }
                 }
@@ -132,12 +173,30 @@ public partial class MainWindow
     void ShowAvailableUpdate(AppUpdate? update)
     {
         if (availableUpdate == update) return;
+        DiscardPartial();
+        ResetUpdateRing();
         availableUpdate = update;
         ReviewUpdate.Visibility = update == null ? Visibility.Collapsed : Visibility.Visible;
         if (update == null) return;
         UpdateMark.Data = Geometry.Parse("M10 5.5V14 M6.5 10.5L10 14L13.5 10.5");
         ReviewUpdate.SetResourceReference(ForegroundProperty, "Muted");
         UpdateHint("下载更新");
+    }
+
+    void DiscardPartial()
+    {
+        downloadPercent = null;
+        if (partialUpdate is not { } file) return;
+        partialUpdate = null;
+        try { file.Dispose(); } catch (IOException) { }
+        RemovePackage(file.Name);
+    }
+
+    void ResetUpdateRing()
+    {
+        UpdateRing.RenderTransform.BeginAnimation(RotateTransform.AngleProperty, null);
+        UpdateRing.Visibility = Visibility.Collapsed;
+        UpdateTrack.Opacity = 1;
     }
 
     static void RemovePackage(string path)
@@ -156,7 +215,9 @@ public partial class MainWindow
 
     void UpdateProgress(string stage, int? percent = null)
     {
-        UpdateHint(stage, percent == null ? null : $"{percent}%");
+        string? detail = percent == null ? null : $"{percent}%";
+        if (pauseDownload != null) detail = (detail == null ? "" : detail + " · ") + UiLanguage.T("点击暂停");
+        UpdateHint(stage, detail);
         UpdateTrack.Opacity = .22;
         UpdateRing.Visibility = Visibility.Visible;
         var rotation = (RotateTransform)UpdateRing.RenderTransform;
@@ -170,22 +231,51 @@ public partial class MainWindow
 
     async void DownloadUpdate(object sender, RoutedEventArgs e)
     {
-        if (!IsLoaded || downloadingUpdate || availableUpdate is not { } update) return;
+        if (!IsLoaded || availableUpdate == null) return;
+        if (downloadingUpdate) { pauseDownload?.Cancel(); return; }
         if (pendingUpdate != null) { PromptUpdate(); return; }
         downloadingUpdate = true;
+        using var pause = new CancellationTokenSource();
+        string? error = null;
         UpdateMark.Data = Geometry.Parse("M10 5.5V14 M6.5 10.5L10 14L13.5 10.5");
         ReviewUpdate.SetResourceReference(ForegroundProperty, "Muted");
-        UpdateProgress("正在下载");
+        UpdateProgress("正在检查…");
         string? package = null;
         FileStream? file = null;
         try
         {
             using var client = UpdateClient();
             var dir = AppUpdate.InstallDirectory() ?? throw new InvalidOperationException(UiLanguage.T("请从已登记的安装目录启动 PiLite 后再更新。"));
-            package = update.Package;
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
-            await update.Download(client, percent => UpdateProgress("正在下载", percent), timeout.Token);
+            // 点击下载或继续时立即刷新正式版；版本或校验值变化时丢弃旧断点。
+            var update = await AppUpdate.FetchLatest(client, pause.Token);
+            if (!IsLoaded) return;
+            ShowAvailableUpdate(update);
+            if (update == null) return;
+            if (partialUpdate == null)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(update.Package)!);
+                var path = update.Package + ".part";
+                File.Delete(path);
+                partialUpdate = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 8192, true);
+            }
+            pauseDownload = pause;
+            UpdateMark.Data = Geometry.Parse("M8 6.5V13.5 M12 6.5V13.5");
+            UpdateProgress("正在下载", downloadPercent);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(pause.Token);
+            timeout.CancelAfter(TimeSpan.FromMinutes(10));
+            await update.Download(client, partialUpdate, percent =>
+            {
+                downloadPercent = percent;
+                UpdateProgress("正在下载", percent);
+            }, timeout.Token);
+            pause.Token.ThrowIfCancellationRequested();
+            pauseDownload = null;
+            UpdateMark.Data = Geometry.Parse("M10 5.5V14 M6.5 10.5L10 14L13.5 10.5");
             UpdateProgress("正在校验…");
+            await partialUpdate.DisposeAsync();
+            File.Move(partialUpdate.Name, update.Package, true);
+            partialUpdate = null;
+            package = update.Package;
             file = File.OpenRead(package);
             await update.Verify(file);
             if (!IsLoaded) return;
@@ -196,10 +286,15 @@ public partial class MainWindow
             ReviewUpdate.SetResourceReference(ForegroundProperty, "Accent");
             UpdateHint("更新已就绪");
         }
+        catch (OperationCanceledException) when (pause.IsCancellationRequested)
+        {
+            // 主动暂停不是下载失败，保留同版本断点和进度环。
+        }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or InvalidDataException
             or UnauthorizedAccessException or InvalidOperationException or Win32Exception)
         {
-            var message = ex switch
+            if (partialUpdate?.CanWrite == false || (pauseDownload != null && ex is InvalidDataException)) DiscardPartial();
+            error = ex switch
             {
                 HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound } => UiLanguage.T("未找到对应的安装包或校验文件。"),
                 HttpRequestException { StatusCode: { } code } => string.Format(UiLanguage.T("GitHub 请求失败（{0}）。请稍后重试，或从仓库的 Releases 页面手动下载。"), (int)code),
@@ -208,16 +303,23 @@ public partial class MainWindow
             };
             UpdateMark.Data = Geometry.Parse("M10 5.5V11 M10 14V14.2");
             ReviewUpdate.SetResourceReference(ForegroundProperty, "Danger");
-            UpdateHint("更新失败", message + "\n" + UiLanguage.T("重试"));
+            if (partialUpdate == null) UpdateHint("更新失败", error + "\n" + UiLanguage.T("重试"));
         }
         finally
         {
             file?.Dispose();
             if (package != null) RemovePackage(package);
             downloadingUpdate = false;
-            UpdateRing.RenderTransform.BeginAnimation(RotateTransform.AngleProperty, null);
-            UpdateRing.Visibility = Visibility.Collapsed;
-            UpdateTrack.Opacity = 1;
+            pauseDownload = null;
+            ResetUpdateRing();
+            if (!IsLoaded) DiscardPartial();
+            else if (partialUpdate != null)
+            {
+                UpdateMark.Data = Geometry.Parse("M8 6.5L13 10L8 13.5Z");
+                if (downloadPercent is int percent) UpdateProgress("下载已暂停", percent);
+                var detail = downloadPercent is int done ? $"{done}% · " : "";
+                UpdateHint("下载已暂停", detail + UiLanguage.T("点击继续，自动检查最新版本") + (error == null ? "" : "\n" + error));
+            }
         }
         if (pendingUpdate == null) return;
         Activated += PromptOnReturn;

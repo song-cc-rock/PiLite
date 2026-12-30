@@ -425,6 +425,16 @@ class AppearanceTest
         var gap = updateButton.TranslatePoint(new Point(), settings).X - settings.ActualWidth;
         if (gap is < 2 or > 8 || settings.ActualHeight != updateButton.ActualHeight || ToolTipService.GetPlacement(settings) != PlacementMode.Top)
             throw new Exception("设置应填满底栏到更新按钮前，等高留间距，提示显示在上方");
+        var partialField = typeof(MainWindow).GetField("partialUpdate", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        using (var part = File.OpenWrite(Path.GetTempFileName()))
+        {
+            partialField.SetValue(window, part);
+            showUpdate.Invoke(window, [Activator.CreateInstance(updateType, new Version(99, 0, 1), "")]);
+            if (!part.CanWrite || !ring.IsVisible) throw new Exception("同一版本应保留断点和下载进度");
+            showUpdate.Invoke(window, [Activator.CreateInstance(updateType, new Version(99, 0, 2), "")]);
+            if (File.Exists(part.Name) || partialField.GetValue(window) != null || ring.IsVisible || !updateButton.ToolTip.ToString()!.Contains("99.0.2"))
+                throw new Exception("出现新版本时应清除旧断点并切换目标版本");
+        }
         showUpdate.Invoke(window, [null]);
         if (updateButton.Visibility != Visibility.Collapsed) throw new Exception("新版撤回后应隐藏下载按钮");
         splitter.RaiseEvent(new DragCompletedEventArgs(40, 0, false) { RoutedEvent = Thumb.DragCompletedEvent });
