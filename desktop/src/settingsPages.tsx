@@ -38,7 +38,7 @@ export function AboutPage({ notify, s }: Editor) {
               <strong>PiLite</strong>
               <code>{version}</code>
             </div>
-            {t('基于 Pi 的开源 Windows 编程助手')}
+            {t('基于 Pi 的开源编程助手')}
           </div>
         </div>
         <div className="st-about-info">

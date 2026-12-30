@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useState, type PointerEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { appDataDir, join } from '@tauri-apps/api/path'
+import { appDataDir } from '@tauri-apps/api/path'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { ask } from '@tauri-apps/plugin-dialog'
@@ -685,9 +685,8 @@ export function App({ initial }: { initial: Settings }) {
 async function boot() {
   const settings = { ...defaultSettings }
   if (native) {
-    Object.assign(settings, await invoke('read_settings'))
+    Object.assign(settings, await invoke('initialize'))
     settings.defaultChatDirectory = await appDataDir()
-    settings.sessionDirectory = await join(settings.defaultChatDirectory, 'sessions')
   }
   apply(settings)
   createRoot(document.getElementById('root')!).render(<App initial={settings} />)
@@ -695,5 +694,18 @@ async function boot() {
 const target = document.getElementById('root')
 if (target)
   void boot().catch((e) => {
-    target.textContent = String(e)
+    apply(defaultSettings)
+    createRoot(target).render(
+      <main style={{ padding: 32, userSelect: 'text' }}>
+        <h2 data-tauri-drag-region>PiLite</h2>
+        <p>{t('无法加载本地配置或会话目录，请检查文件和访问权限。')}</p>
+        <pre style={{ whiteSpace: 'pre-wrap' }}>{String(e)}</pre>
+        <button style={{ padding: 10 }} onClick={() => location.reload()}>
+          {t('重试')}
+        </button>
+        <button style={{ padding: 10 }} onClick={() => void invoke('quit')}>
+          {t('退出')}
+        </button>
+      </main>,
+    )
   })

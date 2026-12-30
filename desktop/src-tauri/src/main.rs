@@ -46,29 +46,57 @@ async fn choose_project(app: AppHandle) -> Result<Option<String>> {
     };
     let path = dunce::canonicalize(folder.into_path().map_err(err)?).map_err(err)?;
     let mut paths = PROJECTS.lock().map_err(err)?;
-    paths.insert(path.clone());
-    fs::write(
-        data(&app)?.join("projects.json"),
-        serde_json::to_vec(&*paths).map_err(err)?,
-    )
-    .map_err(err)?;
+    let mut updated = paths.clone();
+    updated.insert(path.clone());
+    save_projects(&app, &updated)?;
+    *paths = updated;
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 #[tauri::command]
 fn read_settings(app: AppHandle) -> Result<serde_json::Value> {
     let file = data(&app)?.join("settings.json");
-    if !file.exists() {
+    if !file.try_exists().map_err(err)? {
         return Ok(serde_json::json!({}));
     }
     let bytes = fs::read(file).map_err(err)?;
     let clear = secrets::open(&bytes)?;
     serde_json::from_slice(&clear).map_err(err)
 }
+// Let the webview report startup failures and retry without silently replacing
+// corrupt configuration, unavailable credentials or a disconnected data disk.
+#[tauri::command]
+fn initialize(app: AppHandle) -> Result<serde_json::Value> {
+    let mut settings = read_settings(app.clone())?;
+    if !settings.is_object() {
+        return Err("Invalid PiLite settings".into());
+    }
+    let path = data(&app)?.join("projects.json");
+    let projects = if path.try_exists().map_err(err)? {
+        serde_json::from_slice(&fs::read(path).map_err(err)?).map_err(err)?
+    } else {
+        HashSet::new()
+    };
+    storage::init(&app, settings["chatDirectory"].as_str().unwrap_or_default())?;
+    *PROJECTS.lock().map_err(err)? = projects;
+    settings["sessionDirectory"] =
+        serde_json::to_value(storage::root(&app)?.join("sessions")).map_err(err)?;
+    Ok(settings)
+}
+fn save_projects(app: &AppHandle, projects: &HashSet<PathBuf>) -> Result<()> {
+    replace_file(
+        &data(app)?,
+        "projects.json",
+        &serde_json::to_vec(projects).map_err(err)?,
+    )
+}
 #[tauri::command]
 fn save_settings(app: AppHandle, settings: serde_json::Value) -> Result<()> {
-    use std::io::Write;
     storage::validate(&app, settings["chatDirectory"].as_str().unwrap_or_default())?;
-    let dir = data(&app)?;
+    let encrypted = secrets::seal(&serde_json::to_vec(&settings).map_err(err)?)?;
+    replace_file(&data(&app)?, "settings.json", &encrypted)
+}
+fn replace_file(dir: &std::path::Path, name: &str, bytes: &[u8]) -> Result<()> {
+    use std::io::Write;
     let mut options = fs::OpenOptions::new();
     options.create_new(true).write(true);
     #[cfg(unix)]
@@ -78,13 +106,25 @@ fn save_settings(app: AppHandle, settings: serde_json::Value) -> Result<()> {
     }
     let tmp = dir.join(format!("{}.tmp", uuid::Uuid::new_v4()));
     let mut f = options.open(&tmp).map_err(err)?;
-    f.write_all(&secrets::seal(
-        &serde_json::to_vec(&settings).map_err(err)?,
-    )?)
-    .map_err(err)?;
-    f.sync_all().map_err(err)?;
+    let result = f.write_all(bytes).and_then(|_| f.sync_all());
     drop(f);
-    fs::rename(tmp, dir.join("settings.json")).map_err(err)
+    let result = result.and_then(|_| fs::rename(&tmp, dir.join(name)));
+    if result.is_err() {
+        let _ = fs::remove_file(tmp);
+    }
+    result.map_err(err)
+}
+#[test]
+fn configuration_writes_replace_and_clean_up_on_failure() {
+    let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    fs::create_dir(&dir).unwrap();
+    replace_file(&dir, "projects.json", b"old").unwrap();
+    replace_file(&dir, "projects.json", b"new").unwrap();
+    fs::create_dir(dir.join("blocked")).unwrap();
+    assert!(replace_file(&dir, "blocked", b"test").is_err());
+    assert_eq!(fs::read(dir.join("projects.json")).unwrap(), b"new");
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+    fs::remove_dir_all(dir).unwrap();
 }
 #[tauri::command]
 fn fork_session(app: AppHandle, source: String, id: String) -> Result<()> {
@@ -125,15 +165,6 @@ fn main() {
         .manage(agent::Agents::default())
         .manage(terminal::Terminals::default())
         .setup(|app| {
-            let settings = read_settings(app.handle().clone())?;
-            storage::init(
-                app.handle(),
-                settings["chatDirectory"].as_str().unwrap_or_default(),
-            )?;
-            let path = app.path().app_data_dir()?.join("projects.json");
-            if path.exists() {
-                *PROJECTS.lock().unwrap() = serde_json::from_slice(&fs::read(path)?)?;
-            }
             if let Err(e) = tray::init(app.handle()) {
                 eprintln!("Tray unavailable: {e}")
             }
@@ -141,6 +172,7 @@ fn main() {
         })
         .on_window_event(tray::window_event)
         .invoke_handler(tauri::generate_handler![
+            initialize,
             choose_project,
             read_settings,
             save_settings,

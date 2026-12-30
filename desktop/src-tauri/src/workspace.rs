@@ -835,11 +835,7 @@ impl<'a> Git<'a> {
         if !projects.contains(&target) {
             let mut updated = projects.clone();
             updated.insert(target.clone());
-            fs::write(
-                crate::data(app)?.join("projects.json"),
-                serde_json::to_vec(&updated).map_err(err)?,
-            )
-            .map_err(err)?;
+            crate::save_projects(app, &updated)?;
             *projects = updated;
         }
         Ok(json!(path))

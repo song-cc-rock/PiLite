@@ -59,6 +59,9 @@ fn copy_sessions(from: &Path, to: &Path) -> Result<()> {
 }
 // Switch only at next launch. Keep the old directory intact if any copy fails.
 pub fn init(app: &AppHandle, requested: &str) -> Result<()> {
+    if CHAT.get().is_some() {
+        return Ok(());
+    }
     let base = dunce::canonicalize(data(app)?).map_err(err)?;
     let marker = base.join("chat-root.json");
     let old: PathBuf = if marker.exists() {
@@ -77,9 +80,11 @@ pub fn init(app: &AppHandle, requested: &str) -> Result<()> {
             return Err(format!("历史目录不可用：{}", old.display()));
         }
         copy_sessions(&child(&old, "sessions")?, &sessions)?;
-        let temp = base.join("chat-root.tmp");
-        fs::write(&temp, serde_json::to_vec(&next).map_err(err)?).map_err(err)?;
-        fs::rename(temp, marker).map_err(err)?;
+        crate::replace_file(
+            &base,
+            "chat-root.json",
+            &serde_json::to_vec(&next).map_err(err)?,
+        )?;
     }
     CHAT.set(next)
         .map_err(|_| "Storage already initialized".to_string())
