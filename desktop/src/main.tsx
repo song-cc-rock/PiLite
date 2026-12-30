@@ -85,6 +85,7 @@ function Divider({
 }) {
   const sign = reverse ? -1 : 1
   function start(e: PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0) return
     const target = e.currentTarget,
       at = row ? e.clientY : e.clientX
     target.setPointerCapture(e.pointerId)
@@ -103,6 +104,11 @@ function Divider({
       onDoubleClick={() => onChange(reset)}
       onPointerDown={start}
       onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === 'Home' || e.key === 'End') {
+          e.preventDefault()
+          onChange(e.key === 'Enter' ? reset : e.key === 'Home' ? 0 : Number.MAX_SAFE_INTEGER)
+          return
+        }
         const direction = (row ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight']).indexOf(e.key)
         if (direction !== -1) {
           e.preventDefault()
@@ -186,7 +192,17 @@ function Welcome({
             className="shell-menu picker"
             onKeyDown={(e) => {
               if (e.key === 'Escape') show(false)
-              if (e.key === 'Enter' && rows.length) choose(rows[0].root)
+              if (e.nativeEvent.isComposing) return
+              const options = [...e.currentTarget.querySelectorAll<HTMLElement>('input,button')]
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault()
+                const index = options.indexOf(e.target as HTMLElement)
+                options[(index + (e.key === 'ArrowUp' ? -1 : 1) + options.length) % options.length]?.focus()
+              }
+              if (e.key === 'Enter' && e.target === options[0]) {
+                e.preventDefault()
+                options[1]?.click()
+              }
             }}
           >
             <label>
@@ -316,6 +332,8 @@ export function App({ initial }: { initial: Settings }) {
   }, [message])
   function select(session: Session) {
     active(session.id)
+    if (session.unread)
+      setSessions((old) => old.map((x) => (x.id === session.id ? { ...x, unread: false } : x)))
     search(undefined)
     showFiles(false)
   }
@@ -502,6 +520,7 @@ export function App({ initial }: { initial: Settings }) {
                 pending={pending}
                 drafts={drafts}
                 filter={filter || ''}
+                closeSearch={() => search(undefined)}
                 active={id}
                 setProjects={setProjects}
                 setSessions={setSessions}
@@ -584,8 +603,8 @@ export function App({ initial }: { initial: Settings }) {
                     ) : null
                   }
                   onBusy={(value) => {
-                    if (value) update(x, {})
-                    else void alertUser(s, x.title, 'notifyComplete').catch(report)
+                    update(x, { unread: !value && x.id !== id })
+                    if (!value) void alertUser(s, x.title, 'notifyComplete').catch(report)
                     mark((old) => {
                       const next = new Set(old)
                       if (value) next.add(x.id)

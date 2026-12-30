@@ -7,10 +7,7 @@ use std::{
     io::{self, Read, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::{
-        atomic::{AtomicU64, Ordering},
-        Mutex,
-    },
+    sync::Mutex,
     time::{Duration, Instant},
 };
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
@@ -62,7 +59,7 @@ pub enum Request {
     },
     Copy {
         path: String,
-        name: String,
+        snapshot: Option<CopySnapshot>,
     },
     Upload {
         path: String,
@@ -182,7 +179,7 @@ fn document(path: &Path) -> Result<Value> {
         .to_ascii_lowercase();
     let mime = match ext.as_str() {
         "jpg" | "jpeg" => "jpeg",
-        "png" | "gif" | "bmp" | "webp" => &ext,
+        "png" | "gif" | "bmp" | "webp" | "tiff" => &ext,
         "ico" => "x-icon",
         _ => "",
     };
@@ -200,17 +197,15 @@ fn document(path: &Path) -> Result<Value> {
     Ok(json!({"size":text.len(), "text":text}))
 }
 fn save(path: &Path, original: String, text: String) -> Result<()> {
-    if text.len() > 2 * MB || text.contains('\0') {
+    if [text.as_str(), original.as_str()]
+        .iter()
+        .any(|value| value.len() > 2 * MB || value.contains('\0'))
+    {
         return Err("仅支持不超过 2 MB 的 UTF-8 文本。".into());
     }
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let temp = path.with_file_name(format!(
-        ".pilite-{}-{}.tmp",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
+    let temp = path.with_file_name(format!(".pilite-{}.tmp", uuid::Uuid::new_v4()));
     let mut file = File::create_new(&temp).map_err(err)?;
-    let result = (move || {
+    let result = (|| {
         let permissions = path.metadata().map_err(err)?.permissions();
         if permissions.readonly() {
             return Err("文件只读".into());
@@ -219,16 +214,102 @@ fn save(path: &Path, original: String, text: String) -> Result<()> {
         file.write_all(text.as_bytes()).map_err(err)?;
         file.sync_all().map_err(err)?;
         drop(file);
-        if read(path, 2 * MB)? != original.as_bytes() {
+        // Keep the compared version open through replacement. Like WPF, permit
+        // other readers and rename/delete, but reject concurrent writers.
+        let mut options = File::options();
+        options.read(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            options.share_mode(0x1 | 0x4); // FILE_SHARE_READ | FILE_SHARE_DELETE
+        }
+        let mut disk = options.open(path).map_err(err)?;
+        let mut current = vec![0; original.len()];
+        if disk.metadata().map_err(err)?.len() != original.len() as u64
+            || disk.read_exact(&mut current).is_err()
+            || current != original.as_bytes()
+        {
             return Err("文件已被其他程序修改。请先复制当前内容，再重新打开文件。".into());
         }
-        Ok(())
-    })()
-    .and_then(|_| fs::rename(&temp, path).map_err(err));
+        fs::rename(&temp, path).map_err(err)
+    })();
     if result.is_err() {
         let _ = fs::remove_file(temp);
     }
     result
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CopySnapshot {
+    Text(String),
+    Image(String),
+}
+
+// Only the native picker may supply this absolute destination, never IPC.
+fn export_target(path: &Path) -> Result<PathBuf> {
+    if !path.is_absolute() {
+        return Err(OUTSIDE.into());
+    }
+    #[cfg(windows)]
+    if !matches!(path.components().next(), Some(std::path::Component::Prefix(p)) if matches!(p.kind(), std::path::Prefix::Disk(_)))
+    {
+        return Err(OUTSIDE.into());
+    }
+    let dir = path.parent().ok_or(INVALID)?;
+    for part in dir.ancestors() {
+        if part
+            .file_name()
+            .is_some_and(|n| !n.to_str().is_some_and(valid))
+            || link(&part.symlink_metadata().map_err(err)?)
+        {
+            return Err(OUTSIDE.into());
+        }
+    }
+    let canonical = dir.canonicalize().map_err(err)?;
+    if canonical
+        .ancestors()
+        .filter_map(Path::file_name)
+        .any(|n| !n.to_str().is_some_and(valid))
+    {
+        return Err(OUTSIDE.into());
+    }
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| valid(n))
+        .ok_or(INVALID)?;
+    Ok(canonical.join(name))
+}
+fn export_copy(source: &Path, target: &Path, snapshot: Option<CopySnapshot>) -> Result<()> {
+    let mut input: Box<dyn Read> = match snapshot {
+        None => Box::new(File::open(source).map_err(err)?),
+        Some(CopySnapshot::Text(text)) if text.len() <= 2 * MB && !text.contains('\0') => {
+            Box::new(io::Cursor::new(text))
+        }
+        Some(CopySnapshot::Image(data)) if data.len() <= 28 * MB => {
+            let bytes = STANDARD.decode(data).map_err(err)?;
+            if bytes.len() > 20 * MB {
+                return Err(INVALID.into());
+            }
+            Box::new(io::Cursor::new(bytes))
+        }
+        _ => return Err(INVALID.into()),
+    };
+    let target = export_target(target)?;
+    let mut out = File::create_new(&target).map_err(|e| {
+        if e.kind() == io::ErrorKind::AlreadyExists {
+            "请选择新的文件名，不能覆盖已有文件。".into()
+        } else {
+            err(e)
+        }
+    })?;
+    if let Err(e) = io::copy(&mut input, &mut out).and_then(|_| out.sync_all()) {
+        drop(out);
+        let _ = fs::remove_file(target);
+        return Err(err(e));
+    }
+    Ok(())
 }
 
 fn run(root: &Path, request: Request, app: Option<&tauri::AppHandle>) -> Result<Value> {
@@ -290,19 +371,35 @@ fn run(root: &Path, request: Request, app: Option<&tauri::AppHandle>) -> Result<
             let p = resolve(root, &path, false)?;
             fs::rename(&p, destination(p.parent().ok_or(OUTSIDE)?, &name)?).map_err(err)?;
         }
-        Copy { path, name } => {
-            let p = resolve(root, &path, false)?;
-            if !p.is_file() {
+        Copy { path, snapshot } => {
+            use tauri::Manager;
+            let app = app.ok_or(OUTSIDE)?;
+            let source = resolve(root, &path, false)?;
+            if !source.is_file() {
                 return Err(INVALID.into());
             }
-            let target = destination(p.parent().ok_or(OUTSIDE)?, &name)?;
-            let mut input = File::open(p).map_err(err)?;
-            let mut out = File::create_new(&target).map_err(err)?;
-            if let Err(e) = io::copy(&mut input, &mut out) {
-                drop(out);
-                let _ = fs::remove_file(target);
-                return Err(err(e));
+            let file = source.file_name().and_then(|n| n.to_str()).ok_or(INVALID)?;
+            let (stem, ext) = file.split_at(file.rfind('.').unwrap_or(file.len()));
+            let mut picker = app
+                .dialog()
+                .file()
+                .set_title("另存为副本 / Save a copy")
+                .set_file_name(format!("{stem}-copy{ext}"));
+            if let Some(window) = app.get_webview_window("main") {
+                picker = picker.set_parent(&window);
             }
+            let Some(target) = picker.blocking_save_file() else {
+                return Ok(Value::Bool(false));
+            };
+            // The project or source may have changed while the picker was open.
+            let approved = crate::checked_root(dunce::simplified(root).to_str().ok_or(INVALID)?)?;
+            if approved.canonicalize().map_err(err)? != root
+                || !resolve(root, &path, false)?.is_file()
+            {
+                return Err(OUTSIDE.into());
+            }
+            export_copy(&source, &target.into_path().map_err(err)?, snapshot)?;
+            return Ok(Value::Bool(true));
         }
         Recycle { path } => {
             if path.is_empty() {
@@ -972,13 +1069,66 @@ mod tests {
         assert!(safe_branch("feat/中文-1"));
     }
     #[test]
+    fn exports_are_create_only_and_preserve_loaded_bytes() {
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        fs::create_dir_all(dir.join("sub")).unwrap();
+        let source = dir.join("original");
+        fs::write(&source, b"changed").unwrap();
+        let target = dir.join("sub/copy");
+        let text = "\u{feff}hello\r\n";
+        export_copy(&source, &target, Some(CopySnapshot::Text(text.into()))).unwrap();
+        assert!(export_copy(&source, &target, None).is_err());
+        assert_eq!(fs::read(&target).unwrap(), text.as_bytes());
+        assert!(export_copy(&source, &source, None).is_err());
+        export_copy(&source, &dir.join("disk"), None).unwrap();
+        assert_eq!(fs::read(dir.join("disk")).unwrap(), b"changed");
+        fs::create_dir(dir.join(".git")).unwrap();
+        assert!(export_target(&dir.join(".git/config")).is_err());
+        assert!(export_target(Path::new("relative")).is_err());
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[cfg(windows)]
+    #[test]
+    fn save_refuses_active_writer() {
+        let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let writer = File::create_new(&path).unwrap();
+        assert!(save(&path, String::new(), "other".into()).is_err());
+        drop(writer);
+        assert_eq!(fs::metadata(&path).unwrap().len(), 0);
+        fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn text_preview_and_save_boundaries() {
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("test.md");
+        let text = "\u{feff}中文\r\n";
+        fs::write(&path, text).unwrap();
+        assert_eq!(document(&path).unwrap()["text"], text);
+        assert!(save(&path, text.into(), "nul\0".into()).is_err());
+        assert!(save(&path, text.into(), "x".repeat(2 * MB + 1)).is_err());
+        assert_eq!(fs::read(&path).unwrap(), text.as_bytes());
+        for invalid in [0u8, 255] {
+            fs::write(&path, [invalid]).unwrap();
+            assert!(document(&path).is_err());
+        }
+        fs::write(&path, vec![b'x'; 2 * MB]).unwrap();
+        assert_eq!(document(&path).unwrap()["size"], 2 * MB);
+        fs::write(&path, vec![b'x'; 2 * MB + 1]).unwrap();
+        assert!(document(&path).is_err());
+        fs::remove_file(&path).unwrap();
+        assert!(save(&path, String::new(), "new".into()).is_err());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+        fs::remove_dir(dir).unwrap();
+    }
+    #[test]
     fn saves_check_snapshot() {
         let dir =
             std::env::temp_dir().join(format!("pilite-workspace-test-{}", std::process::id()));
         fs::create_dir(&dir).unwrap();
         let path = dir.join("test.txt");
         fs::write(&path, b"old").unwrap();
-        assert!(save(&path, "stale".into(), "bad".into()).is_err());
+        assert!(save(&path, "OLD".into(), "bad".into()).is_err());
         assert_eq!(fs::read(&path).unwrap(), b"old");
         save(&path, "old".into(), "new".into()).unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"new");

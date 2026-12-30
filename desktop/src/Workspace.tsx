@@ -69,7 +69,7 @@ type Index = {
 }
 type Entry = { path: string; dir: boolean; ignored?: boolean }
 type Menu = { x: number; y: number; row?: Entry; branches?: boolean }
-type Action = 'folder' | 'rename' | 'copy' | 'recycle'
+type Action = 'folder' | 'rename' | 'recycle'
 const labels = { folder: '新建文件夹', rename: '重命名', copy: '另存为副本', recycle: '移入回收站' }
 const rootRow = { path: '', dir: true }
 const position = (e: MouseEvent<HTMLButtonElement>) => {
@@ -326,9 +326,7 @@ function Browser({ root, onOpen, onMention, busy, onWorktree }: Props) {
     onMention(row.path + (row.dir ? '/' : ''))
   }
   function begin(op: Action, row: Entry) {
-    const name = base(row.path)
-    const pos = name.lastIndexOf('.') > 0 ? name.lastIndexOf('.') : name.length
-    const value = op === 'copy' ? `${name.slice(0, pos)}-copy${name.slice(pos)}` : op === 'folder' ? '' : name
+    const value = op === 'folder' ? '' : base(row.path)
     setEdit({ op, row, value })
     setMenu(undefined)
     setError('')
@@ -536,7 +534,12 @@ function Browser({ root, onOpen, onMention, busy, onWorktree }: Props) {
         {item('copy', '复制绝对路径', () => navigator.clipboard.writeText(full), 'C')}
         {index?.changes[row.path] !== 'D' && (
           <>
-            {!row.dir && item('download', labels.copy, () => begin('copy', row))}
+            {!row.dir &&
+              item('download', labels.copy, async () => {
+                if (!canMove(root, row.path)) throw t('请先保存修改，再另存为副本。')
+                setError('')
+                if (await request<boolean>(root, { op: 'copy', path: row.path })) reload()
+              })}
             {item('reveal', '在资源管理器中显示', () => revealItemInDir(full))}
             <hr />
             {item('edit', labels.rename, () => begin('rename', row), 'R')}

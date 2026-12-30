@@ -16,7 +16,7 @@ type Mode = 'source' | 'preview' | 'patch'
 // Parent navigation may unmount a document without a close request. Keep only
 // unsaved drafts, keyed by project and path, and never silently discard them.
 const drafts = new Map<string, Draft>()
-const saving = new Set<string>()
+const saving = new Map<string, Promise<unknown>>()
 export function hasPendingFiles() {
   return drafts.size > 0 || saving.size > 0
 }
@@ -28,7 +28,7 @@ export function openMode(root: string, path: string, diff: boolean) {
 }
 export function canMove(root: string, path: string) {
   const prefix = keyOf(root, path).toLowerCase()
-  return ![...drafts.keys(), ...saving].some(
+  return ![...drafts.keys(), ...saving.keys()].some(
     (key) => key.toLowerCase() === prefix || key.toLowerCase().startsWith(prefix + '/'),
   )
 }
@@ -37,6 +37,20 @@ function restore(value: string, original: string) {
   const bom = original.startsWith('\uFEFF') ? '\uFEFF' : ''
   const eol = original.match(/\r\n|\n|\r/)?.[0] ?? '\n'
   return bom + value.replaceAll('\n', eol)
+}
+function markdownPreview(path: string, size: number) {
+  return /\.(md|markdown)$/i.test(path) && size <= 128 * 1024
+}
+function fileType(path: string) {
+  const ext = base(path).split('.').pop()!.toLowerCase()
+  const aliases: Record<string, string> = {
+    md: 'markdown',
+    cs: 'csharp',
+    ts: 'typescript',
+    js: 'javascript',
+    yml: 'yaml',
+  }
+  return base(path).includes('.') ? (Object.hasOwn(aliases, ext) ? aliases[ext] : ext) : 'text'
 }
 function extensions(path: string, wrap: boolean) {
   const type = kind(path)
@@ -67,66 +81,90 @@ function Document({ root, path, onClose }: Props) {
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [mode, setMode] = useState<Mode>('source')
+  const [mode, setMode] = useState<Mode>(pending === id ? 'patch' : 'source')
   const [wrap, setWrap] = useState(false)
   const [patch, setPatch] = useState<string | null>()
   const [recheck, setRecheck] = useState(0)
   const [confirm, setConfirm] = useState(false)
-  const [copy, setCopy] = useState('')
-  const requested = useRef(pending === id)
+  const mounted = useRef(false)
+  const [patchError, setPatchError] = useState('')
   const source = useMemo(() => normalize(doc?.text ?? ''), [doc])
   const dirty = value !== source
   const isText = doc?.text !== undefined
-  const preview = isText && kind(path) === 'markdown' && (doc?.size ?? 0) <= 128 * 1024
+  const preview = doc?.text !== undefined && markdownPreview(path, doc.size)
   const plugins = useMemo(() => extensions(path, wrap), [path, wrap])
   const lines = useMemo(() => value.split('\n').length, [value])
   useNotices(root, (n) => {
     if (n.action === 'removed' && n.path && (n.path === path || path.startsWith(n.path + '/'))) onClose()
     if (n.action === 'open' && n.path === path) {
-      requested.current = !!n.diff
-      if (n.diff && patch) setMode('patch')
-      else if (!n.diff && doc) setMode(preview && !editing ? 'preview' : 'source')
+      if (n.diff) {
+        pending = ''
+        setRecheck((n) => n + 1)
+        setMode('patch')
+      } else setMode(preview && !editing ? 'preview' : 'source')
     }
   })
   useEffect(() => {
     let live = true
     if (pending === id) pending = ''
-    const draft = drafts.get(id)
-    if (draft) {
-      setDoc(draft.snapshot)
-      setValue(draft.value)
-      setEditing(true)
-      requested.current = false
-    } else {
-      request<Snapshot>(root, { op: 'read', path }).then(
-        (data) => {
-          if (!live) return
-          setDoc(data)
-          setValue(normalize(data.text ?? ''))
-          if (kind(path) === 'markdown' && data.size <= 128 * 1024)
-            setMode((m) => (m === 'patch' ? m : 'preview'))
-        },
-        (e) => {
+    mounted.current = true
+    async function load() {
+      // Reopening during a save must not restore a stale draft, or let the
+      // previous pane delete edits made in its replacement.
+      const inFlight = saving.get(id)
+      if (inFlight) {
+        try {
+          await inFlight
+        } catch (e) {
           if (live) setError(String(e))
-        },
-      )
+        }
+        if (!live) return
+      }
+      const draft = drafts.get(id)
+      if (draft) {
+        setDoc(draft.snapshot)
+        setValue(draft.value)
+        setEditing(true)
+        return
+      }
+      try {
+        const data = await request<Snapshot>(root, { op: 'read', path })
+        if (!live) return
+        if (data.image) {
+          // Check the intrinsic size before displaying the image or enabling file actions.
+          const image = new Image()
+          await new Promise<void>((resolve, reject) => {
+            image.onload = () => resolve()
+            image.onerror = () => reject('无法读取图片')
+            image.src = data.image!
+          })
+          if (!live) return
+          if (image.naturalWidth * image.naturalHeight > 32_000_000) throw '图片分辨率过高。'
+        }
+        setDoc(data)
+        setValue(normalize(data.text ?? ''))
+        if (markdownPreview(path, data.size)) setMode((m) => (m === 'patch' ? m : 'preview'))
+      } catch (e) {
+        if (live) setError(String(e))
+      }
     }
+    void load()
     return () => {
+      mounted.current = false
       live = false
     }
   }, [root, path, id])
   useEffect(() => {
     let live = true
+    setPatch(undefined)
+    setPatchError('')
     request<string | null>(root, { op: 'patch', path }).then(
       (diff) => {
         if (!live) return
         setPatch(diff)
-        if (diff && requested.current) setMode('patch')
-        if (!diff) setMode((m) => (m === 'patch' ? 'source' : m))
-        requested.current = false
       },
       (e) => {
-        if (live && requested.current) setError(String(e))
+        if (live) setPatchError(String(e))
       },
     )
     return () => {
@@ -144,23 +182,27 @@ function Document({ root, path, onClose }: Props) {
   }, [dirty])
   function change(text: string) {
     if (!doc || !editing || busy) return
+    if (text === source) setConfirm(false)
     if (text === source) drafts.delete(id)
     else drafts.set(id, { snapshot: doc, value: text })
     setValue(text)
   }
   async function save(close = false) {
-    if (!doc || doc.text === undefined || !dirty || saving.has(id)) return
+    if (!doc || doc.text === undefined || !dirty || busy || saving.has(id)) return
     const text = restore(value, doc.text)
     setBusy(true)
-    saving.add(id)
     setError('')
     try {
-      await request(root, { op: 'save', path, original: doc.text, text })
+      const write = request(root, { op: 'save', path, original: doc.text, text })
+      saving.set(id, write)
+      await write
       drafts.delete(id)
-      setDoc({ text, size: new TextEncoder().encode(text).length })
+      const size = new TextEncoder().encode(text).length
+      setDoc({ text, size })
       setRecheck((n) => n + 1)
       notify(root, { action: 'refresh' })
-      if (close) onClose()
+      if (!markdownPreview(path, size)) setMode((m) => (m === 'preview' ? 'source' : m))
+      if (close && mounted.current) onClose()
     } catch (e) {
       setError(String(e))
       setConfirm(false)
@@ -175,13 +217,27 @@ function Document({ root, path, onClose }: Props) {
     else onClose()
   }
   const canCopy = !!doc && !dirty && !busy
+  async function saveCopy() {
+    if (!doc || !canCopy) return
+    setError('')
+    setBusy(true)
+    try {
+      // Export what is on screen, not a possibly newer version on disk.
+      const snapshot = doc.text !== undefined ? { text: doc.text } : { image: doc.image!.split(',')[1] }
+      if (await request<boolean>(root, { op: 'copy', path, snapshot })) notify(root, { action: 'refresh' })
+    } catch (e) {
+      setError(String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
   const file = base(path)
   return (
     <section
       className="ws-document"
       onKeyDownCapture={(e) => {
         if (!e.ctrlKey && !e.metaKey) return
-        if (e.key.toLowerCase() === 's') {
+        if (!e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
           e.preventDefault()
           void save()
         }
@@ -199,9 +255,9 @@ function Document({ root, path, onClose }: Props) {
       </div>
       <div className="ws-docbar">
         <span title={path}>{path}</span>
-        {isText && (patch || preview) && (
+        {doc && (patch || preview || mode === 'patch') && (
           <button aria-pressed={mode === 'source'} onClick={() => setMode('source')}>
-            {t('源码')}
+            {t(isText ? '源码' : '预览')}
           </button>
         )}
         {preview && (
@@ -209,8 +265,14 @@ function Document({ root, path, onClose }: Props) {
             {t('预览')}
           </button>
         )}
-        {patch && (
-          <button aria-pressed={mode === 'patch'} onClick={() => setMode('patch')}>
+        {(patch || mode === 'patch') && (
+          <button
+            aria-pressed={mode === 'patch'}
+            onClick={() => {
+              setMode('patch')
+              setRecheck((n) => n + 1)
+            }}
+          >
             {t('变更')}
           </button>
         )}
@@ -224,23 +286,21 @@ function Document({ root, path, onClose }: Props) {
               click={() => {
                 setEditing(true)
                 setMode('source')
-                requested.current = false
               }}
             />
           ))}
-        <Tool name="mention" label="引用文件" click={() => notify(root, { action: 'mention', path })} />
+        {doc && (
+          <Tool name="mention" label="引用文件" click={() => notify(root, { action: 'mention', path })} />
+        )}
         {isText && mode === 'source' && (
           <Tool name="wrap" label="自动换行" active={wrap} click={() => setWrap(!wrap)} />
         )}
         {doc && (
           <Tool
             name="download"
-            label="另存为副本"
+            label={dirty ? '请先保存修改，再另存为副本。' : '另存为副本'}
             disabled={!canCopy}
-            click={() => {
-              const i = file.lastIndexOf('.') > 0 ? file.lastIndexOf('.') : file.length
-              setCopy(file.slice(0, i) + '-copy' + file.slice(i))
-            }}
+            click={() => void saveCopy()}
           />
         )}
       </div>
@@ -264,38 +324,7 @@ function Document({ root, path, onClose }: Props) {
           </button>
         </div>
       )}
-      {copy && (
-        <form
-          className="ws-edit"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!canCopy) return
-            setBusy(true)
-            request(root, { op: 'copy', path, name: copy })
-              .then(
-                () => {
-                  setCopy('')
-                  notify(root, { action: 'refresh' })
-                },
-                (e) => setError(String(e)),
-              )
-              .finally(() => setBusy(false))
-          }}
-        >
-          <input
-            autoFocus
-            required
-            defaultValue={copy}
-            onChange={(e) => setCopy(e.target.value)}
-            onFocus={(e) => e.target.select()}
-          />
-          <button disabled={!canCopy}>{t('另存为副本')}</button>
-          <button type="button" onClick={() => setCopy('')}>
-            {t('取消')}
-          </button>
-        </form>
-      )}
-      {error && !(mode === 'patch' && !doc && patch) && (
+      {error && !(mode === 'patch' && !doc) && (
         <div className="ws-info ws-danger">
           {t(error)}
           {doc && <Tool name="close" label="关闭" click={() => setError('')} />}
@@ -304,6 +333,7 @@ function Document({ root, path, onClose }: Props) {
       {isText && (
         <div className="ws-code" hidden={mode !== 'source'}>
           <CodeMirror
+            autoFocus={editing}
             height="100%"
             value={value}
             extensions={plugins}
@@ -314,7 +344,14 @@ function Document({ root, path, onClose }: Props) {
           />
         </div>
       )}
-      {mode === 'patch' && patch && <Patch text={patch} />}
+      {mode === 'patch' &&
+        (patch ? (
+          <Patch text={patch} />
+        ) : (
+          <div className="ws-info">
+            {t(patchError || (patch === undefined ? '正在读取…' : '没有文件变更'))}
+          </div>
+        ))}
       {mode === 'preview' && (
         <article className="ws-article">
           <Markdown
@@ -330,13 +367,13 @@ function Document({ root, path, onClose }: Props) {
       )}
       {mode === 'source' && doc?.image && (
         <div className="ws-image">
-          <img src={doc.image} alt={file} onError={() => setError('无法读取图片')} />
+          <img src={doc.image} alt={file} />
         </div>
       )}
       {!doc && !error && mode !== 'patch' && <div className="ws-info">{t('正在读取…')}</div>}
       {doc && (
         <footer>
-          {kind(path)} · {isText && `${lines} lines · `}
+          {fileType(path)} · {isText && `${lines} lines · `}
           {bytes(doc.size)}
         </footer>
       )}

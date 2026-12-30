@@ -93,6 +93,7 @@ export class ChatRuntime {
   follow = true
   private listener?: () => void
   private pending = new Map<string, ResponseHandler>()
+  private expirations = new Map<string, number>()
   private approved = false
   private online = false
   private connecting?: Promise<void>
@@ -198,6 +199,7 @@ export class ChatRuntime {
     return () => {
       if (this.view.requests.length) this.reportPending(0)
       this.mounted = false
+      this.clearExpirations()
       unsubscribe()
       clearTimeout(id)
       clearTimeout(this.timer)
@@ -207,6 +209,7 @@ export class ChatRuntime {
   }
   private offline(message: string) {
     this.generation++
+    this.stopVersion++
     this.online = false
     this.approved = false
     this.running = false
@@ -258,8 +261,15 @@ export class ChatRuntime {
     return this.connecting
   }
   private async initialize() {
-    const state = await this.request('get_state'),
-      s = this.props.settings
+    const state = await this.request('get_state')
+    if (!this.approved) throw Error(t('Pi 工具审批扩展未加载，已阻止运行。'))
+    // Reattaching to an existing child may miss agent_start. Apply the snapshot
+    // now, not after catalog loading where it could undo a newer agent_settled.
+    if (state.isStreaming) {
+      this.running = true
+      this.update({ busy: true })
+    }
+    const s = this.props.settings
     if (!this.loaded) {
       const messages = branch(await this.request('get_entries'))
       this.loaded = true
@@ -294,7 +304,6 @@ export class ChatRuntime {
       model,
       effort: this.view.effort || (this.currentModel === model ? this.currentEffort : ''),
     })
-    if (!this.approved) throw Error(t('Pi 工具审批扩展未加载，已阻止运行。'))
     this.auto = state.autoCompactionEnabled
     if (typeof s.autoCompaction === 'boolean' && s.autoCompaction !== this.auto) {
       await this.request('set_auto_compaction', { enabled: s.autoCompaction })
@@ -307,6 +316,7 @@ export class ChatRuntime {
       const mode = all ? 'all' : 'one-at-a-time'
       if (current !== mode) await this.request(type, { mode })
     }
+    if (!this.approved) throw Error(t('Pi 工具审批未启用。'))
     this.online = true
     if (!models.length) this.notify(t('暂无已启用的模型，请在设置中连接供应商或启用模型。'), true)
     else if (!models.some((m) => modelId(m) === model)) this.notify(t('原模型不可用，请重新选择模型。'), true)
@@ -316,6 +326,7 @@ export class ChatRuntime {
   reload = async () => {
     if (this.view.busy || this.view.connecting) return
     this.offline(t('已停止。'))
+    this.clearExpirations()
     this.update({ commands: [], requests: [], connecting: true })
     this.stopFailed = true
     try {
@@ -413,6 +424,7 @@ export class ChatRuntime {
   private end = (success: boolean) => {
     this.flush()
     this.running = false
+    this.clearExpirations()
     const next = success && this.view.queue.length > 0
     this.update({ tools: [], requests: [], stopping: false, busy: next, compacting: false })
     this.refresh()
@@ -446,8 +458,19 @@ export class ChatRuntime {
           this.approved = e.statusText === 'ready'
         if (e.method === 'setStatus' && e.statusKey === 'pilite-cache-miss' && s.cacheMiss && e.statusText)
           this.hint(e.statusText)
-        if (['input', 'editor', 'confirm', 'select'].includes(e.method))
+        if (['input', 'editor', 'confirm', 'select'].includes(e.method)) {
+          if (this.view.stopping) {
+            void this.respond(e.id, { cancelled: true })
+            break
+          }
           this.update({ requests: [...this.view.requests, e] })
+          // Pi resolves timed dialogs locally without sending a dismissal event.
+          if (e.timeout > 0)
+            this.expirations.set(
+              e.id,
+              window.setTimeout(() => this.dismiss(e.id), e.timeout),
+            )
+        }
         if (e.method === 'notify') this.notify(e.message, e.notifyType === 'error')
         break
       case 'agent_start':
@@ -553,18 +576,40 @@ export class ChatRuntime {
         this.notify(`${t('正在重试')} ${e.attempt}/${e.maxAttempts}…`)
         break
       case 'agent_settled':
+        this.running = false
+        // Keep the stop barrier until abort returns: a new prompt dispatched
+        // between clear_queue and abort would itself be aborted.
+        if (this.view.stopping) break
         if (!this.view.compacting) {
-          const ok = !e.aborted && !this.failed && !this.view.stopping
+          const ok = !e.aborted && !this.failed
           if (!this.failed) this.notify(ok ? '' : t('已停止。'))
           this.end(ok)
         }
         break
     }
   }
+  private clearExpirations() {
+    for (const timer of this.expirations.values()) clearTimeout(timer)
+    this.expirations.clear()
+  }
+  private dismiss(id: string) {
+    clearTimeout(this.expirations.get(id))
+    this.expirations.delete(id)
+    this.update({ requests: this.view.requests.filter((r) => r.id !== id) })
+  }
   respond = async (id: string, response: Record<string, unknown>) => {
+    // A stale modal must not authorize a request after timeout, stop or teardown.
+    if (
+      response.confirmed &&
+      (!this.mounted ||
+        this.view.stopping ||
+        !this.approved ||
+        !this.view.requests.some((r) => r.id === id && r.method === 'confirm'))
+    )
+      return
     try {
       await rpc(this.props.session, { type: 'extension_ui_response', id, ...response }, this.options())
-      this.update({ requests: this.view.requests.filter((r) => r.id !== id) })
+      this.dismiss(id)
     } catch (e) {
       this.error(e)
     }
@@ -572,12 +617,17 @@ export class ChatRuntime {
   interrupt = async () => {
     if (!this.view.busy || this.view.stopping) return
     this.stopVersion++
+    const requests = this.view.requests
+    this.clearExpirations()
     this.update({ stopping: true, tools: [], requests: [] })
     this.notify(t('正在停止…'))
     try {
       await this.request('clear_queue')
-      await this.request('abort')
-      if (!this.running && this.view.stopping && !this.view.compacting) {
+      // Tool approval uses confirm without an AbortSignal. Abort waits for the
+      // tool, so explicitly deny outstanding dialogs instead of hiding them.
+      const abort = this.request('abort')
+      await Promise.all([abort, ...requests.map(({ id }) => this.respond(id, { cancelled: true }))])
+      if (this.view.stopping) {
         this.notify(t('已停止。'))
         this.end(false)
       }
@@ -592,16 +642,26 @@ export class ChatRuntime {
     if (this.view.busy) return
     try {
       await this.ensure()
+    } catch (e) {
+      this.error(e)
+      return
+    }
+    if (this.view.busy) return
+    const version = this.stopVersion
+    try {
       this.update({ busy: true, compacting: true, notice: undefined })
       this.notify(t('正在压缩上下文…'))
-      await this.select(this.stopVersion)
+      await this.select(version)
+      if (version !== this.stopVersion || !this.approved) throw Error(t('已停止。'))
       const result = await this.request('compact', { customInstructions })
       this.update({ notice: { text: compactResult(result), error: false } })
     } catch (e) {
       this.update({ notice: { text: compactError(reason(e)), error: true } })
     } finally {
-      this.notify('')
-      this.end(false)
+      if (version === this.stopVersion) {
+        this.notify('')
+        this.end(false)
+      }
     }
   }
   private async command(command: string, arg: string) {
@@ -694,13 +754,14 @@ export class ChatRuntime {
     try {
       await this.send(prepare(draft), true)
     } catch (e) {
-      this.update({ queue: [draft, ...this.view.queue], busy: false })
+      this.update({ queue: [draft, ...this.view.queue], busy: this.view.stopping })
       this.error(e)
     }
   }
   private async send({ images, message }: ReturnType<typeof prepare>, queued = false) {
+    const version = this.stopVersion
     await this.ensure()
-    if (!this.mounted) throw Error(t('已停止。'))
+    if (!this.mounted || version !== this.stopVersion) throw Error(t('已停止。'))
     if (!this.approved) throw Error(t('Pi 工具审批未启用。'))
     const model = this.view.models.find((m) => modelId(m) === this.view.model)
     if (!this.view.models.length) {
@@ -710,7 +771,6 @@ export class ChatRuntime {
     if (images.length && model?.input && !model.input.includes('image'))
       throw Error(t('当前模型不支持图片，请切换模型。'))
     const steer = !queued && this.view.busy,
-      version = this.stopVersion,
       first = !this.view.messages.length
     if (this.view.stopping || this.view.compacting) throw Error(t('请等待当前任务结束，或先停止任务。'))
     this.follow = true
@@ -720,6 +780,7 @@ export class ChatRuntime {
     this.notify(t(steer ? '正在补充指令…' : '正在处理…'))
     try {
       if (!steer) await this.select(version)
+      if (version !== this.stopVersion || !this.approved) throw Error(t('已停止。'))
       const result = await this.request('prompt', {
         message,
         images,
@@ -736,13 +797,13 @@ export class ChatRuntime {
           title.length > 48 ? title.slice(0, 48).replace(/[\uD800-\uDBFF]$/, '') + '…' : title,
         )
       }
-      if (result?.disposition === 'handled' && !this.running) {
+      if (result?.disposition === 'handled' && !this.running && version === this.stopVersion) {
         this.notify('')
         this.end(true)
       }
     } catch (e) {
       this.update({ messages: this.view.messages.filter((m) => m !== bubble) })
-      if (!steer) this.end(false)
+      if (!steer && version === this.stopVersion) this.end(false)
       throw e
     }
   }

@@ -43,14 +43,34 @@ jobs:
       - run: npm test
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - run: npm run tauri -- build --bundles ${{ matrix.bundle }} --no-sign
-      - if: runner.os == 'Windows'
-        run: npm run test:runtime
-      - if: runner.os == 'macOS'
+      - name: Windows installed client and offline agent
+        if: runner.os == 'Windows'
         run: |
-          node_path=src-tauri/target/release/bundle/macos/PiLite.app/Contents/Resources/runtime/node
+          npm run test:runtime
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/installed-check.mjs
+      - name: Inspect actual macOS DMG contents
+        if: runner.os == 'macOS'
+        run: |
+          image=(src-tauri/target/release/bundle/dmg/*.dmg)
+          hdiutil verify "${image[0]}"
+          mountpoint=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "${image[0]}"
+          trap 'hdiutil detach "$mountpoint"' EXIT
+          app="$mountpoint/PiLite.app/Contents"
+          file "$app/MacOS/pilite" "$app/Resources/runtime/node"
+          lipo "$app/MacOS/pilite" -verify_arch arm64
+          node_path="$app/Resources/runtime/node"
           test -x "$node_path"
           "$node_path" -e 'if(process.arch!=="arm64")process.exit(1)'
-          hdiutil verify src-tauri/target/release/bundle/dmg/*.dmg
+          "$node_path" --check "$app/Resources/runtime/session.mjs"
+          PILITE_CHAT_CHILD=1 PILITE_TEST_RUNTIME="$app/Resources/runtime" npm test -- tests/chatRuntime.test.ts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && runner.os == 'Windows'
+        with:
+          name: WebView2-acceptance
+          path: desktop/qa-output/*.png
+          retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: PiLite-test-${{ runner.os }}-${{ matrix.arch }}

@@ -19,7 +19,7 @@ export function subscribe(id: string, cb: Listener): () => void {
     sub = { callbacks, listening }
     subscriptions.set(id, sub)
     void listening.catch((error) => {
-      subscriptions.delete(id)
+      if (subscriptions.get(id) === sub) subscriptions.delete(id)
       for (const listener of callbacks) listener({ type: 'process_error', message: String(error) })
     })
   }
@@ -38,7 +38,11 @@ export async function rpc(
   command: Record<string, unknown>,
   settings: Settings,
 ): Promise<void> {
-  await subscriptions.get(session.id)?.listening
+  const sub = subscriptions.get(session.id)
+  await sub?.listening
+  // An unmount (or React remount) while listen was pending must not spawn
+  // a new child after cleanup, or send a stale approval to another controller.
+  if (!sub || subscriptions.get(session.id) !== sub) throw Error('Pi session disconnected')
   await invoke<void>('agent_rpc', { id: session.id, root: session.root, command, settings })
 }
 

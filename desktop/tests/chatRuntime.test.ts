@@ -1,0 +1,321 @@
+// @vitest-environment jsdom
+import { afterEach, expect, test, vi } from 'vitest'
+import { spawn } from 'node:child_process'
+import { createInterface } from 'node:readline'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { rpc, subscribe } from '../src/rpc'
+import { ChatRuntime, type Props } from '../src/chatRuntime'
+
+const bridge = vi.hoisted(() => ({ listen: vi.fn(), invoke: vi.fn() }))
+vi.mock('@tauri-apps/api/event', () => ({ listen: bridge.listen }))
+vi.mock('@tauri-apps/api/core', async (original) => ({
+  ...(await original<object>()),
+  invoke: bridge.invoke,
+}))
+const model = { provider: 'pilite', id: 'mock', name: 'Mock' }
+const draft = (text: string) => ({ text, files: [] })
+const ready = {
+  type: 'extension_ui_request',
+  method: 'setStatus',
+  statusKey: 'pilite-approval',
+  statusText: 'ready',
+}
+const confirm = { type: 'extension_ui_request', method: 'confirm', id: 'approval' }
+const delta = (delta: string) => ({
+  type: 'message_update',
+  assistantMessageEvent: { type: 'text_delta', delta },
+})
+let unmount: (() => void) | undefined
+function setup(options: { missing?: boolean; streaming?: boolean; write?: (command: any) => void } = {}) {
+  const props: Props = {
+    session: { id: crypto.randomUUID(), root: '', title: '', created: 1, updated: 1 },
+    active: true,
+    settings: {
+      theme: '',
+      language: '',
+      face: '',
+      mono: '',
+      size: 14,
+      width: 600,
+      tools: ['write'],
+      webTools: [],
+      approval: 'ask',
+      queueWhileBusy: true,
+    },
+    onTitle: vi.fn(),
+    onBusy: vi.fn(),
+    onSettings: vi.fn(),
+    onOpenFile: vi.fn(),
+  }
+  const chat = new ChatRuntime(props)
+  let emit: (payload: any) => void = () => {
+    throw Error('listener not installed')
+  }
+  const writes: any[] = []
+  bridge.listen.mockImplementation(async (channel, callback) => {
+    expect(channel).toBe(`pi:${props.session.id}`)
+    emit = (payload) => callback({ payload })
+    return vi.fn()
+  })
+  const reply = ({ id, type: command }: any, data?: any) =>
+    emit({ type: 'response', command, id, success: true, data })
+  bridge.invoke.mockImplementation(async (name, { command, settings }) => {
+    if (name === 'agent_stop') return
+    expect(name).toBe('agent_rpc')
+    expect(settings.approval).toBe('ask')
+    writes.push(command)
+    if (options.write) return options.write(command)
+    switch (command.type) {
+      case 'get_state':
+        if (!options.missing) emit(ready)
+        return reply(command, {
+          model,
+          isStreaming: options.streaming,
+          steeringMode: 'one-at-a-time',
+          followUpMode: 'one-at-a-time',
+        })
+      case 'get_entries':
+        return reply(command, { entries: [], leafId: null })
+      case 'get_available_models':
+        return reply(command, { models: [model] })
+      case 'prompt':
+        return reply(command, { disposition: 'started' })
+      case 'clear_queue':
+        return reply(command)
+      case 'abort':
+      case 'extension_ui_response':
+        return
+      default:
+        throw Error(command.type)
+    }
+  })
+  unmount = chat.mount()
+  return { chat, props, emit, writes, reply }
+}
+afterEach(() => {
+  unmount?.()
+  unmount = undefined
+  vi.useRealTimers()
+  vi.clearAllMocks()
+  localStorage.clear()
+})
+
+test('unmount during listener registration cannot forward stale approvals after remount', async () => {
+  let release!: () => void
+  bridge.listen.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        release = () => resolve(vi.fn())
+      }),
+  )
+  const { props } = setup()
+  const old = rpc(
+    props.session,
+    { type: 'extension_ui_response', id: 'old', confirmed: true },
+    props.settings,
+  )
+  unmount!()
+  unmount = subscribe(props.session.id, vi.fn())
+  release()
+  await expect(old).rejects.toThrow('disconnected')
+  expect(bridge.invoke.mock.calls.some(([name]) => name === 'agent_rpc')).toBe(false)
+})
+
+test('no approval status: fail closed before prompt', async () => {
+  const { chat, writes } = setup({ missing: true })
+  await expect(chat.submit(draft('blocked'))).rejects.toThrow()
+  expect(writes.map((c) => c.type)).toEqual(['get_state'])
+  expect(chat.view.busy).toBe(false)
+})
+
+test('background streaming: authoritative final text, retry boundary and one continuous busy interval', async () => {
+  vi.useFakeTimers()
+  const { chat, props, emit, writes } = setup()
+  await chat.submit(draft('first'))
+  emit({ type: 'agent_start' })
+  props.active = false
+  await chat.submit(draft('second'))
+  emit(delta('a'))
+  emit(delta('b'))
+  await vi.advanceTimersByTimeAsync(60)
+  expect(chat.view.stream).toBe('ab')
+  emit(delta('c'))
+  emit({ type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text: 'abc!' }] } })
+  emit({ type: 'agent_end' })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(chat.view.stream).toBe('')
+  expect(chat.view.messages.map((m) => m.text)).toEqual(['first', 'abc!'])
+  expect(chat.view.queue).toHaveLength(1)
+  emit({ type: 'agent_settled', aborted: false })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(writes.filter((c) => c.type === 'prompt').map((c) => c.message)).toEqual(['first', 'second'])
+  emit({ type: 'agent_start' })
+  emit(delta('unfinished'))
+  emit({ type: 'process_error', message: 'disconnected' })
+  expect(chat.view.messages.at(-1)?.text).toBe('unfinished')
+  expect(props.onBusy).toHaveBeenCalledTimes(2)
+  expect(props.onBusy).toHaveBeenLastCalledWith(false)
+})
+
+test('reattach busy; expire background dialogs and deny pending approvals during stop until abort returns', async () => {
+  vi.useFakeTimers()
+  const { chat, props, emit, writes, reply } = setup({ streaming: true })
+  props.active = false
+  const pending = vi.fn()
+  window.addEventListener('pilite:pending', pending)
+  try {
+    await vi.advanceTimersByTimeAsync(0)
+    expect(chat.view.busy).toBe(true)
+    emit({ ...confirm, id: 'expired', timeout: 20 })
+    await vi.advanceTimersByTimeAsync(20)
+    expect(chat.view.requests).toEqual([])
+    await chat.respond('expired', { confirmed: true })
+    expect(writes.some((c) => c.type === 'extension_ui_response')).toBe(false)
+    emit(confirm)
+    const stopped = chat.interrupt()
+    await vi.advanceTimersByTimeAsync(0)
+    emit({ ...confirm, id: 'late' })
+    emit({ type: 'agent_settled', aborted: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(chat.view.stopping).toBe(true)
+    expect(writes.slice(-4).map((c) => c.type)).toEqual([
+      'clear_queue',
+      'abort',
+      'extension_ui_response',
+      'extension_ui_response',
+    ])
+    expect(writes.slice(-2).map((c) => [c.id, c.cancelled])).toEqual([
+      ['approval', true],
+      ['late', true],
+    ])
+    reply(writes.find((c) => c.type === 'abort'))
+    await stopped
+    expect(chat.view.busy).toBe(false)
+    expect(pending.mock.calls.map(([event]) => event.detail.count)).toEqual([1, 0, 1, 0])
+  } finally {
+    window.removeEventListener('pilite:pending', pending)
+  }
+})
+
+// Opt in after installing ../runtime dependencies. No user config, external providers or real tool execution.
+test.runIf(process.env.PILITE_CHAT_CHILD === '1')(
+  'isolated Node Pi child with loopback SSE and a denied write',
+  async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'pilite-chat-'))
+    let calls = 0
+    const server = createServer((req, res) => {
+      req.resume()
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      const chunk = (delta: any, finish_reason: string | null = null) =>
+        res.write(
+          `data: ${JSON.stringify({
+            id: 'chatcmpl-qa',
+            object: 'chat.completion.chunk',
+            created: 1,
+            model: 'mock',
+            choices: [{ index: 0, delta, finish_reason }],
+          })}\n\n`,
+        )
+      if (++calls !== 2) {
+        chunk({
+          role: 'assistant',
+          tool_calls: [
+            {
+              index: 0,
+              id: 'call_1',
+              type: 'function',
+              function: { name: 'write', arguments: JSON.stringify({ path: 'deny.txt', content: 'deny' }) },
+            },
+          ],
+        })
+        chunk({}, 'tool_calls')
+      } else {
+        chunk({ role: 'assistant', content: 'Hello' })
+        chunk({ content: ' world' })
+        chunk({}, 'stop')
+      }
+      res.end('data: [DONE]\n\n')
+    })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const address = server.address()
+    if (!address || typeof address === 'string') throw Error('missing port')
+    const runtime = process.env.PILITE_TEST_RUNTIME || resolve('../runtime')
+    const node = process.env.PILITE_TEST_RUNTIME
+      ? join(runtime, process.platform === 'win32' ? 'node.exe' : 'node')
+      : process.execPath
+    const pi = spawn(
+      node,
+      [join(runtime, 'session.mjs'), '--no-extensions', '--no-skills', '--tools', 'write'],
+      {
+        cwd,
+        windowsHide: true,
+        env: {
+          SystemRoot: process.env.SystemRoot,
+          HOME: cwd,
+          USERPROFILE: cwd,
+          TEMP: cwd,
+          TMP: cwd,
+          APPDATA: cwd,
+          LOCALAPPDATA: cwd,
+          PI_CODING_AGENT_DIR: join(cwd, 'agent'),
+          PI_CODING_AGENT_SESSION_DIR: join(cwd, 'sessions'),
+          PI_OFFLINE: '1',
+          PILITE_APPROVAL: 'ask',
+          PILITE_API_KEY_0: 'mock',
+          PILITE_PROVIDER: JSON.stringify({
+            api: 'openai-completions',
+            baseUrl: `http://127.0.0.1:${address.port}/v1`,
+            key: 'PILITE_API_KEY_0',
+            models: ['mock'],
+          }),
+        },
+      },
+    )
+    const closed = once(pi, 'close')
+    const watchdog = setTimeout(() => pi.kill(), 35000)
+    const { chat, emit } = setup({
+      write: (c) => {
+        pi.stdin.write(JSON.stringify(c) + '\n')
+      },
+    })
+    const packets: string[] = []
+    createInterface({ input: pi.stdout }).on('line', (line) => {
+      const event = JSON.parse(line)
+      packets.push(event.type)
+      emit(event)
+    })
+    pi.stderr.pipe(process.stderr, { end: false })
+    pi.on('exit', () => emit({ type: 'process_exit' }))
+    try {
+      await chat.submit(draft('test'))
+      await vi.waitFor(() => expect(chat.view.requests[0]?.method).toBe('confirm'), { timeout: 5000 })
+      await chat.respond(chat.view.requests[0].id, { confirmed: false })
+      await vi.waitFor(() => expect(chat.view.busy).toBe(false), { timeout: 5000 })
+      expect(packets).toContain('message_update')
+      expect(packets).toContain('agent_settled')
+      expect(chat.view.messages.at(-1)?.text).toBe('Hello world')
+      expect(calls).toBe(2)
+      await chat.submit(draft('stop during confirmation'))
+      await vi.waitFor(() => expect(chat.view.requests[0]?.method).toBe('confirm'), { timeout: 5000 })
+      await chat.interrupt()
+      expect(chat.view.busy).toBe(false)
+      expect(chat.view.error).toBe(false)
+      expect(chat.view.requests).toHaveLength(0)
+      expect(calls).toBe(3)
+      expect(existsSync(join(cwd, 'deny.txt'))).toBe(false)
+    } finally {
+      clearTimeout(watchdog)
+      pi.kill()
+      server.closeAllConnections()
+      server.close()
+      await closed
+      rmSync(cwd, { recursive: true, force: true })
+    }
+  },
+  45000,
+)

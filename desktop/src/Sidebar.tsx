@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type KeyboardEvent as ReactKeyEvent } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { ask } from '@tauri-apps/plugin-dialog'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import { Icon } from './Icon'
 import { t } from './i18n'
 import type { Session } from './types'
+import './sidebar.css'
 import { stop } from './rpc'
 
 export type Project = { root: string; name?: string; pinned?: boolean }
@@ -19,7 +20,7 @@ function age(date: number) {
   if (min < 1) return t('刚刚')
   const [unit, n] =
     min < 60 ? ['minute', min] : min < 1440 ? ['hour', Math.floor(min / 60)] : ['day', Math.floor(min / 1440)]
-  return new Intl.RelativeTimeFormat(document.documentElement.lang, { style: 'narrow' }).format(
+  return new Intl.RelativeTimeFormat(document.documentElement.lang || undefined, { style: 'narrow' }).format(
     -Number(n),
     unit as Intl.RelativeTimeFormatUnit,
   )
@@ -29,6 +30,7 @@ type Props = {
   sessions: Session[]
   active: string
   filter: string
+  closeSearch?: () => void
   busy: Set<string>
   pending: Set<string>
   drafts: Set<string>
@@ -48,54 +50,88 @@ type Action = {
   danger?: boolean
   key?: string
 }
+function running(p: Props, id: string) {
+  return p.busy.has(id) || p.pending.has(id)
+}
+function canBatchArchive(p: Props, x: Session) {
+  return !x.archived && !x.pinned && !x.unread && !running(p, x.id) && x.id !== p.active
+}
+function canDelete(p: Props, id: string) {
+  return !running(p, id) && !p.drafts.has(id)
+}
 export default function Sidebar(p: Props) {
   const [archive, view] = useState<string>(),
     [fold, setFold] = useState<string[]>([])
-  const [popup, setPopup] = useState<{ x: number; y: number; items: (Action | null)[] }>()
+  const [popup, setPopup] = useState<{
+    root: string
+    id?: string
+    anchor: HTMLElement
+    x?: number
+    y?: number
+  }>()
   const [rename, edit] = useState<string>(),
     menu = useRef<HTMLDivElement>(null)
-  const [now, tick] = useState(Date.now())
+  const [, tick] = useState(Date.now())
   useEffect(() => {
     const id = setInterval(() => tick(Date.now()), 60000)
     return () => clearInterval(id)
   }, [])
   const groups = [...p.projects].sort(byPin)
   if (p.sessions.some((s) => !s.root)) groups.push({ root: '' })
-  const currentId = useRef(p.active)
-  currentId.current = p.active
+  const latest = useRef(p)
+  latest.current = p
   async function reference(s: Session) {
     const [id, text] = await Promise.all([
       invoke<string>('session_identity', { id: s.id }),
       invoke<string>('session_reference', { id: s.id }),
     ])
-    if (currentId.current === p.active)
+    if (latest.current.active === p.active)
       window.dispatchEvent(new CustomEvent('pilite:reference', { detail: { id, title: s.title, text } }))
   }
   const selected = p.sessions.find((x) => x.id === p.active)
   useEffect(() => {
-    if (selected) {
-      setFold((old) => old.filter((k) => k !== selected.root))
-      view(selected.archived ? selected.root : undefined)
-    }
+    if (selected) setFold((old) => old.filter((k) => k !== selected.root))
+    view(selected?.archived ? selected.root : undefined)
+    setPopup(undefined)
   }, [p.active])
   useEffect(() => {
+    if (archive !== undefined && !p.sessions.some((x) => x.root === archive && x.archived)) view(undefined)
+  }, [archive, p.sessions])
+  function dismiss() {
+    setPopup(undefined)
+    popup?.anchor.focus()
+  }
+  useEffect(() => {
     if (!popup) return
+    if (!menu.current) {
+      setPopup(undefined)
+      return
+    }
     const close = (e: PointerEvent) => {
       if (!menu.current?.contains(e.target as Node)) setPopup(undefined)
     }
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPopup(undefined)
-      if (e.altKey || e.metaKey || e.ctrlKey) return
-      const item = popup.items.find((x) => x?.key === e.key.toUpperCase())
-      if (item && !item.disabled) {
-        e.preventDefault()
-        setPopup(undefined)
-        item.run()
+      if (e.isComposing) return
+      if (e.key === 'Escape' || e.key === 'Tab') {
+        if (e.key === 'Escape') e.preventDefault()
+        dismiss()
+        return
       }
+      if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
+      const buttons = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('button:enabled') ?? [])
+      const i = buttons.findIndex((x) => x === document.activeElement)
+      const item = buttons.find((x) => x.dataset.shortcut === e.key.toUpperCase())
+      if (item) item.click()
+      else if (e.key === 'ArrowDown') buttons[(i + 1) % buttons.length]?.focus()
+      else if (e.key === 'ArrowUp') buttons.at(i <= 0 ? -1 : i - 1)?.focus()
+      else if (e.key === 'Home') buttons[0]?.focus()
+      else if (e.key === 'End') buttons.at(-1)?.focus()
+      else return
+      e.preventDefault()
     }
     document.addEventListener('pointerdown', close)
     document.addEventListener('keydown', key)
-    menu.current?.querySelector('button')?.focus()
+    menu.current.querySelector<HTMLButtonElement>('button:enabled')?.focus()
     return () => {
       document.removeEventListener('pointerdown', close)
       document.removeEventListener('keydown', key)
@@ -105,28 +141,57 @@ export default function Sidebar(p: Props) {
     const ids = new Set(rows.map((x) => x.id))
     p.setSessions((old) => old.map((x) => (ids.has(x.id) ? { ...x, ...update } : x)))
   }
-  async function remove(rows: Session[]) {
+  function archiveRows(rows: Session[], archived: boolean, batch = false) {
+    const ids = new Set(rows.map((x) => x.id))
+    p.setSessions((old) =>
+      old.map((x) => {
+        if (!ids.has(x.id) || running(p, x.id) || (batch && !canBatchArchive(p, x))) return x
+        return { ...x, archived, pinned: false, unread: false }
+      }),
+    )
+  }
+  async function remove(rows: Session[], group?: Project) {
+    if (!rows.length) return
+    const question = group
+      ? t('删除“{0}”的 {1} 个会话（含已归档）？')
+          .replace('{1}', String(rows.length))
+          .replace('{0}', () => projectName(group))
+      : t('删除“{0}”？').replace('{0}', () => rows[0].title)
     if (
-      !rows.length ||
-      !(await ask(t('会话文件将移入回收站，旧版对话仅从列表移除。') + ` (${rows.length})`, {
+      !(await ask(question + '\n' + t('会话文件将移入回收站，旧版对话仅从列表移除。'), {
         title: t('删除…'),
         kind: 'warning',
       }))
     )
       return
+    // The confirmation dialog and each IPC call can outlive the original eligibility snapshot.
+    const eligible = (id: string) =>
+      canDelete(latest.current, id) && latest.current.sessions.some((x) => x.id === id)
     for (const s of rows) {
+      if (!eligible(s.id)) continue
       await stop(s.id)
+      if (!eligible(s.id)) continue
       await invoke('recycle_session', { id: s.id })
-      p.setSessions((old) => old.filter((x) => x.id !== s.id))
+      latest.current.setSessions((old) => old.filter((x) => x.id !== s.id))
+      if (s.id === latest.current.active) latest.current.start(s.root)
     }
-    if (rows.some((x) => x.id === p.active)) p.start(selected?.root || '')
   }
   function project(pj: Project, update: Partial<Project>) {
     p.setProjects(p.projects.map((x) => (x.root === pj.root ? { ...x, ...update } : x)))
   }
-  function actions(e: MouseEvent, pj: Project, s?: Session) {
+  function actions(e: MouseEvent<HTMLElement> | ReactKeyEvent<HTMLElement>, pj: Project, s?: Session) {
     e.preventDefault()
     e.stopPropagation()
+    const cursor = e.type === 'contextmenu' && 'clientX' in e
+    setPopup({
+      root: pj.root,
+      id: s?.id,
+      anchor: e.currentTarget.querySelector<HTMLButtonElement>('.row-title') ?? e.currentTarget,
+      x: cursor ? e.clientX : undefined,
+      y: cursor ? e.clientY : undefined,
+    })
+  }
+  function buildMenu(pj: Project, s?: Session) {
     const { root } = pj,
       items: (Action | null)[] = []
     function add(
@@ -147,12 +212,12 @@ export default function Sidebar(p: Props) {
       })
     }
     if (s) {
-      const busy = p.busy.has(s.id)
+      const busy = running(p, s.id)
       const archiveRow = () =>
         add(
           s.archived ? '取消归档' : '归档',
           s.archived ? 'restore' : 'archive',
-          () => change([s], { archived: !s.archived }),
+          () => archiveRows([s], !s.archived),
           busy,
           'A',
         )
@@ -160,13 +225,22 @@ export default function Sidebar(p: Props) {
       add(
         s.pinned ? '取消置顶' : '置顶',
         s.pinned ? 'unpin' : 'pin',
-        () => change([s], { pinned: !s.pinned }),
+        () => change([s], { pinned: !s.pinned, archived: false }),
         false,
         'P',
       )
       add('重命名', 'edit', () => edit(s.id), false, 'R')
-      add('分支', 'fork', () => p.fork(s), busy, 'F')
-      if (!s.archived) archiveRow()
+      add('分支', 'fork', () => p.fork(s), busy || running(p, p.active), 'F')
+      if (!s.archived) {
+        add(
+          s.unread ? '标为已读' : '标为未读',
+          s.unread ? 'read' : 'unread',
+          () => change([s], { unread: !s.unread }),
+          false,
+          'U',
+        )
+        archiveRow()
+      }
       add('插入到对话', 'chat', () => void reference(s).catch(p.error), false, 'I')
       add(
         '复制会话 ID',
@@ -179,16 +253,10 @@ export default function Sidebar(p: Props) {
         'C',
       )
       items.push(null)
-      add(
-        '删除…',
-        'trash',
-        () => void remove([s]).catch(p.error),
-        busy || p.drafts.has(s.id) || p.pending.has(s.id),
-        'D',
-      )
+      add('删除…', 'trash', () => void remove([s]).catch(p.error), !canDelete(p, s.id), 'D')
     } else {
       const rows = p.sessions.filter((x) => x.root === root),
-        available = rows.filter((x) => !p.busy.has(x.id) && !p.drafts.has(x.id) && !p.pending.has(x.id))
+        available = rows.filter((x) => canDelete(p, x.id))
       if (root) {
         add(pj.pinned ? '取消置顶项目' : '置顶项目', pj.pinned ? 'unpin' : 'pin', () =>
           project(pj, { pinned: !pj.pinned }),
@@ -219,69 +287,117 @@ export default function Sidebar(p: Props) {
       add('展开全部项目', 'chevDown', () => setFold([]), !fold.length)
       items.push(null)
       if (root) {
-        const ready = available.filter((x) => !x.archived && !x.pinned && x.id !== p.active),
-          older = ready.filter((x) => x.updated < now - 7 * 86400000)
+        const cutoff = Date.now() - 7 * 86400000
+        const ready = rows.filter((x) => canBatchArchive(p, x)),
+          older = ready.filter((x) => x.updated < cutoff)
         add(
           '归档 7 天前的会话',
           'archive',
-          () => change(older, { archived: true }),
+          () => archiveRows(older, true, true),
           false,
           undefined,
           older.length,
         )
-        add(
-          '归档全部会话',
-          'archive',
-          () => change(ready, { archived: true }),
-          false,
-          undefined,
-          ready.length,
-        )
+        add('归档全部会话', 'archive', () => archiveRows(ready, true, true), false, undefined, ready.length)
       }
-      add('查看已归档', 'archive', () => view(root), false, undefined, rows.filter((x) => x.archived).length)
+      add(
+        '查看已归档',
+        'archive',
+        () => {
+          p.closeSearch?.()
+          view(root)
+        },
+        false,
+        undefined,
+        rows.filter((x) => x.archived).length,
+      )
       if (root)
         add(
           '删除全部会话…',
           'trash',
-          () => void remove(available).catch(p.error),
+          () => void remove(available, pj).catch(p.error),
           false,
           undefined,
           available.length,
         )
     }
-    const r = e.currentTarget.getBoundingClientRect(),
-      cursor = e.type === 'contextmenu',
-      h = items.reduce((n, x) => n + (x ? 30 : 9), 12)
-    const x = cursor ? e.clientX : r.right - (s ? 208 : 262),
-      y = cursor ? e.clientY : r.bottom + 4
-    setPopup({
-      x: Math.min(innerWidth - 270, Math.max(6, x)),
-      y: y + h > innerHeight ? Math.max(6, (cursor ? y : r.top) - h - 4) : y,
-      items,
-    })
+    return items
   }
-  function row(pj: Project, s?: Session) {
+  function renderMenu() {
+    if (!popup) return null
+    const group = groups.find((g) => g.root === popup.root)
+    const session = p.sessions.find((x) => x.id === popup.id)
+    if (!group || (popup.id && !session)) return null
+    const items = buildMenu(group, session)
+    const r = popup.anchor.getBoundingClientRect()
+    const width = session ? 208 : 262
+    const h = items.reduce((n, x) => n + (x ? 30 : 9), 12)
+    const x = popup.x ?? r.right - width
+    const y = popup.y ?? r.bottom + 4
+    const left = Math.max(6, Math.min(innerWidth - width - 6, x))
+    const top = y + h > innerHeight ? Math.max(6, (popup.y ?? r.top) - h - 4) : y
+    return (
+      <div className="shell-menu" role="menu" ref={menu} style={{ left, top, minWidth: width }}>
+        {items.map((item, i) =>
+          item ? (
+            <button
+              key={i}
+              role="menuitem"
+              data-shortcut={item.key}
+              disabled={item.disabled}
+              className={item.danger ? 'danger' : ''}
+              onClick={() => {
+                dismiss()
+                item.run()
+              }}
+            >
+              <Icon name={item.icon} size={13} />
+              {item.label}
+              <kbd aria-hidden="true">{item.key}</kbd>
+            </button>
+          ) : (
+            <hr key={i} />
+          ),
+        )}
+      </div>
+    )
+  }
+  function row(pj: Project, s?: Session, children: Session[] = []) {
     const { root } = pj,
       name = s?.title || projectName(pj),
       id = s?.id ?? root,
-      hidden = fold.includes(root),
+      hidden = !query && fold.includes(root),
       toggle = () => setFold(hidden ? fold.filter((k) => k !== root) : [...fold, root])
     const select = () => (s ? p.select(s) : toggle())
+    const busy = s ? running(p, s.id) : hidden && children.some((x) => running(p, x.id))
+    const unread = s ? s.unread : hidden && children.some((x) => x.unread)
+    const signal = busy ? t('任务运行中') : unread ? t('未读') : undefined
+    function finish(value: string) {
+      value = value.trim()
+      if (value && value !== name) {
+        if (s) change([s], { title: value })
+        else project(pj, { name: value })
+      }
+      edit(undefined)
+    }
     return (
       <div
         className={'side-row ' + (s ? 'session' : 'project') + (s?.id === p.active ? ' chosen' : '')}
         key={id}
         onContextMenu={(e) => actions(e, pj, s)}
         onKeyDown={(e) => {
-          if (e.key === 'F2' && id) edit(id)
+          if (e.key === 'F2' && id) {
+            e.preventDefault()
+            edit(id)
+          } else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) actions(e, pj, s)
         }}
       >
         {!s ? (
-          <button aria-expanded={!hidden} onClick={toggle}>
+          <button title={t('展开或收起会话')} aria-expanded={!hidden} onClick={toggle}>
             <Icon name={hidden ? 'chevRight' : 'chevDown'} size={12} />
           </button>
         ) : (
-          <i />
+          <i>{!busy && unread && <i className="unread-dot" title={signal} />}</i>
         )}
         {(s ?? pj).pinned && <Icon name="pin" size={12} />}
         {rename === id ? (
@@ -289,36 +405,51 @@ export default function Sidebar(p: Props) {
             autoFocus
             defaultValue={name}
             onFocus={(e) => e.target.select()}
-            onBlur={() => edit(undefined)}
+            aria-label={t('重命名')}
+            onContextMenu={(e) => e.stopPropagation()}
+            onBlur={(e) => finish(e.currentTarget.value)}
             onKeyDown={(e) => {
-              const value = e.currentTarget.value.trim()
-              if (e.key === 'Escape') edit(undefined)
-              if (e.key === 'Enter' && value && !e.nativeEvent.isComposing) {
-                if (s) change([s], { title: value })
-                else project(pj, { name: value })
-                edit(undefined)
+              e.stopPropagation()
+              if (e.nativeEvent.isComposing) return
+              if (e.key === 'Escape' || e.key === 'Enter') {
+                e.preventDefault()
+                finish(e.key === 'Enter' ? e.currentTarget.value : '')
               }
             }}
           />
         ) : (
-          <button className="row-title" title={s ? name : root} onClick={select}>
+          <button
+            className="row-title"
+            aria-description={signal}
+            aria-current={s && s.id === p.active ? 'true' : undefined}
+            style={s?.unread ? { fontWeight: 600 } : undefined}
+            title={s ? name : root}
+            onClick={select}
+          >
             <span>{name}</span>
           </button>
         )}
+        {!s &&
+          hidden &&
+          (busy ? (
+            <i className="spin" title={signal} />
+          ) : (
+            unread && <i className="unread-dot" title={signal} />
+          ))}
         {s &&
           (p.pending.has(s.id) ? (
             <small style={{ color: 'var(--warning)' }}>{t('需要输入')}</small>
           ) : p.busy.has(s.id) ? (
-            <i className="spin" />
+            <i className="spin" title={signal} />
           ) : (
             <small>{p.drafts.has(s.id) ? t('草稿') : age(s.updated)}</small>
           ))}
         <div className="side-actions">
           {s ? (
             <button
-              disabled={p.busy.has(s.id)}
+              disabled={busy}
               title={t(s.archived ? '取消归档' : '归档')}
-              onClick={() => change([s], { archived: !s.archived })}
+              onClick={() => archiveRows([s], !s.archived)}
             >
               <Icon name={s.archived ? 'restore' : 'archive'} />
             </button>
@@ -329,7 +460,12 @@ export default function Sidebar(p: Props) {
               </button>
             )
           )}
-          <button title={t('更多操作')} onClick={(e) => actions(e, pj, s)}>
+          <button
+            aria-haspopup="menu"
+            aria-expanded={popup?.root === root && popup.id === s?.id}
+            title={t('更多操作')}
+            onClick={(e) => actions(e, pj, s)}
+          >
             <Icon name="more" />
           </button>
         </div>
@@ -340,7 +476,7 @@ export default function Sidebar(p: Props) {
   return (
     <div className="side-list">
       {archive !== undefined && (
-        <button onClick={() => view(undefined)}>
+        <button title={t('返回会话')} onClick={() => view(undefined)}>
           ‹ {t('已归档')} · {projectName(groups.find((x) => x.root === archive) ?? { root: archive })}
         </button>
       )}
@@ -358,38 +494,12 @@ export default function Sidebar(p: Props) {
         if (!match && !rows.length) return null
         return (
           <div key={group.root} className="side-group">
-            {archive === undefined && row(group)}
+            {archive === undefined && row(group, undefined, rows)}
             {(query || archive !== undefined || !fold.includes(group.root)) && rows.map((s) => row(group, s))}
           </div>
         )
       })}
-      {popup && (
-        <div
-          className="shell-menu"
-          ref={menu}
-          style={{ left: popup.x, top: popup.y, minWidth: popup.items.some((x) => x?.key) ? 208 : 262 }}
-        >
-          {popup.items.map((item, i) =>
-            item ? (
-              <button
-                key={i}
-                disabled={item.disabled}
-                className={item.danger ? 'danger' : ''}
-                onClick={() => {
-                  setPopup(undefined)
-                  item.run()
-                }}
-              >
-                <Icon name={item.icon} size={13} />
-                {item.label}
-                <kbd>{item.key}</kbd>
-              </button>
-            ) : (
-              <hr key={i} />
-            ),
-          )}
-        </div>
-      )}
+      {renderMenu()}
     </div>
   )
 }

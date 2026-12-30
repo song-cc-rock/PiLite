@@ -1,0 +1,25 @@
+.side-row > i:first-child {
+  display: grid;
+  place-items: center;
+}
+.side-row .unread-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.side-row.project .unread-dot {
+  margin: 0 9px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .side-list .side-row .spin {
+    animation: none;
+  }
+}
+.side-row:has([aria-haspopup='menu'][aria-expanded='true']) .side-actions {
+  display: flex;
+}
+.side-row:has([aria-haspopup='menu'][aria-expanded='true']) small {
+  display: none;
+}
