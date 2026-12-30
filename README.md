@@ -9,7 +9,7 @@ A minimalist AI coding client for Windows, built on [pi-agent-core](https://gith
 
 ## Chat about your code, inspect tool calls, edit files, and switch Git worktrees in one window.
 
-![PiLite showing recent chats, the project file tree, and a conversation about publishing a release](assets/pilite-overview.png)
+![PiLite showing recent chats, the project file tree, and a conversation about publishing a release](assets/pilite-overview.jpg)
 
 ## Same question: PiLite vs. Codex Desktop
 
