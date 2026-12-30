@@ -197,48 +197,58 @@ public partial class MainWindow
         dialog.ShowDialog();
     }
 
-    void AddAttachment(Attachment attachment)
+    Grid ImageTile(Attachment attachment, Button remove)
     {
-        if (Attachments().Any(a => a.Path == attachment.Path)) return;
+        const int size = 80;
+        var thumbnail = new Border { Width = size, Height = size, CornerRadius = new(8) };
+        try
+        {
+            using var stream = File.OpenRead(attachment.Path);
+            if (stream.Length <= ImageLimit)
+                thumbnail.Background = new ImageBrush(DecodeImage(stream, size)) { Stretch = Stretch.UniformToFill };
+        }
+        catch (Exception ex) when (AttachmentError(ex)) { }
+        if (thumbnail.Background == null) thumbnail.Child = new Icon { Kind = "document", Width = 22, Height = 22 };
+
+        var show = PreviewButton(thumbnail, attachment.Label, () => File.OpenRead(attachment.Path));
+        show.Template = (ControlTemplate)FindResource("ImagePreviewTemplate");
+        show.ToolTip = null;
+        show.Margin = new(0, 5, 5, 0);
+        remove.Style = (Style)FindResource("RemoveImage");
+        return new Grid { Background = Brushes.Transparent, Children = { show, remove } };
+    }
+
+    static void FileTile(Attachment attachment, Button remove)
+    {
         var content = new StackPanel { Orientation = Orientation.Horizontal };
         var preview = new Border { Width = 34, Height = 34, CornerRadius = new(5), Background = Theme.Selected };
         preview.Child = new Icon { Kind = attachment.Quote != null ? "chat" : PiLite.Icon.FileKind(attachment.Path), Width = 18, Height = 18 };
-        if (attachment.Image)
-        {
-            try
-            {
-                using var stream = File.OpenRead(attachment.Path);
-                if (stream.Length <= ImageLimit) preview.Child = Thumbnail(stream, 34);
-            }
-            catch (Exception ex) when (AttachmentError(ex)) { }
-        }
         content.Children.Add(preview);
         var caption = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new(8, 0, 10, 0) };
         caption.Children.Add(new TextBlock { Text = attachment.Label, MaxWidth = 150, Foreground = Theme.Ink,
             TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeights.Medium });
         caption.Children.Add(new TextBlock { FontSize = 11, Foreground = Theme.Muted, Text = UiLanguage.T(
-            attachment.Quote != null ? "引用" : attachment.Image ? "图片" : attachment.FileText == null ? "本地路径引用" : "随消息发送") });
+            attachment.Quote != null ? "引用" : attachment.FileText == null ? "本地路径引用" : "随消息发送") });
         content.Children.Add(caption);
-        var close = new Icon { Kind = "close" };
-        var remove = new Button { ToolTip = UiLanguage.T("移除") + " " + (attachment.Title ?? attachment.Path) };
+        content.Children.Add(new Icon { Kind = "close" });
+        remove.Content = content;
+        remove.Padding = new(5, 4, 8, 4);
+        remove.ToolTip = UiLanguage.T("移除") + " " + (attachment.Title ?? attachment.Path);
+    }
+
+    void AddAttachment(Attachment attachment)
+    {
+        if (Attachments().Any(a => a.Path == attachment.Path)) return;
+        var remove = new Button();
         AutomationProperties.SetName(remove, UiLanguage.T("移除") + " " + attachment.Label);
-        var tag = new Border { Tag = attachment, CornerRadius = new(7), BorderBrush = Theme.Line,
-            BorderThickness = new(1), Margin = new(0, 0, 6, 6) };
-        if (attachment.Image)
-        {
-            var row = new StackPanel { Orientation = Orientation.Horizontal };
-            var show = PreviewButton(content, attachment.Label, () => File.OpenRead(attachment.Path));
-            show.Padding = new(5, 4, 0, 4);
-            row.Children.Add(show);
-            remove.Content = close;
-            row.Children.Add(remove);
-            tag.Child = row;
-        }
+        var tag = new Border { Tag = attachment, Margin = new(0, 0, 6, 6), VerticalAlignment = VerticalAlignment.Center };
+        if (attachment.Image) tag.Child = ImageTile(attachment, remove);
         else
         {
-            content.Children.Add(close);
-            remove.Content = content;
-            remove.Padding = new(5, 4, 8, 4);
+            FileTile(attachment, remove);
+            tag.CornerRadius = new(7);
+            tag.BorderBrush = Theme.Line;
+            tag.BorderThickness = new(1);
             tag.Child = remove;
         }
         remove.Click += (_, _) => { Pictures.Children.Remove(tag); DeleteScreenshot(attachment); Changed(); Input.Focus(); };

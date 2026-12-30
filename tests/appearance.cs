@@ -140,7 +140,11 @@ class AppearanceTest
             }
             foreach (var card in pictures.Children.Cast<Border>().ToArray())
             {
-                var remove = card.Child as Button ?? ((StackPanel)card.Child).Children.OfType<Button>().Last();
+                if (card.Child is Grid tile && (tile.Children[0] is not Button { ToolTip: null, Content: Border { Background: ImageBrush } } ||
+                    tile.Children[1] is not Button { HorizontalAlignment: HorizontalAlignment.Right, VerticalAlignment: VerticalAlignment.Top } ||
+                    card.BorderThickness != new Thickness(0)))
+                    throw new Exception("图片附件应只显示无边框缩略图，右上角提供移除操作");
+                var remove = card.Child as Button ?? ((Grid)card.Child).Children.OfType<Button>().Last();
                 remove.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             }
             if (pictures.Children.Count != 0 || shots.Any(File.Exists) || !File.Exists(image) || !File.Exists(note))

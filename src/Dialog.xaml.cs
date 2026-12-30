@@ -54,21 +54,32 @@ internal partial class Dialog : Window
         dialog.UpdateFolder.Visibility = Visibility.Visible;
         dialog.FolderLabel.Text = UiLanguage.T(workspace == null ? "对话工作目录" : "当前工作目录");
         dialog.FolderPath.Text = workspace ?? chatRoot;
-        dialog.UpdateIcon.Visibility = dialog.UpdateVersion.Visibility = dialog.UpdateOptions.Visibility = Visibility.Visible;
+        dialog.Accept.Visibility = Visibility.Collapsed;
+        dialog.UpdateIcon.Visibility = dialog.UpdateVersion.Visibility = dialog.UpdateActions.Visibility = Visibility.Visible;
+        dialog.UpdateNow.Content = dialog.Accept.Content;
         dialog.UpdateVersion.Text = $"PiLite v{AppUpdate.Current.Number}  →  v{version}";
         dialog.Cancel.Content = UiLanguage.T("稍后更新");
         dialog.Cancel.ToolTip = UiLanguage.T("下次退出 PiLite 时将自动安装，不会重启。");
         var choice = UpdateChoice.Restart;
-        var menu = new ContextMenu { PlacementTarget = dialog.Accept, Placement = PlacementMode.Top };
+        var menu = new ContextMenu { PlacementTarget = dialog.UpdateActions, Placement = PlacementMode.Top, VerticalOffset = -5 };
         void AddOption(string label, UpdateChoice value)
         {
-            var item = new MenuItem { Header = UiLanguage.T(label) };
-            item.Click += (_, _) => { choice = value; dialog.Accept.Content = item.Header; };
+            var item = new MenuItem { Header = UiLanguage.T(label), IsChecked = choice == value };
+            item.Click += (_, _) =>
+            {
+                choice = value;
+                dialog.UpdateNow.Content = item.Header;
+                foreach (MenuItem option in menu.Items) option.IsChecked = option == item;
+            };
             menu.Items.Add(item);
         }
         AddOption("更新并重启", UpdateChoice.Restart);
         AddOption("更新并关闭", UpdateChoice.CloseApp);
-        dialog.UpdateOptions.Click += (_, _) => menu.IsOpen = true;
+        dialog.UpdateOptions.Click += (_, _) =>
+        {
+            menu.MinWidth = dialog.UpdateActions.ActualWidth;
+            menu.IsOpen = true;
+        };
         return dialog.Run() == MessageBoxResult.Yes ? choice : UpdateChoice.Later;
     }
 

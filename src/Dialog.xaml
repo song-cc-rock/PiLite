@@ -57,10 +57,37 @@
                 <ContentControl x:Name="Field" Focusable="False" Visibility="Collapsed" Margin="0,12,0,0" HorizontalContentAlignment="Stretch"/>
                 <DockPanel Margin="0,22,0,0" LastChildFill="False" Height="34">
                     <Button x:Name="Discard" Visibility="Collapsed" Content="{DynamicResource '不保存'}" Click="SkipSave" Padding="10,0"/>
-                    <Button x:Name="UpdateOptions" DockPanel.Dock="Right" Visibility="Collapsed" Style="{StaticResource PrimaryAction}"
-                            Width="34" Height="34" Padding="0" Margin="2,0,0,0" AutomationProperties.Name="{DynamicResource '更新方式'}" ToolTip="{DynamicResource '更新方式'}">
-                        <Path Stroke="{DynamicResource OnAccent}" StrokeThickness="1.6" Data="M0 0L5 5L10 0"/>
-                    </Button>
+                    <Border x:Name="UpdateActions" DockPanel.Dock="Right" Visibility="Collapsed" CornerRadius="8" Background="{DynamicResource Accent}">
+                        <StackPanel Orientation="Horizontal">
+                            <StackPanel.Resources>
+                                <Style TargetType="Button" BasedOn="{StaticResource PrimaryAction}">
+                                    <Setter Property="Height" Value="34"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="Part" Background="Transparent" CornerRadius="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Padding="{TemplateBinding Padding}">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Part" Property="Background" Value="#18000000"/></Trigger>
+                                                    <Trigger Property="IsPressed" Value="True"><Setter TargetName="Part" Property="Background" Value="#30000000"/></Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </StackPanel.Resources>
+                            <Button x:Name="UpdateNow" Click="Approve" Padding="16,0" MinWidth="106">
+                                <Button.Tag><CornerRadius>8,0,0,8</CornerRadius></Button.Tag>
+                            </Button>
+                            <Border Width="1" Height="18" Opacity=".4" Background="{DynamicResource OnAccent}"/>
+                            <Button x:Name="UpdateOptions" Width="32" Padding="0"
+                                    AutomationProperties.Name="{DynamicResource '更新方式'}" ToolTip="{DynamicResource '更新方式'}">
+                                <Button.Tag><CornerRadius>0,8,8,0</CornerRadius></Button.Tag>
+                                <Path Stroke="{DynamicResource OnAccent}" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M0 0L4 4L8 0"/>
+                            </Button>
+                        </StackPanel>
+                    </Border>
                     <Button x:Name="Accept" DockPanel.Dock="Right" Style="{StaticResource PrimaryAction}" Height="34" MinWidth="82" Padding="17,0" Click="Approve"/>
                     <Button x:Name="Cancel" DockPanel.Dock="Right" Content="{DynamicResource '取消'}" IsCancel="True"
                             Style="{StaticResource QuietAction}" Height="34" MinWidth="74" Margin="0,0,10,0"/>
