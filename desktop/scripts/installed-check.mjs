@@ -2,7 +2,7 @@
 // and its real WebView2 -> Rust -> bundled Node bridge, not a Vite preview.
 import { chromium } from 'playwright-core'
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, existsSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
@@ -42,6 +42,12 @@ const server = createServer((req, res) => {
 server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const profile = join(dir, 'view')
+// WebView2 does not reliably write DevToolsActivePort when launched by a host.
+const probe = createServer()
+probe.listen(0, '127.0.0.1')
+await once(probe, 'listening')
+const debugPort = probe.address().port
+await new Promise((resolve) => probe.close(resolve))
 const child = spawn(exe, [], {
   cwd: dir,
   env: {
@@ -49,22 +55,23 @@ const child = spawn(exe, [], {
     PI_OFFLINE: '1',
     PI_CODING_AGENT_DIR: join(dir, 'agent'),
     WEBVIEW2_USER_DATA_FOLDER: profile,
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0 --remote-debugging-address=127.0.0.1',
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${debugPort} --remote-debugging-address=127.0.0.1`,
   },
   stdio: 'inherit',
 })
 let browser, page
 try {
-  let port
-  for (let i = 0; i < 120 && !port; i++) {
+  const endpointUrl = `http://127.0.0.1:${debugPort}`
+  let ready = false
+  for (let i = 0; i < 120 && !ready; i++) {
     assert.equal(child.exitCode, null, 'early app exit')
-    for (const p of [join(profile, 'EBWebView', 'DevToolsActivePort'), join(profile, 'DevToolsActivePort')]) {
-      if (existsSync(p)) port = Number(readFileSync(p, 'utf8').split('\n')[0])
-    }
-    if (!port) await delay(500)
+    const info = await fetch(`${endpointUrl}/json/version`, { signal: AbortSignal.timeout(1000) })
+      .then((response) => response.json()).catch(() => null)
+    ready = !!info?.webSocketDebuggerUrl
+    if (!ready) await delay(500)
   }
-  assert(port, 'No WebView2 endpoint')
-  browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 15000 })
+  assert(ready, `No WebView2 endpoint; profile created: ${existsSync(profile)}`)
+  browser = await chromium.connectOverCDP(endpointUrl, { timeout: 15000 })
   for (let i = 0; i < 100 && !page; i++) {
     page = browser
       .contexts()
