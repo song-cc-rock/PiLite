@@ -8,9 +8,10 @@
         <ControlTemplate x:Key="ImagePreviewTemplate" TargetType="Button">
             <Grid Background="Transparent">
                 <ContentPresenter/>
-                <Border x:Name="Eye" IsHitTestVisible="False" Visibility="Hidden" Width="26" Height="26" CornerRadius="13" Background="#AA25282E">
-                    <p:Icon Kind="eye" Width="16" Height="16" Stroke="White"/>
-                </Border>
+                <p:Icon x:Name="Eye" Kind="eye" IsHitTestVisible="False" Visibility="Hidden" Width="16" Height="16" Stroke="White"
+                        HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <p:Icon.Effect><DropShadowEffect ShadowDepth="0" BlurRadius="3" Color="Black"/></p:Icon.Effect>
+                </p:Icon>
             </Grid>
             <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Eye" Property="Visibility" Value="Visible"/></Trigger>

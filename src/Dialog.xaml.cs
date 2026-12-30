@@ -48,12 +48,11 @@ internal partial class Dialog : Window
 
     public enum UpdateChoice { Later, Restart, CloseApp }
 
-    public static UpdateChoice InstallUpdate(Version version, string? workspace, string chatRoot)
+    public static UpdateChoice InstallUpdate(Version version, string chatRoot)
     {
         var dialog = new Dialog("更新已就绪", UiLanguage.T("更新会停止正在运行的任务并关闭终端，请先保存工作区。"), "更新并重启");
         dialog.UpdateFolder.Visibility = Visibility.Visible;
-        dialog.FolderLabel.Text = UiLanguage.T(workspace == null ? "对话工作目录" : "当前工作目录");
-        dialog.FolderPath.Text = workspace ?? chatRoot;
+        dialog.FolderPath.Text = chatRoot;
         dialog.Accept.Visibility = Visibility.Collapsed;
         dialog.UpdateIcon.Visibility = dialog.UpdateVersion.Visibility = dialog.UpdateActions.Visibility = Visibility.Visible;
         dialog.UpdateNow.Content = dialog.Accept.Content;

@@ -47,7 +47,7 @@
                             </DockPanel>
                         </Border>
                         <DockPanel x:Name="UpdateFolder" Visibility="Collapsed" Margin="0,0,0,6">
-                            <TextBlock x:Name="FolderLabel" Foreground="{DynamicResource Muted}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="{DynamicResource '对话工作目录'}" Foreground="{DynamicResource Muted}" Margin="0,0,10,0" VerticalAlignment="Center"/>
                             <TextBlock x:Name="FolderPath" FontFamily="{DynamicResource MonoFont}" FontSize="12" VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                         </DockPanel>
