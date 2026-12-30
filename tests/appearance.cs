@@ -756,7 +756,7 @@ class AppearanceTest
         typeof(MainWindow).GetMethod("LeaveChat", flags)!.Invoke(window, null);
         active.SetValue(window, null);
         background.Invoke(window, [session, client, "stopped", "", null]);
-        if (TrayMenu().Items.OfType<MenuItem>().Any(item => item.ToolTip != null) ||
+        if (TrayMenu().Items.OfType<MenuItem>().Any(item => item.Tag == session && item.InputGestureText == (string)window.FindResource("运行中")) ||
             (bool)active.FieldType.GetProperty("CompletedUnread")!.GetValue(session)!)
             throw new Exception("后台停止不能显示完成圆点或继续占用托盘任务");
         active.SetValue(window, session);
@@ -764,12 +764,42 @@ class AppearanceTest
         window.Close();
         if (window.IsVisible || !(bool)busy.GetValue(window)!) throw new Exception("收进托盘不能中断任务");
         var running = TrayMenu().Items.OfType<MenuItem>().Single(i => i.ToolTip as string == "检查工作区_01");
+        if (running.Icon != null || running.InputGestureText != (string)window.FindResource("运行中"))
+            throw new Exception("托盘应以文字标识运行中的对话");
         running.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         if (!window.IsVisible || active.GetValue(window) != session) throw new Exception("托盘应唤回原对话");
         busy.SetValue(window, false);
         active.SetValue(window, null);
+        var historyProperty = state.GetType().GetProperty("Sessions")!;
+        var originalHistory = historyProperty.GetValue(state);
+        var recentChats = (System.Collections.IList)Activator.CreateInstance(historyProperty.PropertyType)!;
+        historyProperty.SetValue(state, recentChats);
+        try
+        {
+            var now = DateTime.UtcNow;
+            for (int i = 0; i <= 12; i++)
+            {
+                var chat = Activator.CreateInstance(active.FieldType)!;
+                active.FieldType.GetProperty("Title")!.SetValue(chat, $"对话_{i}");
+                active.FieldType.GetProperty("UpdatedAt")!.SetValue(chat, now.AddMinutes(i - 12));
+                if (i == 12) active.FieldType.GetProperty("ArchivedAt")!.SetValue(chat, now);
+                recentChats.Add(chat);
+            }
+            var popup = TrayMenu();
+            var items = popup.Items.OfType<MenuItem>().ToArray();
+            if (items.Any(i => i.Icon != null)) throw new Exception("托盘菜单不应显示图标");
+            string[] Titles() => items.Where(i => i.Tag != null && i.Visibility == Visibility.Visible).Select(i => (string)i.ToolTip).ToArray();
+            if (!Titles().SequenceEqual(["对话_11", "对话_10", "对话_9"]) || popup.Items.OfType<Separator>().Count() != 2 ||
+                !Equals(items[^2].Header, window.FindResource("新建对话")) || !Equals(items[^1].Header, window.FindResource("退出 PiLite")))
+                throw new Exception("托盘应分组显示最近三条未归档对话、新建对话和退出");
+            var more = items.Single(i => i.StaysOpenOnClick);
+            more.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            if (Titles().Length != 10) throw new Exception("查看更多应展开至十条对话");
+            more.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            if (Titles().Length != 3) throw new Exception("收起后应恢复三条对话");
+        }
+        finally { historyProperty.SetValue(state, originalHistory); }
         var menu = TrayMenu().Items.OfType<MenuItem>().ToArray();
-        if (menu.Any(i => i.ToolTip != null)) throw new Exception("托盘不能保留已结束的任务");
         window.Close();
         menu.Last().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         if (app.Windows.OfType<MainWindow>().Any()) throw new Exception("托盘退出应关闭主窗口");

@@ -278,8 +278,10 @@ internal static class UiLanguage
         ["需要输入"] = ("需要輸入", "Input needed"),
         ["任务完成"] = ("工作完成", "Task complete"),
         ["收进托盘"] = ("縮至系統匣", "Hide in system tray"),
-        ["进行中的对话"] = ("進行中的對話", "Active conversation"),
-        ["暂无进行中的对话"] = ("目前沒有進行中的對話", "No active conversations"),
+        ["最近对话"] = ("最近對話", "Recent chats"),
+        ["暂无历史对话"] = ("暫無歷史對話", "No recent chats"),
+        ["查看更多"] = ("檢視更多", "Show more"),
+        ["收起"] = ("收合", "Show less"),
         ["退出 PiLite"] = ("結束 PiLite", "Quit PiLite"),
 
         ["选择目录"] = ("選擇目錄", "Choose a folder"),

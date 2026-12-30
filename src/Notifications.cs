@@ -3,7 +3,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
-using System.Windows.Media;
 
 namespace PiLite;
 
@@ -108,31 +107,65 @@ public partial class MainWindow
 
     ContextMenu TrayMenu()
     {
-        var menu = new ContextMenu { Placement = PlacementMode.MousePoint, MinWidth = 208, MaxWidth = 320 };
+        const int previewCount = 3, historyLimit = 10;
+        var menu = new ContextMenu { Name = "TrayMenu", Placement = PlacementMode.MousePoint, Width = 300, MaxHeight = 440 };
+        void OpenChat(Action navigate)
+        {
+            RestoreFromTray();
+            if (Overlay.Child != null || !IsWindowEnabled(tray.Window)) return;
+            navigate();
+            if (expanded) { expanded = false; ArrangePanes(); }
+        }
+        bool Running(Session session) => IsRunning(session) || (session == active && sending);
+
+        // 首次发送尚未登记到历史时，也能从托盘回到正在运行的对话。
         IEnumerable<Session> sessions = background.Keys;
         if (active is { IsArchive: false } current && (busy || sending)) sessions = sessions.Prepend(current);
-        foreach (var session in sessions)
+        var recent = sessions.Concat(state.Sessions).Distinct().Where(s => s.ArchivedAt == null)
+            .OrderByDescending(Running)
+            .ThenByDescending(Modified).Take(historyLimit).ToArray();
+        menu.Items.Add(new MenuItem { Header = UiLanguage.T(recent.Length == 0 ? "暂无历史对话" : "最近对话"),
+            FontSize = 11, Foreground = Theme.Muted, Focusable = false, IsHitTestVisible = false });
+        var extra = new List<MenuItem>();
+        for (int i = 0; i < recent.Length; i++)
         {
+            var session = recent[i];
             var title = session.Title.ReplaceLineEndings(" ");
-            var labels = new StackPanel();
-            labels.Children.Add(new TextBlock { Text = title, TextTrimming = TextTrimming.CharacterEllipsis });
-            labels.Children.Add(new TextBlock { Text = UiLanguage.T("进行中的对话") + " · " + new DirectoryInfo(session.Root).Name,
-                FontSize = 11, Foreground = Theme.Muted, TextTrimming = TextTrimming.CharacterEllipsis });
-            var task = new MenuItem { Header = labels, ToolTip = title, Icon = new Icon { Kind = "bot" } };
-            System.Windows.Automation.AutomationProperties.SetName(task, title);
-            task.Click += (_, _) =>
-            {
-                RestoreFromTray();
-                if (Overlay.Child != null || !IsWindowEnabled(tray.Window)) return;
-                if (session != active && state.Sessions.Contains(session)) Select(session.Root, session);
-                if (expanded) { expanded = false; ArrangePanes(); }
+            var running = Running(session);
+            var item = new MenuItem {
+                Header = new TextBlock { Text = title, TextTrimming = TextTrimming.CharacterEllipsis },
+                ToolTip = title, Tag = session,
+                InputGestureText = running ? UiLanguage.T("运行中") : Age(session)
             };
-            menu.Items.Add(task);
+            System.Windows.Automation.AutomationProperties.SetName(item, title);
+            item.Click += (_, _) => OpenChat(() =>
+            {
+                if (session != active && state.Sessions.Contains(session)) Select(session.Root, session);
+            });
+            if (i >= previewCount)
+            {
+                item.Visibility = Visibility.Collapsed;
+                extra.Add(item);
+            }
+            menu.Items.Add(item);
         }
-        if (menu.Items.Count == 0) menu.Items.Add(new MenuItem { Header = UiLanguage.T("暂无进行中的对话"), IsEnabled = false, Foreground = Theme.Muted });
+        if (extra.Count != 0)
+        {
+            var more = new MenuItem { Header = UiLanguage.T("查看更多"), Foreground = Theme.Muted, StaysOpenOnClick = true };
+            more.Click += (_, _) =>
+            {
+                bool open = extra[0].Visibility == Visibility.Collapsed;
+                foreach (var row in extra) row.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+                more.Header = UiLanguage.T(open ? "收起" : "查看更多");
+            };
+            menu.Items.Add(more);
+        }
         menu.Items.Add(new Separator { Background = Theme.Line });
-        var quit = new MenuItem { Header = UiLanguage.T("退出 PiLite"),
-            Icon = new TextBlock { Text = "\uE7E8", FontFamily = new FontFamily("Segoe MDL2 Assets"), Foreground = Theme.Muted } };
+        var create = new MenuItem { Header = UiLanguage.T("新建对话"), InputGestureText = "Ctrl+N" };
+        create.Click += (sender, e) => OpenChat(() => NewTask(sender, e));
+        menu.Items.Add(create);
+        menu.Items.Add(new Separator { Background = Theme.Line });
+        var quit = new MenuItem { Header = UiLanguage.T("退出 PiLite") };
         quit.Click += (_, _) =>
         {
             RestoreFromTray();
