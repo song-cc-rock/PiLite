@@ -77,6 +77,7 @@ public partial class MainWindow
                 return;
         }
 
+        if (kind == "done" && StartQueued(session, client)) return;
         background.Remove(session);
         client.Dispose();
         if (kind == "done") CompleteChat(session);

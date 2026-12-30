@@ -185,12 +185,16 @@ public partial class MainWindow
             case "done":
                 ClearTools();
                 if (busy && active != null) _ = Tree.RefreshAsync();
-                if (kind == "done" && busy && active != null) CompleteChat(active);
+                EndStream();
+                turn = new();
+                if (kind == "done" && busy && active != null)
+                {
+                    if (agent != null && StartQueued(active, agent)) break;
+                    CompleteChat(active);
+                }
                 if (kind == "closed") Disconnect();
                 else _ = RefreshUsage();
                 busy = false;
-                EndStream();
-                turn = new();
                 Notify(text, kind is "error" or "closed");
                 UpdateControls();
                 break;
@@ -339,21 +343,25 @@ public partial class MainWindow
         FullAccessShield.Visibility = full ? Visibility.Visible : Visibility.Collapsed;
         Approval.Foreground = full ? Theme.Warning : Theme.Muted;
         Stop.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        FollowUp.Visibility = busy && !compacting ? Visibility.Visible : Visibility.Collapsed;
-        SendText.Text = UiLanguage.T(busy && !compacting ? "引导" : "发送");
+        Send.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+        ShowQueue();
         Input.IsEnabled = Attach.IsEnabled = Pictures.IsEnabled = !archived && !Input.IsReadOnly;
-        Placeholder.Text = UiLanguage.T(active == null ? "输入消息，发送时自动创建工作区…" : busy && !compacting ? "输入补充指令…" : "输入消息…　/ 命令　@ 文件");
+        Placeholder.Text = UiLanguage.T(active == null ? "输入消息，发送时自动创建工作区…" :
+            !busy || compacting ? "输入消息…　/ 命令　@ 文件" : state.QueueWhileBusy ? "输入下一轮消息…" : "输入补充指令…");
         Changed();
         RefreshSessionIndicators();
         if (pendingSelection != null && !sending && !connecting)
             Dispatcher.InvokeAsync(() => pendingSelection?.Invoke(), System.Windows.Threading.DispatcherPriority.Background);
     }
 
+    bool CanSubmit => active?.IsArchive != true && active?.Compacting != true && !sending && readingQuotes.Count == 0 &&
+        (agent == null || !stopping.Contains(agent) && !dispatching.Contains(agent)) &&
+        (!string.IsNullOrWhiteSpace(Input.Text) || Pictures.Children.Count > 0);
+
     void Changed(object? sender = null, TextChangedEventArgs? e = null)
     {
         Placeholder.Visibility = Input.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
-        Send.IsEnabled = active?.IsArchive != true && active?.Compacting != true && !sending && readingQuotes.Count == 0 &&
-            (!string.IsNullOrWhiteSpace(Input.Text) || Pictures.Children.Count > 0);
+        Send.IsEnabled = !busy && CanSubmit;
         if (e != null) Suggest(Input, e);
     }
 
@@ -396,7 +404,7 @@ public partial class MainWindow
         if (SuggestionKey(e.Key)) { e.Handled = true; return; }
         if (e.Key != Key.Enter || Keyboard.Modifiers != (state.CtrlEnter ? ModifierKeys.Control : ModifierKeys.None)) return;
         e.Handled = true;
-        if (Send.IsEnabled) Submit(sender, e);
+        Submit(sender, e);
     }
 
     // 补全可能已在连接 Pi。等待同一次连接，期间编辑过的草稿留给用户再次确认。
@@ -420,9 +428,17 @@ public partial class MainWindow
         finally { sending = false; UpdateControls(); }
     }
 
+    static void ValidatePictures(PiAgent client, string model, string[] pictures)
+    {
+        if (pictures.Length != 0 && client.Models.Any(m => m.Id == model && !m.SupportsImages))
+            throw new InvalidOperationException(UiLanguage.T("当前模型不支持图片，请切换模型。"));
+        if (pictures.Sum(path => new FileInfo(path).Length) > ImageLimit)
+            throw new InvalidOperationException(UiLanguage.T("每次发送的图片合计不能超过 20 MB。"));
+    }
+
     async void Submit(object sender, RoutedEventArgs e)
     {
-        if (!Send.IsEnabled) return;
+        if (!CanSubmit) return;
         if (active == null)
         {
             if (!state.HasProviders) { ShowSettings(Model, e); return; }
@@ -439,18 +455,16 @@ public partial class MainWindow
         var quotes = attachments.Where(a => !a.Image).Select(a => a.Prompt);
         var prompt = string.Join("\n\n", quotes.Prepend(text)).Trim();
         bool steer = busy;
-        bool queued = sender == FollowUp;
+        bool queued = steer && state.QueueWhileBusy;
         var client = agent;
         try
         {
-            if (pictures.Length != 0 && client.Models.Any(m => m.Id == active.Model && !m.SupportsImages))
+            ValidatePictures(client, active.Model, pictures);
+            if (queued)
             {
-                Notify(UiLanguage.T("当前模型不支持图片，请切换模型。"), true);
-                return;
-            }
-            if (pictures.Sum(path => new FileInfo(path).Length) > ImageLimit)
-            {
-                Notify(UiLanguage.T("每次发送的图片合计不能超过 20 MB。"), true);
+                Enqueue(active, text, prompt, attachments);
+                Input.Clear();
+                Pictures.Children.Clear();
                 return;
             }
             busy = sending = follow = true;
@@ -458,10 +472,10 @@ public partial class MainWindow
             Input.IsReadOnly = true;
             active.Compaction = null;
             UpdateControls();
-            Notify(UiLanguage.T(queued ? "正在排队…" : steer ? "正在补充指令…" : "正在处理…"));
+            Notify(UiLanguage.T(steer ? "正在补充指令…" : "正在处理…"));
             string display = SessionFiles.CompactQuotes(prompt);
             AddUser(display, pictures: pictures);
-            await client.SendAsync(prompt, active.Model, active.Effort, pictures, steer, queued);
+            await client.SendAsync(prompt, active.Model, active.Effort, pictures, steer);
             if (client != agent) return;
             Input.Clear();
             Pictures.Children.Clear();
@@ -493,6 +507,8 @@ public partial class MainWindow
         if (!busy || agent == null || active == null) return;
         var client = agent;
         var session = active;
+        if (!stopping.Add(client)) return;
+        Changed();
         ClearTools();
         Notify(UiLanguage.T("正在停止…"));
         try { await client.StopAsync(); }
@@ -502,6 +518,11 @@ public partial class MainWindow
             Disconnect();
             UpdateControls();
             Notify(ex.Message, true);
+        }
+        finally
+        {
+            stopping.Remove(client);
+            if (client == agent) Changed();
         }
     }
 

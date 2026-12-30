@@ -154,7 +154,10 @@ internal sealed class PiAgent : Agent
         ".gif" => "image/gif", ".webp" => "image/webp", _ => null
     };
 
-    public override async Task SendAsync(string text, string model, string? effort, string[] images, bool steer, bool followUp = false)
+    // 本地排队的消息没有预先绘制气泡，收到 Pi 的 user 事件后再显示。
+    volatile bool showNextUser;
+
+    public override async Task SendAsync(string text, string model, string? effort, string[] images, bool steer, bool showUser = false)
     {
         var version = Volatile.Read(ref stopVersion);
         if (!running) await SelectModelAsync(model);
@@ -171,10 +174,10 @@ internal sealed class PiAgent : Agent
             attachments.Add(new { type = "image", mimeType = ImageMime(path), data = await File.ReadAllBytesAsync(path) });
             CheckStopped(version);
         }
-        // 由 Pi 在收到消息时决定立即运行还是排队，避免任务恰好结束时消息留在空闲队列。
+        if (!steer) showNextUser = showUser;
         var result = await RequestAsync("prompt", new
         {
-            message = text, images = attachments, streamingBehavior = steer && !followUp ? "steer" : "followUp"
+            message = text, images = attachments, streamingBehavior = steer ? "steer" : "followUp"
         }, 300);
         if (Field(result, "disposition") == "handled" && !running) Emit("done");
     }
@@ -270,6 +273,7 @@ internal sealed class PiAgent : Agent
                 break;
             // agent_end 后仍可自动重试、压缩或继续处理队列。
             case "agent_settled":
+                showNextUser = false;
                 running = false;
                 tools.Clear();
                 if (message.TryGetProperty("aborted", out var aborted) && aborted.GetBoolean()) Emit("stopped");
@@ -351,7 +355,8 @@ internal sealed class PiAgent : Agent
         }));
         if (role == "user")
         {
-            if (!history) return;
+            if (!history && !showNextUser) return;
+            showNextUser = false;
             var images = content.ValueKind != JsonValueKind.Array ? "" : string.Join('\n', content.EnumerateArray()
                 .Where(part => Field(part, "type") == "image").Select(part => Field(part, "data")).OfType<string>());
             if (text.Length > 0 || images.Length > 0) Emit(role, text, images);

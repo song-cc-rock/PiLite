@@ -227,9 +227,9 @@ public partial class MainWindow
 
     static bool IsUnread(Session session) => session.Unread || session.CompletedUnread;
 
-    bool HasDraft(Session session) => session == active
+    bool HasDraft(Session session) => queues.ContainsKey(session) || (session == active
         ? Input.Text.Length != 0 || Pictures.Children.Count != 0
-        : drafts.ContainsKey((session.Root, session.Id));
+        : drafts.ContainsKey((session.Root, session.Id)));
 
     bool CanDelete(Session session) => !IsRunning(session) && !HasDraft(session) &&
         (session != active || !connecting && !sending && Directory.Exists(session.Root));

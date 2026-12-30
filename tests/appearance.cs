@@ -434,6 +434,28 @@ class AppearanceTest
         }
         var receive = typeof(MainWindow).GetMethod("Receive", flags)!;
         void Emit(string kind, string value) => receive.Invoke(window, [kind, value, null]);
+        var sendButton = (Button)window.FindName("Send");
+        var stopButton = (Button)window.FindName("Stop");
+        var queueRows = (StackPanel)window.FindName("QueueRows");
+        var transcript = (StackPanel)window.FindName("Messages");
+        int beforeQueue = transcript.Children.Count;
+        Emit("started", "");
+        if (sendButton.Visibility != Visibility.Collapsed || stopButton.Visibility != Visibility.Visible || stopButton.Width != stopButton.Height)
+            throw new Exception("运行时只应显示圆形停止按钮");
+        var enqueue = typeof(MainWindow).GetMethod("Enqueue", flags)!;
+        foreach (string prompt in new[] { "下一轮", "再下一轮" })
+            enqueue.Invoke(window, [session, prompt, prompt, Array.CreateInstance(enqueue.GetParameters()[3].ParameterType.GetElementType()!, 0)]);
+        Emit("stopped", "");
+        if (queueRows.Children.Count != 2 || transcript.Children.Count != beforeQueue || sendButton.Visibility != Visibility.Visible ||
+            ((Button)window.FindName("ResumeQueue")).Visibility != Visibility.Visible)
+            throw new Exception("停止不应提前发送或丢弃排队消息");
+        foreach (string expected in new[] { "下一轮", "再下一轮" })
+        {
+            var row = (DockPanel)queueRows.Children[0];
+            if (row.Children.OfType<TextBlock>().Single().Text != expected) throw new Exception("排队顺序错误");
+            row.Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+        if (((Border)window.FindName("QueueCard")).Visibility != Visibility.Collapsed) throw new Exception("清空后应收起队列");
         var expandThinking = state.GetType().GetProperty("ExpandThinking")!;
         var expandSteps = state.GetType().GetProperty("ExpandSteps")!;
         var originalSteps = expandSteps.GetValue(state);

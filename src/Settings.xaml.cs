@@ -148,7 +148,7 @@ internal sealed partial class Settings : UserControl
             options.NotifyInput = NotifyInput.IsChecked == true;
             options.CtrlEnter = CtrlEnterKey.IsChecked == true;
             options.SteerAll = SteerAll.IsChecked == true;
-            options.FollowAll = FollowAll.IsChecked == true;
+            options.QueueWhileBusy = QueueWhileBusy.IsChecked == true;
             options.FilesTab = FilesTab.IsChecked == true;
             options.ProxyUrl = proxy;
             static string[] Selected(Panel panel) => panel.Children.Cast<ToggleButton>().Where(b => b.IsChecked == true).Select(b => (string)b.Content).ToArray();

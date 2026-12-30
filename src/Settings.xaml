@@ -161,11 +161,11 @@
                             <DockPanel>
                                 <Border Style="{StaticResource Segments}">
                                     <StackPanel Orientation="Horizontal">
-                                        <RadioButton Content="{DynamicResource '逐条送达'}" IsChecked="True"/>
-                                        <RadioButton x:Name="FollowAll" Content="{DynamicResource '一次全部送达'}" IsChecked="{Binding FollowAll, Mode=OneTime}"/>
+                                        <RadioButton Content="{DynamicResource '直接引导'}" ToolTip="{DynamicResource '补充到当前任务的上下文'}" IsChecked="True"/>
+                                        <RadioButton x:Name="QueueWhileBusy" Content="{DynamicResource '排队等候'}" ToolTip="{DynamicResource '在当前任务结束后送达'}" IsChecked="{Binding QueueWhileBusy, Mode=OneTime}"/>
                                     </StackPanel>
                                 </Border>
-                                <TextBlock Text="{DynamicResource '后续消息 · Pi'}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{DynamicResource '任务运行时发送'}" VerticalAlignment="Center"/>
                             </DockPanel>
                             <DockPanel Margin="0,24,0,6">
                                 <Button x:Name="ResetChatPath" DockPanel.Dock="Right" Click="ResetChatDirectory"

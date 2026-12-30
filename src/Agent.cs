@@ -15,7 +15,7 @@ internal abstract class Agent : IDisposable
     public Preferences Options = new();
     public string Approval { get; init; } = "ask";
     public abstract Task OpenAsync(string cwd, string? sessionId, bool replay);
-    public abstract Task SendAsync(string text, string model, string? effort, string[] images, bool steer, bool followUp = false);
+    public abstract Task SendAsync(string text, string model, string? effort, string[] images, bool steer, bool showUser = false);
     public abstract Task StopAsync();
     public abstract Task<JsonElement> CompactAsync(string model, string? instructions = null);
     protected abstract Task OnEventAsync(JsonElement message);

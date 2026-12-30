@@ -102,6 +102,7 @@ internal sealed class Preferences
     public FontSettings Fonts { get; set; } = new();
     public string ProxyUrl { get; set; } = "";
     public bool CtrlEnter { get; set; }
+    public bool QueueWhileBusy { get; set; }
     public bool? AutoCompaction { get; set; }
     public bool ExpandSteps { get; set; }
     public bool ExpandThinking { get; set; }

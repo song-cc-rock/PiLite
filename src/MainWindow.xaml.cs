@@ -597,12 +597,13 @@ public partial class MainWindow : Window
             return;
         }
         if (((busy || sending || background.Count > 0) && !Dialog.Confirm(UiLanguage.T("仍有任务在运行，停止任务并退出？"), "停止并退出")) ||
-            ((Input.Text.Length != 0 || Pictures.Children.Count > 0 || drafts.Count != 0) && !Dialog.Confirm(UiLanguage.T("仍有未发送的消息，放弃草稿并退出？"), "放弃并退出")) ||
+            ((Input.Text.Length != 0 || Pictures.Children.Count > 0 || drafts.Count != 0 || queues.Count != 0) && !Dialog.Confirm(UiLanguage.T("仍有未发送的消息，放弃草稿并退出？"), "放弃并退出")) ||
             !Viewer.TryClose()) { e.Cancel = true; return; }
         pendingSelection = null;
         foreach (var chat in background.Values) chat.Client.Dispose();
         background.Clear();
         Disconnect();
+        foreach (var session in queues.Keys.ToArray()) ClearQueue(session);
         foreach (var file in Attachments().Concat(drafts.Values.SelectMany(d => d.Attachments))) DeleteScreenshot(file);
     }
 }
