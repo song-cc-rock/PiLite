@@ -29,6 +29,30 @@ pub fn seal(clear: &[u8]) -> Result<Vec<u8>> {
     out.extend(cipher(true)?.encrypt(&nonce, clear).map_err(err)?);
     Ok(out)
 }
+// Provision only a fresh disposable Windows CI profile. Never built into the app.
+#[cfg(all(windows, test))]
+#[test]
+#[ignore = "requires a fresh GitHub-hosted Windows runner"]
+fn provision_mock_provider() {
+    use std::{env, fs, io::Write, path::PathBuf};
+    assert_eq!(
+        env::var("RUNNER_ENVIRONMENT").as_deref(),
+        Ok("github-hosted")
+    );
+    assert_eq!(env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    let port: u16 = env::var("PILITE_QA_PORT").unwrap().parse().unwrap();
+    let settings = serde_json::json!({
+        "providers": [{"id":"qa-provider", "name":"QA", "api":"openai-completions",
+            "endpoint": format!("http://127.0.0.1:{port}/v1"), "models":["mock"], "apiKey":"mock"}],
+        "defaultModel":"qa-provider/mock", "systemProxy":false
+    });
+    let dir = PathBuf::from(env::var_os("APPDATA").unwrap()).join("com.songccrock.pilite.desktop");
+    fs::create_dir_all(&dir).unwrap();
+    let mut file = fs::File::create_new(dir.join("settings.json")).unwrap();
+    file.write_all(&seal(&serde_json::to_vec(&settings).unwrap()).unwrap())
+        .unwrap();
+}
+
 pub fn open(bytes: &[u8]) -> Result<Vec<u8>> {
     let payload = bytes
         .strip_prefix(MAGIC)

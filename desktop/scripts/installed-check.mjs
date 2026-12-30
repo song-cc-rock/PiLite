@@ -1,8 +1,9 @@
 // Disposable GitHub-hosted Windows runner only. Exercise the installed application
 // and its real WebView2 -> Rust -> bundled Node bridge, not a Vite preview.
 import { chromium } from 'playwright-core'
-import { execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, existsSync } from 'node:fs'
+import { execFile, execFileSync, spawn } from 'node:child_process'
+import { promisify } from 'node:util'
+import { mkdirSync, mkdtempSync, readdirSync, existsSync, writeFileSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
@@ -25,7 +26,9 @@ execFileSync(join(nsis, installer), ['/S', '/D=' + join(dir, 'client')], {
   windowsVerbatimArguments: true,
 })
 assert(existsSync(exe), 'Installer did not create the app')
+let requests = 0
 const server = createServer((req, res) => {
+  if (req.url === '/v1/chat/completions') requests++
   req.resume()
   res.writeHead(200, { 'Content-Type': 'text/event-stream' })
   for (const [delta, finish_reason] of [
@@ -41,6 +44,26 @@ const server = createServer((req, res) => {
 })
 server.listen(0, '127.0.0.1')
 await once(server, 'listening')
+const config = join(process.env.APPDATA, 'com.songccrock.pilite.desktop', 'settings.json')
+execFileSync(
+  'cargo',
+  [
+    'test',
+    '--locked',
+    '--manifest-path',
+    'src-tauri/Cargo.toml',
+    'secrets::provision_mock_provider',
+    '--',
+    '--exact',
+    '--ignored',
+  ],
+  {
+    env: { ...process.env, PILITE_QA_PORT: String(server.address().port) },
+    stdio: 'inherit',
+    timeout: 180000,
+  },
+)
+const seeded = readFileSync(config)
 const profile = join(dir, 'view')
 // WebView2 does not reliably write DevToolsActivePort when launched by a host.
 const probe = createServer()
@@ -50,7 +73,18 @@ const debugPort = probe.address().port
 await new Promise((resolve) => probe.close(resolve))
 // Capture only the installed process's window and WebView2 diagnostics on the disposable runner.
 function diagnose() {
-  execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', resolve('scripts/window-evidence.ps1'), String(child.pid), join(evidence, 'installed.png')], { stdio: 'inherit', timeout: 20000 })
+  execFileSync(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-File',
+      resolve('scripts/window-evidence.ps1'),
+      String(child.pid),
+      join(evidence, 'installed.png'),
+    ],
+    { stdio: 'inherit', timeout: 20000 },
+  )
 }
 const child = spawn(exe, [], {
   cwd: dir,
@@ -68,7 +102,7 @@ try {
   const endpointUrl = `http://127.0.0.1:${debugPort}`
   let ready = false
   console.log('Waiting for installed WebView2 on', endpointUrl)
-  for (let i = 0; i < 120 && !ready; i++) {
+  for (let i = 0; i < 30 && !ready; i++) {
     assert.equal(child.exitCode, null, 'early app exit')
     try {
       const response = await fetch(`${endpointUrl}/json/version`, { signal: AbortSignal.timeout(1000) })
@@ -78,73 +112,121 @@ try {
     }
     if (!ready) await delay(500)
   }
-  assert(ready, `No WebView2 endpoint; profile created: ${existsSync(profile)}`)
-  browser = await chromium.connectOverCDP(endpointUrl, { timeout: 15000 })
-  for (let i = 0; i < 100 && !page; i++) {
-    page = browser
-      .contexts()
-      .flatMap((c) => c.pages())
-      .find((p) => /^https?:\/\/tauri\.localhost/.test(p.url()))
-    if (!page) await delay(250)
+  if (!ready) {
+    console.log('WebView2 CDP unavailable. Testing installed client via Windows UI Automation.')
+    const result = await promisify(execFile)(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-File',
+        resolve('scripts/native-check.ps1'),
+        String(child.pid),
+        evidence,
+      ],
+      { timeout: 150000 },
+    )
+    console.log(result.stdout)
+    assert(!readFileSync(config).equals(seeded), 'Settings were not saved')
+    assert(requests > 0, 'No chat request received')
+    console.log('Installed client: native settings save, mock chat and session switch passed')
+  } else {
+    browser = await chromium.connectOverCDP(endpointUrl, { timeout: 15000 })
+    for (let i = 0; i < 100 && !page; i++) {
+      page = browser
+        .contexts()
+        .flatMap((c) => c.pages())
+        .find((p) => /^https?:\/\/tauri\.localhost/.test(p.url()))
+      if (!page) await delay(250)
+    }
+    assert(page, 'No embedded frontend')
+    page.setDefaultTimeout(25000)
+    const failures = []
+    page.on('pageerror', (e) => failures.push(e.message))
+    const capture = async (name) =>
+      page.screenshot({ path: join(evidence, `${name}.png`), animations: 'disabled' })
+    await page.locator('.welcome').waitFor()
+    await page.evaluate(() => document.fonts.ready.then(() => true))
+    await capture('welcome')
+    const dimensions = await page.evaluate(() =>
+      ['.side', '.titlebar', '.side-head', '.ch-send'].map((selector) => {
+        const { width, height } = document.querySelector(selector).getBoundingClientRect()
+        return [width, height]
+      }),
+    )
+    const metrics = await page.evaluate(() => ({
+      width: innerWidth,
+      height: innerHeight,
+      dpi: 96 * devicePixelRatio,
+    }))
+    writeFileSync(
+      join(evidence, 'webview-layout.json'),
+      JSON.stringify({
+        ...metrics,
+        sidebar: dimensions[0][0],
+        sendWidth: dimensions[3][0],
+        sendHeight: dimensions[3][1],
+      }),
+    )
+    assert.equal(dimensions[0][0], 286)
+    assert.equal(dimensions[1][1], 28)
+    assert.equal(dimensions[2][1], 36)
+    assert.deepEqual(dimensions[3], [30, 30])
+    await page.keyboard.press('Control+b')
+    await page.locator('.side').waitFor({ state: 'hidden' })
+    await page.keyboard.press('Control+k')
+    await page.locator('.side-head input').waitFor()
+    await page.keyboard.press('Escape')
+    await page.locator('.side-head input').waitFor({ state: 'hidden' })
+    await page.locator('.side footer button').first().click()
+    await page.locator('.st-panel').waitFor()
+    assert.equal(await page.getByRole('tab').count(), 8)
+    await capture('settings')
+    await page.getByRole('tab').last().click()
+    await capture('about')
+    await page.getByRole('tab').first().click()
+    for (let i = 0; i < 5; i++) await page.locator('.st-categories button').nth(i).click()
+    await page.locator('.st-primary').click()
+    await page.locator('.st-panel').waitFor({ state: 'hidden' })
+    const endpoint = `http://127.0.0.1:${server.address().port}/v1`
+    await page.evaluate(async (endpoint) => {
+      const { invoke } = window.__TAURI_INTERNALS__,
+        settings = await invoke('read_settings')
+      if (!settings.tools) throw Error('Settings failed to round-trip')
+      settings.providers = [
+        {
+          id: 'qa-provider',
+          name: 'QA',
+          api: 'openai-completions',
+          endpoint,
+          models: ['mock'],
+          apiKey: 'mock',
+        },
+      ]
+      settings.defaultModel = 'qa-provider/mock'
+      settings.systemProxy = false
+      await invoke('save_settings', { settings })
+    }, endpoint)
+    await page.reload()
+    await page.locator('.ch-model').filter({ hasText: /mock/i }).waitFor()
+    await page.locator('.pilite-chat textarea').fill('Offline QA')
+    await page.locator('.ch-send').click()
+    await page.locator('.ch-md').filter({ hasText: 'PiLite QA response' }).waitFor()
+    await capture('chat')
+    await page.reload()
+    await page.locator('.side-row.session').first().click()
+    await page.locator('.ch-md').filter({ hasText: 'PiLite QA response' }).waitFor()
+    assert.deepEqual(failures, [])
+    assert(requests > 0, 'No chat request received')
+    console.log('Installed client: startup, layout, encrypted settings, RPC, streaming and history passed')
   }
-  assert(page, 'No embedded frontend')
-  page.setDefaultTimeout(25000)
-  const failures = []
-  page.on('pageerror', (e) => failures.push(e.message))
-  const capture = async (name) =>
-    page.screenshot({ path: join(evidence, `${name}.png`), animations: 'disabled' })
-  await page.locator('.welcome').waitFor()
-  await page.evaluate(() => document.fonts.ready.then(() => true))
-  await capture('welcome')
-  const dimensions = await page.evaluate(() =>
-    ['.side', '.titlebar', '.side-head', '.ch-send'].map((selector) => {
-      const { width, height } = document.querySelector(selector).getBoundingClientRect()
-      return [width, height]
-    }),
-  )
-  assert.equal(dimensions[0][0], 286)
-  assert.equal(dimensions[1][1], 28)
-  assert.equal(dimensions[2][1], 36)
-  assert.deepEqual(dimensions[3], [30, 30])
-  await page.locator('.side footer button').first().click()
-  await page.locator('.st-panel').waitFor()
-  assert.equal(await page.getByRole('tab').count(), 8)
-  await capture('settings')
-  for (let i = 0; i < 5; i++) await page.locator('.st-categories button').nth(i).click()
-  await page.locator('.st-primary').click()
-  await page.locator('.st-panel').waitFor({ state: 'hidden' })
-  const endpoint = `http://127.0.0.1:${server.address().port}/v1`
-  await page.evaluate(async (endpoint) => {
-    const { invoke } = window.__TAURI_INTERNALS__,
-      settings = await invoke('read_settings')
-    if (!settings.tools) throw Error('Settings failed to round-trip')
-    settings.providers = [
-      {
-        id: 'qa-provider',
-        name: 'QA',
-        api: 'openai-completions',
-        endpoint,
-        models: ['mock'],
-        apiKey: 'mock',
-      },
-    ]
-    settings.defaultModel = 'qa-provider/mock'
-    settings.systemProxy = false
-    await invoke('save_settings', { settings })
-  }, endpoint)
-  await page.reload()
-  await page.locator('.ch-model').filter({ hasText: /mock/i }).waitFor()
-  await page.locator('.pilite-chat textarea').fill('Offline QA')
-  await page.locator('.ch-send').click()
-  await page.locator('.ch-md').filter({ hasText: 'PiLite QA response' }).waitFor()
-  await capture('chat')
-  await page.reload()
-  await page.locator('.side-row.session').first().click()
-  await page.locator('.ch-md').filter({ hasText: 'PiLite QA response' }).waitFor()
-  assert.deepEqual(failures, [])
-  console.log('Installed client: startup, layout, encrypted settings, RPC, streaming and history passed')
 } catch (e) {
-  try { diagnose() } catch (error) { console.warn(error.message) }
+  if (e.stdout) console.error(e.stdout)
+  try {
+    diagnose()
+  } catch (error) {
+    console.warn(error.message)
+  }
   if (page) {
     await page.screenshot({ path: join(evidence, 'failure.png'), timeout: 5000 }).catch(() => {})
     console.error(

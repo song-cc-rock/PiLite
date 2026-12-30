@@ -1,6 +1,6 @@
 # PiLite Desktop（迁移中）
 
-同一个 PiLite 仓库内的 Rust + Tauri 2 + React 客户端。以 `v0.2.34` 为界面和功能基准，保留标签之后的 Alt 菜单和普通会话折叠修复。原 `src/` 仍可独立构建，迁移完成前不替换稳定版安装包。`0.2.34` 是对照版本，候选构建不是该标签的官方发布产物。
+同一个 PiLite 仓库内的 Rust + Tauri 2 + React 客户端。以 `v0.2.34` 为界面和功能基准，保留标签之后的 Alt 菜单和普通会话折叠修复。原 `src/` 仍可独立构建，迁移完成前不替换稳定版安装包。`0.2.34` 是对照版本，`0.3.0` 是迁移候选版本，构建成功不代表已正式发布。
 
 ## 开发与检查
 
@@ -22,7 +22,7 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 npm run test:runtime  # Windows，先执行 resources
 ```
 
-`npm run tauri -- build --bundles nsis` 在 Windows 上制作候选安装包；在 Apple Silicon 上用 `npm run tauri -- build --bundles dmg`。打包前会自动重建前端和运行时。`desktop-check.yml` 在 `migration/tauri` 分支构建测试产物，不推送版本标签、不生成 Release。正式分发前需要验证签名、公证、升级和 [功能对照清单](PARITY.md)。不要直接打新的版本标签，原有 `release.yml` 仍然发布 WPF。
+`npm run tauri -- build --bundles nsis` 在 Windows 上制作候选安装包；在 Apple Silicon 上用 `npm run tauri -- build --bundles dmg`。打包前会自动重建前端和运行时。`desktop-check.yml` 在 `migration/tauri` 分支构建测试产物，不推送版本标签、不生成 Release。正式分发前需要验证签名、公证、升级和 [功能对照清单](PARITY.md)。只有通过完整验收，且将候选提交快进合入 `main` 后，才能为该提交推送与 `Cargo.toml` 及 `package.json` 一致的版本标签。`release.yml` 要求同一 SHA 的双平台候选检查成功，直接使用 7 天内的候选产物并生成 SHA256 校验清单，不重新构建。
 
 ## 边界与数据
 

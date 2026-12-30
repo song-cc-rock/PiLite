@@ -240,6 +240,40 @@ pub async fn terminal_stop(state: State<'_, Terminals>, id: String) -> Result<()
         .map_err(error)
 }
 
+#[cfg(all(test, unix))]
+#[test]
+fn unix_pty_interaction() {
+    use std::{sync::mpsc, time::Duration};
+    let terms = Terminals::default();
+    let (tx, rx) = mpsc::channel();
+    let output = Channel::new(move |msg| {
+        let _ = tx.send(msg.deserialize::<Option<String>>()?);
+        Ok(())
+    });
+    let root = std::env::temp_dir().canonicalize().unwrap();
+    let mut cmd = CommandBuilder::new("/bin/sh");
+    cmd.args([
+        "-c",
+        "read value; printf 'output=%s\\n' \"$value\"; pwd; stty size",
+    ]);
+    let id = start(terms.0.clone(), cmd, root.clone(), size(101, 32), output).unwrap();
+    let writer = terms.0.lock().unwrap().active[&id].writer.clone();
+    writer
+        .lock()
+        .unwrap()
+        .write_all("中文\n".as_bytes())
+        .unwrap();
+    drop(writer);
+    let mut bytes = Vec::new();
+    while let Some(data) = rx.recv_timeout(Duration::from_secs(10)).unwrap() {
+        bytes.extend(STANDARD.decode(data).unwrap());
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    for expected in ["output=中文", root.to_str().unwrap(), "32 101"] {
+        assert!(text.contains(expected), "{text:?}");
+    }
+}
+
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;

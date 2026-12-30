@@ -50,6 +50,25 @@ jobs:
           npm run test:runtime
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node scripts/installed-check.mjs
+      - name: Check out the immutable WPF v0.2.34 visual reference
+        if: '!cancelled() && runner.os == ''Windows'' && steps.bundle.outcome == ''success'''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 40ab66f00432777d05d6d420822f0d0143a4e74c
+          path: wpf-reference
+          persist-credentials: false
+      - name: Render original welcome and settings at 96 DPI
+        if: '!cancelled() && runner.os == ''Windows'' && steps.bundle.outcome == ''success'''
+        timeout-minutes: 5
+        run: |
+          $env:PILITE_REFERENCE_DIR = (New-Item -ItemType Directory -Force qa-output).FullName
+          Copy-Item scripts/Baseline.cs ../wpf-reference/src/
+          dotnet build ../wpf-reference/src/PiLite.csproj -c Release -p:Version=0.2.34
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $app = Start-Process ../wpf-reference/src/bin/Release/net10.0-windows/PiLite.exe -PassThru
+          if (!$app.WaitForExit(40000)) { $app.Kill(); throw 'WPF capture timed out' }
+          if ($app.ExitCode -ne 0) { throw 'WPF capture failed' }
+          Get-Content qa-output/wpf-layout.json
       - name: Inspect actual macOS DMG contents
         if: runner.os == 'macOS'
         run: |
@@ -59,18 +78,35 @@ jobs:
           hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "${image[0]}"
           trap 'hdiutil detach "$mountpoint"' EXIT
           app="$mountpoint/PiLite.app/Contents"
-          file "$app/MacOS/pilite" "$app/Resources/runtime/node"
-          lipo "$app/MacOS/pilite" -verify_arch arm64
+          binary="$app/MacOS/$(plutil -extract CFBundleExecutable raw -o - "$app/Info.plist")"
+          file "$binary" "$app/Resources/runtime/node"
+          lipo "$binary" -verify_arch arm64
+          test -x "$binary"
           node_path="$app/Resources/runtime/node"
           test -x "$node_path"
           "$node_path" -e 'if(process.arch!=="arm64")process.exit(1)'
           "$node_path" --check "$app/Resources/runtime/session.mjs"
           PILITE_CHAT_CHILD=1 PILITE_TEST_RUNTIME="$app/Resources/runtime" npm test -- tests/chatRuntime.test.ts
+          # Launch the mounted client, not a development binary. Require the
+          # WebView to invoke initialize() on first launch and the process to stay up.
+          sessions="$HOME/Library/Application Support/com.songccrock.pilite.desktop/sessions"
+          test ! -e "$sessions"
+          PI_OFFLINE=1 "$binary" &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true; hdiutil detach "$mountpoint"' EXIT
+          for i in {1..30}; do
+            kill -0 "$pid"
+            if test -d "$sessions"; then break; fi
+            sleep 1
+          done
+          test -d "$sessions"
+          sleep 2
+          kill -0 "$pid"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always() && runner.os == 'Windows'
         with:
           name: WebView2-acceptance
-          path: desktop/qa-output/*.png
+          path: desktop/qa-output/
           retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: '!cancelled() && steps.bundle.outcome == ''success'''
