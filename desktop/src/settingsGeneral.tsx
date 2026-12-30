@@ -149,7 +149,7 @@ function Appearance({ s, patch }: Editor) {
               )}
               <small>
                 {font
-                  ? t(['极细', '特细', '细体', '字重常规', '中等', '半粗'][value / 100 - 1])
+                  ? t(['极细', '特细', '细体', '常规', '中等', '半粗'][value / 100 - 1])
                   : value + 'px'}
               </small>
               <button

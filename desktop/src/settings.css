@@ -1,10 +1,10 @@
 .st-overlay {
   position: fixed;
-  inset: 0;
+  inset: 28px 0 0;
   display: grid;
   place-items: center;
   padding: 24px;
-  background: #0004;
+  background: #00000061;
   z-index: 100;
   -webkit-app-region: no-drag;
 }
@@ -14,7 +14,7 @@
 }
 .st-panel {
   width: min(1080px, 100vw - 48px);
-  height: min(642px, 100vh - 48px);
+  height: min(642px, 100vh - 76px);
   background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--line);

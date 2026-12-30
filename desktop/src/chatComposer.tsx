@@ -679,7 +679,9 @@ export function Composer(p: Props) {
             aria-label={t('任务内容')}
             placeholder={t(
               !p.busy || p.compacting
-                ? '输入消息…　/ 命令　@ 文件'
+                ? !p.root && !p.messages.length
+                  ? '输入消息，发送时自动创建工作区…'
+                  : '输入消息…　/ 命令　@ 文件'
                 : p.settings.queueWhileBusy
                   ? '输入下一轮消息…'
                   : '输入补充指令…',

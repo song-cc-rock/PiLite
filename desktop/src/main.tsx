@@ -21,6 +21,7 @@ import { hasPendingFiles } from './workspaceDocument'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
 import logo from '../../assets/Pi.svg'
 import { version } from '../package.json'
+import { dependencies as runtimeDependencies } from '../../runtime/package.json'
 
 const native = isTauri() ? getCurrentWindow() : undefined
 async function alertUser(settings: Settings, title: string, kind: 'notifyComplete' | 'notifyInput') {
@@ -163,7 +164,7 @@ function Welcome({
       <div>
         <img width={40} height={40} src={logo} />
         <div>
-          PiLite<small>v{version}</small>
+          PiLite<small>v{version}　·　pi v{runtimeDependencies['@earendil-works/pi-coding-agent']}</small>
         </div>
       </div>
       <button className="pill" onClick={() => show(!open)}>
@@ -593,7 +594,7 @@ export function App({ initial }: { initial: Settings }) {
               </button>
             )}
             <span>
-              {!current.title || !sessions.includes(current) ? t('新任务') : `${name}  /  ${current.title}`}
+              {sessions.includes(current) && `${root ? name + '  /  ' : ''}${current.title || t('新任务')}`}
             </span>
           </header>
           {rows

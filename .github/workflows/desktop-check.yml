@@ -69,6 +69,9 @@ jobs:
           if (!$app.WaitForExit(40000)) { $app.Kill(); throw 'WPF capture timed out' }
           if ($app.ExitCode -ne 0) { throw 'WPF capture failed' }
           Get-Content qa-output/wpf-layout.json
+          if (Test-Path qa-output/settings.png) {
+            ./scripts/compare-layout.ps1 -Evidence $env:PILITE_REFERENCE_DIR
+          } elseif (Test-Path qa-output/welcome.png) { throw 'Missing settings capture' }
       - name: Inspect actual macOS DMG contents
         if: runner.os == 'macOS'
         run: |
