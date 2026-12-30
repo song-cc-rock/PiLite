@@ -3,7 +3,8 @@
 [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
 A minimalist AI coding client for Windows, built on [pi-agent-core](https://github.com/earendil-works/pi/tree/main/packages/agent) and [pi-ai](https://github.com/earendil-works/pi/tree/main/packages/ai).
-[Download for Windows x64](https://github.com/song-cc-rock/PiLite/releases/latest)
+
+[Download for Windows x64](https://github.com/song-cc-rock/PiLite/releases/latest).
 
 [![PiLite website](assets/website.svg)](https://song-cc-rock.github.io/PiLite/?lang=en)
 
@@ -41,6 +42,4 @@ Install the .NET 10 SDK and Node.js 24 x64 with npm on Windows x64. Run these co
 .\dist\PiLite\PiLite.exe
 ```
 
-Interface inspired by [Pi Web](https://github.com/agegr/pi-web).
-
-[Report an issue](https://github.com/song-cc-rock/PiLite/issues) · [MIT License](LICENSE)
+[Report an issue](https://github.com/song-cc-rock/PiLite/issues) · [MIT License](LICENSE) · Inspired by [Pi Web](https://github.com/agegr/pi-web).
