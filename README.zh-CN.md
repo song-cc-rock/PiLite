@@ -3,14 +3,13 @@
 [English](README.md) · [繁體中文](README.zh-TW.md)
 
 极简的 Windows AI 编程客户端，基于 [pi-agent-core](https://github.com/earendil-works/pi/tree/main/packages/agent) 和 [pi-ai](https://github.com/earendil-works/pi/tree/main/packages/ai) 构建。
-
-在同一个窗口里讨论代码、查看工具调用、编辑文件和切换 Git 工作树。
-
 [下载 Windows x64 安装包](https://github.com/song-cc-rock/PiLite/releases/latest)
 
 [![PiLite 官网](assets/website.svg)](https://song-cc-rock.github.io/PiLite/?lang=zh)
 
-![PiLite 左侧展示最近会话和项目文件树，右侧展示版本发布对话与工具调用记录](assets/window.png)
+## 在同一个窗口里讨论代码、查看工具调用、编辑文件和切换 Git 工作树。
+
+![PiLite 左侧展示最近会话和项目文件树，右侧展示版本发布对话与工具调用记录](assets/pilite-overview.png)
 
 ## 同题实测：PiLite 与 Codex Desktop
 

@@ -3,14 +3,13 @@
 [English](README.md) · [简体中文](README.zh-CN.md)
 
 PiLite 是一款極簡的 Windows AI 程式設計助手，採用 [pi-agent-core](https://github.com/earendil-works/pi/tree/main/packages/agent) 和 [pi-ai](https://github.com/earendil-works/pi/tree/main/packages/ai) 開發。
-
-在同一個視窗中討論程式碼、查看工具呼叫紀錄、編輯檔案及切換 Git 工作樹。
-
 [下載 Windows x64 安裝程式](https://github.com/song-cc-rock/PiLite/releases/latest)
 
 [![PiLite 官網](assets/website.svg)](https://song-cc-rock.github.io/PiLite/?lang=zh)
 
-![PiLite 左側顯示最近的對話與專案檔案樹，右側顯示版本發布對話與工具呼叫紀錄](assets/window.png)
+## 在同一個視窗中討論程式碼、查看工具呼叫紀錄、編輯檔案及切換 Git 工作樹。
+
+![PiLite 左側顯示最近的對話與專案檔案樹，右側顯示版本發布對話與工具呼叫紀錄](assets/pilite-overview.png)
 
 ## 同題實測：PiLite 與 Codex Desktop
 

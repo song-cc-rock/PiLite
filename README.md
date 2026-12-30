@@ -3,14 +3,13 @@
 [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
 A minimalist AI coding client for Windows, built on [pi-agent-core](https://github.com/earendil-works/pi/tree/main/packages/agent) and [pi-ai](https://github.com/earendil-works/pi/tree/main/packages/ai).
-
-Chat about your code, inspect tool calls, edit files, and switch Git worktrees in one window.
-
 [Download for Windows x64](https://github.com/song-cc-rock/PiLite/releases/latest)
 
 [![PiLite website](assets/website.svg)](https://song-cc-rock.github.io/PiLite/?lang=en)
 
-![PiLite showing recent chats, the project file tree, and a conversation about publishing a release](assets/window.png)
+## Chat about your code, inspect tool calls, edit files, and switch Git worktrees in one window.
+
+![PiLite showing recent chats, the project file tree, and a conversation about publishing a release](assets/pilite-overview.png)
 
 ## Same question: PiLite vs. Codex Desktop
 
