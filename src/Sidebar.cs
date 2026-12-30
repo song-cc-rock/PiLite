@@ -153,7 +153,7 @@ public partial class MainWindow
                 AutomationProperties.SetItemStatus(entry, label);
                 bool running = next == SessionSignal.Running, completed = next == SessionSignal.Completed;
                 var dot = completed || next == SessionSignal.Unread
-                    ? new Ellipse { Width = 6, Height = 6, Fill = completed ? Theme.Success : Theme.Accent, ToolTip = label } : null;
+                    ? new Ellipse { Width = 6, Height = 6, Fill = Theme.Accent, ToolTip = label } : null;
                 status.Child = running ? RunningRing() : completed || hidden ? dot : null;
                 status.Visibility = status.Child == null ? Visibility.Collapsed : Visibility.Visible;
                 status.ToolTip = label;

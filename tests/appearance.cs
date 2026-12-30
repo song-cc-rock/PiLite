@@ -705,7 +705,7 @@ class AppearanceTest
         background.Invoke(window, [session, client, "stopped", "", null]);
         if (TrayMenu().Items.OfType<MenuItem>().Any(item => item.ToolTip != null) ||
             (bool)active.FieldType.GetProperty("CompletedUnread")!.GetValue(session)!)
-            throw new Exception("后台停止不能显示完成绿点或继续占用托盘任务");
+            throw new Exception("后台停止不能显示完成圆点或继续占用托盘任务");
         active.SetValue(window, session);
         busy.SetValue(window, true);
         window.Close();
