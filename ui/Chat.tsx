@@ -8,7 +8,7 @@ import { t } from './i18n'
 import { ChatRuntime, modelId, type Props, type RequestUI } from './chatRuntime'
 import { Composer } from './chatComposer'
 import { PixelActivity } from './PixelActivity'
-import { Answer, Copy, fmt, Metrics, Transcript, UsagePanel } from './chatMessages'
+import { Answer, Copy, fmt, Metrics, selectedChatText, Transcript, UsagePanel } from './chatMessages'
 import './chat.css'
 
 const permissions = [
@@ -405,6 +405,18 @@ function SessionChat(props: Props) {
   useLayoutEffect(chat.bindDraft, [chat, props.active, props.session.id, !!props.welcome])
   useEffect(chat.mount, [chat])
   useEffect(() => {
+    if (!props.active) return
+    function copy(e: ClipboardEvent) {
+      if (e.defaultPrevented || !e.clipboardData || (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable]'))) return
+      const text = selectedChatText(content.current)
+      if (text === undefined) return
+      e.preventDefault()
+      e.clipboardData.setData('text/plain', text)
+    }
+    document.addEventListener('copy', copy)
+    return () => document.removeEventListener('copy', copy)
+  }, [props.active])
+  useEffect(() => {
     const signal = (connecting: boolean) =>
       window.dispatchEvent(
         new CustomEvent('pilite:connecting', { detail: { id: props.session.id, connecting } }),
@@ -512,8 +524,9 @@ function SessionChat(props: Props) {
               if ((e.target as Element).closest('[aria-expanded=false]')) chat.follow = false
             }}
             onMouseUp={(e) => {
-              const text = window.getSelection()?.toString()
-              if (s.selectionMenu && text?.trim())
+              if (!s.selectionMenu) return
+              const text = selectedChatText(content.current)
+              if (text?.trim())
                 setSelection({
                   text,
                   x: Math.max(4, Math.min(e.clientX, innerWidth - 165)),

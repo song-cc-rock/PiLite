@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { Answer, Metrics, parseMessage, Transcript, UsagePanel, type Stats } from '../ui/chatMessages'
+import { Answer, Metrics, parseMessage, selectedChatText, Transcript, UsagePanel, type Stats } from '../ui/chatMessages'
 import { ChatRuntime } from '../ui/chatRuntime'
 import { rpc, subscribe } from '../ui/rpc'
 import type { Settings } from '../ui/types'
@@ -24,6 +24,34 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+})
+
+test('chat selection trims prose margins but preserves code indentation and ignores other panels', () => {
+  const { container } = render(<div><p>{'  第一行\n第二行  '}</p><pre><code>{'  let n = 1\n'}</code></pre></div>)
+  const range = document.createRange()
+  const selection = window.getSelection()!
+  range.selectNodeContents(container.querySelector('p')!.firstChild!)
+  selection.removeAllRanges()
+  selection.addRange(range)
+  expect(selectedChatText(container)).toBe('第一行\n第二行')
+  expect(selectedChatText(container.querySelector('pre'))).toBeUndefined()
+  range.selectNodeContents(container.querySelector('code')!.firstChild!)
+  expect(selectedChatText(container)).toBe('  let n = 1\n')
+  selection.removeAllRanges()
+})
+
+test('history hides only the trailing Pi hints on messages with images', () => {
+  const image = { type: 'image', mimeType: 'image/png', data: 'AA==' }
+  const hint = '[Image: original 2788x1664, displayed at 2000x1194. Multiply coordinates by 1.39 to map to original image.]'
+  const text = `这个没对齐\n\n${hint}\n${hint}`
+  const raw = { role: 'user', content: [{ type: 'text', text }, image, image] }
+  expect(parseMessage(raw)).toMatchObject({ text: '这个没对齐', original: '这个没对齐', pictures: [image, image] })
+  expect(raw.content[0]).toEqual({ type: 'text', text })
+  expect(parseMessage({ role: 'user', content: text })?.text).toBe(text)
+  const prompt = (value: string) => parseMessage({ role: 'user', content: [{ type: 'text', text: value }, image] })
+  expect(prompt(`\n\n${hint}`)?.text).toBe('')
+  expect(prompt(`${hint}\n\n这是什么意思？`)?.text).toBe(`${hint}\n\n这是什么意思？`)
+  expect(prompt(`截图\n\n[Image converted from image/heic to image/png.]\n${hint}`)?.text).toBe('截图')
 })
 
 test('user pictures stay in one ordered gallery above the message text', () => {

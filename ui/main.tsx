@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { invoke, isTauri } from '@tauri-apps/api/core'
@@ -232,7 +232,7 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
   )
   function renderTabs(close: () => void, dirty = false, saving = false) {
     const list = (
-      <div className="file-tabs">
+      <div className="file-tabs" data-tauri-drag-region={systemControls || undefined}>
         {tabs.map((file) => {
           const active = file === path
           const shell = isTerminal(file)
@@ -260,7 +260,7 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
       </div>
     )
     return (
-      <div className="file-bar">
+      <div className="file-bar" data-tauri-drag-region={systemControls || undefined}>
         {list}
         <button
           aria-label={t('切换放大')}
@@ -579,7 +579,8 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
   }, [])
   return (
     <div
-      className="shell"
+      className={systemControls ? 'shell mac-shell' : 'shell'}
+      style={systemControls ? { '--side-width': `${visible ? sideWidth : 0}px` } as CSSProperties : undefined}
       onClickCapture={(e) => {
         // Blur or pointerdown would move filtered rows before the result click lands.
         if (filter !== undefined && !(e.target as Element).closest('[data-session-search]')) search(undefined)
@@ -795,7 +796,7 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
           className="document-host"
           hidden={!root || !path || collapsed}
           data-expanded={expanded}
-          style={{ width: fileWidth }}
+          style={{ width: expanded ? undefined : fileWidth }}
         >
           {!expanded && (
             <Divider

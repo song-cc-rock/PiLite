@@ -42,9 +42,8 @@ export function AboutPage({ notify, s }: Editor) {
             </div>
             {t('基于 Pi 的极简 AI 编程客户端')}
           </div>
-          <button className="st-quiet" onClick={copy}>
-            <Icon name="copy" size={14} />
-            {t('复制版本信息')}
+          <button className="st-about-copy" aria-label={t('复制版本信息')} onClick={copy}>
+            <Icon name="copy" size={15} />
           </button>
         </div>
         <div className="st-about-info">

@@ -93,6 +93,9 @@
   --column-width: min(var(--chat-width), 100cqi - 32px);
   width: var(--column-width);
   margin-inline-start: calc((100cqi - var(--column-width)) / 2);
+  /* Give WebKit a selection paint boundary at the text column, not the scrollport. */
+  position: relative;
+  overflow: hidden;
   padding: 22px 0 4px;
   overflow-wrap: anywhere;
   font-size: var(--chat-size);
@@ -408,18 +411,24 @@
   width: 30px;
   height: 30px;
   margin: 2px 0;
-  background: var(--accent-fill);
-  box-shadow: inset 0 0 0 1px var(--accent-edge);
+  --send-bg: var(--accent-control);
+  background: var(--send-bg);
   color: var(--on-accent);
   border-radius: 50%;
   padding: 0;
 }
+.pilite-chat .ch-entry .ch-stop {
+  --send-bg: var(--ink);
+  color: var(--surface);
+}
 .pilite-chat .ch-entry .ch-send:hover:not(:disabled) {
-  background: var(--accent-fill);
+  background: var(--send-bg);
   opacity: 0.88;
 }
 .pilite-chat .ch-entry .ch-send:disabled {
-  opacity: 0.35;
+  background: var(--selected);
+  color: var(--muted);
+  opacity: 0.65;
 }
 .pilite-chat .ch-send i {
   height: 10px;

@@ -1016,11 +1016,18 @@
 .st-about-info span {
   color: var(--muted);
 }
-.st-about button.st-quiet {
+.st-about button.st-about-copy {
   margin-left: auto;
-  flex: none;
+  flex: 0 0 30px;
+  height: 30px;
+  padding: 0;
+  color: var(--muted);
 }
-.st-about button:not(.st-quiet) {
+.st-about button.st-about-copy:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.st-about button:not(.st-about-copy) {
   display: block;
   text-align: left;
   color: var(--accent);

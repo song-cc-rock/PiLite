@@ -143,9 +143,9 @@ mod dock {
 
 pub fn init(app: &AppHandle) -> tauri::Result<()> {
     let tray = TrayIconBuilder::with_id("main");
-    // Keep the black lettering and white tile separate instead of templating the alpha mask.
+    // AppKit tints the 18 pt tile while the Pi cutout shows the menu bar through it.
     #[cfg(target_os = "macos")]
-    let tray = tray.icon(tauri::include_image!("../assets/tray-macos.png"));
+    let tray = tray.icon_templated(tauri::include_image!("../assets/tray-macos.png"));
     #[cfg(not(target_os = "macos"))]
     let tray = match app.default_window_icon().cloned() {
         Some(icon) => tray.icon_templated(icon),

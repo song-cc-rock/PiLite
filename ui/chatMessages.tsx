@@ -81,6 +81,17 @@ export function userMessage(prompt: string, pictures: Picture[], timestamp = Dat
   )[0]
   return { role: 'user', text, original, pictures, timestamp }
 }
+// Pi appends a separate paragraph of model-only image hints to the persisted prompt.
+function displayPrompt(text: string, imageCount: number) {
+  if (!imageCount) return text
+  const split = text.lastIndexOf('\n\n')
+  const hints = text.slice(split < 0 ? 0 : split + 2).split('\n')
+  const dimensions = /^\[Image: original \d+[x×]\d+, displayed at \d+[x×]\d+\. Multiply coordinates by \d+\.\d{2} to map to original image\.\]$/
+  const conversion = /^\[Image converted from image\/[\w.+-]+ to image\/[\w.+-]+\.\]$/
+  if (hints.length > 2 * imageCount || !hints.every((line) => dimensions.test(line) || conversion.test(line))) return text
+  return split < 0 ? '' : text.slice(0, split)
+}
+
 // Keep the public representation only. Never render or retain raw thinking or signatures.
 export function parseMessage(raw: any): Message | undefined {
   const { role, content, timestamp, durationMs } = raw
@@ -95,18 +106,16 @@ export function parseMessage(raw: any): Message | undefined {
               : p.type === 'image' && role !== 'user' ? [`［${t('图片')}］`] : [],
           )
           .join('\n')
-  if (role === 'user')
-    return userMessage(
-      text,
-      parts.filter(
-        (p) =>
-          p.type === 'image' &&
-          typeof p.data === 'string' &&
-          p.data.length <= 27962032 &&
-          /^image\/(png|jpeg|gif|webp)$/.test(p.mimeType),
-      ),
-      timestamp,
+  if (role === 'user') {
+    const pictures = parts.filter(
+      (p) =>
+        p.type === 'image' &&
+        typeof p.data === 'string' &&
+        p.data.length <= 27962032 &&
+        /^image\/(png|jpeg|gif|webp)$/.test(p.mimeType),
     )
+    return userMessage(displayPrompt(text, pictures.length), pictures, timestamp)
+  }
   if (role === 'toolResult') {
     if (raw.toolName === 'Agent' && Array.isArray(raw.details?.trace)) {
       const trace = raw.details.trace.filter((line: unknown) => typeof line === 'string')
@@ -205,6 +214,33 @@ const CodeBlock = memo(function CodeBlock({ source, language }: { source: string
     </div>
   )
 })
+// Copy rendered text rather than the browser's HTML selection (which includes layout).
+export function selectedChatText(container: HTMLElement | null) {
+  const selection = window.getSelection()
+  if (!container || !selection?.rangeCount || selection.isCollapsed) return
+  const range = selection.getRangeAt(0)
+  if (!container.contains(range.commonAncestorContainer)) return
+  const element = (node: Node) => node instanceof Element ? node : node.parentElement
+  let text = selection.toString()
+  if (range.commonAncestorContainer.nodeType !== Node.TEXT_NODE) {
+    const fragment = range.cloneContents()
+    const controls = fragment.querySelectorAll('button, .ch-detail, .ch-foot, .ch-gallery')
+    if (controls.length) {
+      controls.forEach((node) => node.remove())
+      // innerText preserves paragraph breaks and table separators only in a rendered tree.
+      const copy = document.createElement('div')
+      copy.style.cssText = 'position:fixed;left:-200vw;white-space:pre-wrap;pointer-events:none'
+      copy.append(fragment)
+      document.body.append(copy)
+      text = copy.innerText
+      copy.remove()
+    }
+  }
+  if (!element(range.startContainer)?.closest('pre, code')) text = text.trimStart()
+  if (!element(range.endContainer)?.closest('pre, code')) text = text.trimEnd()
+  return text
+}
+
 const plugins = [gfm]
 // Only inline text runs participate in selection, never the full-width Markdown blocks.
 // Leave code nodes intact for syntax highlighting and inline file links.

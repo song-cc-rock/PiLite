@@ -734,7 +734,7 @@ export function Composer(p: Props) {
           />
           {p.busy ? (
             <button
-              className="ch-send"
+              className="ch-send ch-stop"
               disabled={p.stopping}
               onClick={p.interrupt}
               aria-label={t('停止')}

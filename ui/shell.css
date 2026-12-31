@@ -148,6 +148,36 @@ svg {
   height: 12px;
   stroke-width: 1.7;
 }
+/* The preview spans both rows; long session titles only consume the chat column. */
+.mac-shell {
+  --toolbar-height: 44px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: var(--toolbar-height) minmax(0, 1fr);
+}
+.mac-shell > .columns { display: contents; }
+.mac-shell .side { grid-area: 2 / 1; }
+.mac-shell .center { grid-area: 2 / 2; }
+.mac-shell .document-host {
+  grid-area: 1 / 3 / -1 / 4;
+  min-height: 0;
+  min-width: 0;
+}
+/* Keep 320px for the chat and 260px for the preview after a window resize. */
+.mac-shell:has(.document-host[data-expanded='false']:not([hidden])) :is(.side, .mac-leading[data-sidebar='true']) {
+  max-width: calc(100vw - 580px);
+}
+.mac-shell .document-host[data-expanded='false'] {
+  max-width: clamp(260px, 100vw - var(--side-width) - 320px, 46vw);
+}
+.mac-shell .file-bar { height: var(--toolbar-height); }
+.mac-shell .document-host[data-expanded='true'] {
+  grid-area: 1 / 1 / -1 / -1;
+}
+.mac-shell:has(.document-host[data-expanded='true']) .mac-toolbar { display: none; }
+.mac-shell:has(.mac-leading[data-fullscreen='false']) .document-host[data-expanded='true'] .file-bar {
+  padding-left: 84px;
+}
 /* macOS places its real window buttons over the leading 84 pt of this row. */
 .mac-toolbar,
 .mac-leading,
@@ -156,8 +186,8 @@ svg {
   align-items: center;
 }
 .mac-toolbar {
-  flex: none;
-  height: 44px;
+  grid-area: 1 / 1 / 2 / 3;
+  min-width: 0;
   background: var(--surface);
   padding-right: 10px;
 }
@@ -255,7 +285,7 @@ svg {
 }
 .mac-toolbar ~ .st-overlay {
   inset: 0;
-  padding-top: 44px;
+  padding-top: var(--toolbar-height);
 }
 .columns {
   display: flex;

@@ -524,7 +524,6 @@ test('C02 selection menu disabled/enabled, copy and quote into the active chat',
   )
   const writeText = vi.fn()
   vi.stubGlobal('navigator', { clipboard: { writeText } })
-  vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'one\ntwo' } as Selection)
   const props = {
     session: { id: crypto.randomUUID(), title: '', root: '', created: 1, updated: 1 },
     active: true,
@@ -536,13 +535,22 @@ test('C02 selection menu disabled/enabled, copy and quote into the active chat',
   }
   const ui = render(<Chat {...props} />)
   const messages = ui.container.querySelector('.ch-messages')!
-  fireEvent.mouseUp(messages)
+  const selected = document.createTextNode('  one\ntwo  ')
+  messages.append(selected)
+  const selectText = () => {
+    const range = document.createRange()
+    range.selectNodeContents(selected)
+    window.getSelection()!.removeAllRanges()
+    window.getSelection()!.addRange(range)
+    fireEvent.mouseUp(messages)
+  }
+  selectText()
   expect(ui.container.querySelector('.ch-selection')).toBeNull()
   ui.rerender(<Chat {...props} settings={{ ...props.settings, selectionMenu: true }} />)
   const input = ui.container.querySelector('textarea')!
   fireEvent.change(input, { target: { value: 'ab' } })
   input.setSelectionRange(1, 1)
-  fireEvent.mouseUp(messages)
+  selectText()
   const [copy, quote] = ui.container.querySelectorAll('.ch-selection button')
   await act(async () => {
     fireEvent.click(copy)
