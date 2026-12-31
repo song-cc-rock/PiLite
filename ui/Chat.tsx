@@ -7,6 +7,7 @@ import { compareModelNames, compareNames, ProviderIcon } from './ProviderIcon'
 import { t } from './i18n'
 import { ChatRuntime, modelId, type Props, type RequestUI } from './chatRuntime'
 import { Composer } from './chatComposer'
+import { PixelActivity } from './PixelActivity'
 import { Answer, Copy, fmt, Metrics, Transcript, UsagePanel } from './chatMessages'
 import './chat.css'
 
@@ -175,7 +176,7 @@ function Tools({ chat }: { chat: ChatRuntime }) {
       {chat.props.settings.manualCompaction && !!v.messages.length && (
         <button disabled={disable} data-tip={t('压缩上下文')} onClick={() => void chat.compact().catch(chat.error)}>
           <Icon name="compress" size={11} />
-          {t(v.compacting ? '压缩中…' : '压缩')}
+          {t(v.compacting ? '压缩中' : '压缩')}
         </button>
       )}
       {v.menu === 'permission' && (
@@ -288,22 +289,34 @@ function Prompt({ chat, request: r }: { chat: ChatRuntime; request: RequestUI })
   )
 }
 function Progress({ chat }: { chat: ChatRuntime }) {
-  const { tools, status, error, stopping } = chat.view
+  const { tools, status, error, stopping, activity, busy } = chat.view
+  const running = busy && !stopping && !error && tools.length > 0
   const { active } = chat.props
   const [, tick] = useState(0)
   useEffect(() => {
-    if (active && tools.length) {
+    if (active && running) {
       const timer = setInterval(() => tick((n) => n + 1), 1000)
       return () => clearInterval(timer)
     }
-  }, [active, tools.length])
-  const tool = tools.find((x) => x.name === 'bash' || x.name === 'powershell') || tools[0]
-  if (!tool || stopping || error)
-    return status ? (
+  }, [active, running])
+  if (!running) {
+    if (!status) return null
+    if (activity && !error) {
+      const history = activity === 'connecting' && !chat.props.welcome && !chat.view.messages.length
+      return (
+        <div role="status" className="ch-status ch-progress">
+          <PixelActivity kind={activity} />
+          <span className="ch-truncate">{history ? t('加载历史记录') : status}</span>
+        </div>
+      )
+    }
+    return (
       <div role="status" data-tip={status} className={'ch-status ch-truncate' + (error ? ' ch-error' : '')}>
         {status}
       </div>
-    ) : null
+    )
+  }
+  const tool = tools.find((x) => x.name === 'bash' || x.name === 'powershell') || tools[0]
   const elapsed = new Date(Date.now() - tool.start).toISOString().slice(11, 19)
   return (
     <>
@@ -314,6 +327,7 @@ function Progress({ chat }: { chat: ChatRuntime }) {
             <div key={x.id}>
               <details>
                 <summary>
+                  {x.queued && <PixelActivity kind="queued" />}
                   {x.progress} {x.input}
                 </summary>
                 <pre>{x.trace}</pre>
@@ -322,20 +336,26 @@ function Progress({ chat }: { chat: ChatRuntime }) {
             </div>
           ))}
       </div>
-      <div className="ch-status ch-truncate" data-tip={tool.input}>
-        {fmt('正在执行 {0}', tool.name)} · {elapsed}
-        {tools.length > 1 ? ' · ' + fmt('{0} 个工具并行', tools.length) : ''}{' '}
-        {tool.name !== 'Agent' && tool.input.slice(0, 96)}
+      <div className="ch-status ch-progress" data-tip={tool.input}>
+        <PixelActivity kind="tool" />
+        <span className="ch-truncate">
+          {fmt('正在执行 {0}', tool.name)} · {elapsed}
+          {tools.length > 1 ? ' · ' + fmt('{0} 个工具并行', tools.length) : ''}{' '}
+          {tool.name !== 'Agent' && tool.input.slice(0, 96)}
+        </span>
       </div>
     </>
   )
 }
 function Queue({ chat }: { chat: ChatRuntime }) {
-  const { queue, busy, connecting } = chat.view
+  const { queue, busy, connecting, stopping, error } = chat.view
   return queue.length ? (
     <div className="ch-queue">
       <header>
-        {fmt(busy ? '排队中 · {0}' : '已暂停 · {0}', queue.length)}
+        <span className="ch-progress">
+          {busy && !stopping && !error && <PixelActivity kind="queued" />}
+          {fmt(busy ? '排队中 · {0}' : '已暂停 · {0}', queue.length)}
+        </span>
         {!busy && (
           <button disabled={connecting} onClick={chat.resume}>
             {t('继续发送')}
@@ -498,7 +518,6 @@ function SessionChat(props: Props) {
             </LinkBase.Provider>
           </div>
         </div>
-        {v.connecting && !v.messages.length && <div className="ch-loading">{t('正在加载历史记录…')}</div>}
         {jump && (
           <button
             className="ch-jump"

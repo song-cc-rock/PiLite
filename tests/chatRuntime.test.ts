@@ -276,6 +276,60 @@ test('后台流式文本保留最新快照，审批仍立即通知，切回后�
   view.unmount()
 })
 
+test('loop activity follows events, not localized text, and clears on streaming, errors and settlement', async () => {
+  const { chat, emit, props } = setup()
+  await chat.submit(draft('first'))
+  expect(chat.view.activity).toBe('working')
+  const think = () => emit({ type: 'message_update', assistantMessageEvent: { type: 'thinking_start' } })
+  think()
+  expect(chat.view).toMatchObject({ activity: 'thinking', status: '思考中' })
+  emit({ type: 'extension_ui_request', method: 'notify', message: '思考中' })
+  expect(chat.view.activity).toBeUndefined()
+  emit({ type: 'auto_retry_start', attempt: 2, maxAttempts: 3 })
+  expect(chat.view).toMatchObject({ activity: 'retrying', status: '正在重试 2/3' })
+  emit({ type: 'compaction_start' })
+  expect(chat.view.activity).toBe('compacting')
+  expect(chat.view.compacting).toBe(false) // Auto compaction must not change manual control flow.
+  emit({ type: 'compaction_end', reason: 'auto', result: {} })
+  expect(chat.view.activity).toBeUndefined()
+  props.settings.queueWhileBusy = false
+  await chat.submit(draft('steer'))
+  expect(chat.view.activity).toBe('steering')
+  emit({ type: 'queue_update', steering: ['steer'] })
+  expect(chat.view).toMatchObject({ activity: 'queued', status: '排队中 · 1' })
+  emit({ type: 'queue_update', steering: [] })
+  expect(chat.view.activity).toBe('working')
+  think()
+  emit(delta('a'))
+  expect(chat.view.activity).toBeUndefined()
+  think()
+  emit(delta('b'))
+  expect(chat.view).toMatchObject({ stream: 'ab', status: '', activity: undefined })
+  think()
+  emit({ type: 'agent_settled', aborted: false })
+  expect(chat.view).toMatchObject({ busy: false, activity: undefined })
+  think()
+  expect(chat.view.activity).toBeUndefined()
+  await chat.submit(draft('next'))
+  emit({ type: 'process_error', message: 'offline' })
+  expect(chat.view).toMatchObject({ busy: false, activity: undefined, status: 'offline', error: true })
+})
+
+test('manual compression shows progress only while pending and preserves the final notice', async () => {
+  vi.useFakeTimers()
+  const { chat, props, writes, reply, emit } = setup({ hold: 'compact' })
+  props.settings.manualCompaction = true
+  await chat.submit(draft('first'))
+  emit({ type: 'agent_settled', aborted: false })
+  const task = chat.compact()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(chat.view).toMatchObject({ activity: 'compacting', busy: true, compacting: true })
+  reply(writes.at(-1), { tokensBefore: 200, estimatedTokensAfter: 80 })
+  await task
+  expect(chat.view).toMatchObject({ busy: false, compacting: false, activity: undefined, notice: { error: false } })
+  expect(chat.view.notice?.text).toContain('200 → 约 80 tokens')
+})
+
 test('background streaming: authoritative final text, retry boundary and one continuous busy interval', async () => {
   vi.useFakeTimers()
   const { chat, props, emit, writes } = setup()
@@ -325,7 +379,9 @@ test('reattach busy; expire background dialogs and deny pending approvals during
     emit({ ...confirm, id: 'late' })
     emit({ type: 'agent_settled', aborted: true })
     await vi.advanceTimersByTimeAsync(0)
-    expect(chat.view.stopping).toBe(true)
+    emit({ type: 'tool_execution_end', toolCallId: 'late' })
+    emit({ type: 'queue_update', steering: ['late'] })
+    expect(chat.view).toMatchObject({ stopping: true, activity: 'stopping' })
     expect(writes.slice(-4).map((c) => c.type)).toEqual([
       'clear_queue',
       'abort',
@@ -508,7 +564,7 @@ test.each([true, false])('D08 sync both queue modes (all=%s), stop one Agent wit
   emit({ type: 'tool_execution_end', toolCallId: 'a' })
   expect(chat.view.tools.map((tool) => tool.id)).toEqual(['b'])
   emit({ type: 'tool_execution_end', toolCallId: 'b' })
-  expect(chat.view).toMatchObject({ busy: true, tools: [], status: '等待模型响应…' })
+  expect(chat.view).toMatchObject({ busy: true, tools: [], status: '等待模型响应', activity: 'waiting' })
   expect(writes.some((c) => c.type === 'abort')).toBe(false)
 })
 

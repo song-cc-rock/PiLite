@@ -1586,9 +1586,9 @@
     "{0} 個工具並行",
     "{0} tools running"
   ],
-  "等待模型响应…": [
-    "等待模型回應…",
-    "Waiting for the model…"
+  "等待模型响应": [
+    "等待模型回應",
+    "Waiting for the model"
   ],
   "上下文窗口（tokens），留空使用默认值。": [
     "上下文視窗（tokens），留空使用預設值。",
@@ -2066,29 +2066,21 @@
     "語言",
     "Language"
   ],
-  "正在补充指令…": [
-    "正在補充指令…",
-    "Sending instructions…"
+  "发送补充指令": [
+    "傳送補充指令",
+    "Sending instructions"
   ],
-  "正在处理…": [
-    "正在處理…",
-    "Working…"
+  "停止中": [
+    "正在停止",
+    "Stopping"
   ],
-  "正在排队…": [
-    "正在排隊…",
-    "Queuing…"
+  "上下文压缩中": [
+    "上下文壓縮中",
+    "Compacting context"
   ],
-  "正在停止…": [
-    "正在停止…",
-    "Stopping…"
-  ],
-  "正在压缩上下文…": [
-    "正在壓縮上下文…",
-    "Compacting context…"
-  ],
-  "压缩中…": [
-    "壓縮中…",
-    "Compacting…"
+  "压缩中": [
+    "壓縮中",
+    "Compacting"
   ],
   "上下文压缩完成": [
     "上下文壓縮完成",
@@ -2590,9 +2582,9 @@
     "沒有伺服器",
     "No servers"
   ],
-  "正在加载历史记录…": [
-    "正在載入歷史記錄…",
-    "Loading history…"
+  "加载历史记录": [
+    "載入歷史記錄",
+    "Loading history"
   ],
   "模型未返回结果": [
     "模型未傳回結果",
@@ -2610,9 +2602,9 @@
     "Pi 工具審批未啟用。",
     "Pi tool approval is not enabled."
   ],
-  "正在连接 Pi…": [
-    "正在連線至 Pi…",
-    "Connecting to Pi…"
+  "连接 Pi": [
+    "連線至 Pi",
+    "Connecting to Pi"
   ],
   "Pi 工具审批扩展未加载，已阻止运行。": [
     "Pi 工具審批擴充功能未載入，已阻止執行。",
@@ -2626,9 +2618,9 @@
     "Pi 程序已結束。",
     "The Pi process exited."
   ],
-  "正在思考…": [
-    "正在思考…",
-    "Thinking…"
+  "思考中": [
+    "思考中",
+    "Thinking"
   ],
   "已预热上下文缓存。": [
     "已預熱上下文快取。",

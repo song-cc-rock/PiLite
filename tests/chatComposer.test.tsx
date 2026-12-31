@@ -7,8 +7,8 @@ import { Composer, draftFor, DraftSlot, prepare } from '../ui/chatComposer'
 import { fileSuggestions } from '../ui/chatInput'
 import { parseMessage, userMessage } from '../ui/chatMessages'
 
-vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
-const native = vi.hoisted(() => ({ invoke: vi.fn(), open: vi.fn() }))
+const native = vi.hoisted(() => ({ invoke: vi.fn(), open: vi.fn(), listen: vi.fn() }))
+vi.mock('@tauri-apps/api/event', () => ({ listen: native.listen }))
 vi.mock('@tauri-apps/api/core', async (original) => ({
   ...(await original<object>()),
   invoke: native.invoke,
@@ -402,9 +402,59 @@ test('C06 command groups, prefix sort, columns, click, escape and complete comma
   expect(submit).toHaveBeenCalledTimes(2)
 })
 
+test('loop icons accompany live status text only, keeping errors, streams and paused queues still', async () => {
+  vi.useFakeTimers()
+  native.invoke.mockResolvedValue(undefined)
+  native.listen.mockResolvedValue(() => {})
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const session = { id: crypto.randomUUID(), title: '', root: '', created: 1, updated: 1 }
+  const slot = draftFor(session, false, true)
+  slot.update({}, [{ text: 'next', files: [] }])
+  const { container } = render(
+    <Chat
+      session={session}
+      active
+      settings={{ size: 14, width: 600, face: '', mono: '', theme: '', language: '', tools: [], webTools: [] }}
+      onTitle={vi.fn()} onBusy={vi.fn()} onSettings={vi.fn()} onOpenFile={vi.fn()}
+    />,
+  )
+  const emit = (payload: unknown) => act(() => { native.listen.mock.calls[0][1]({ payload }) })
+  const icon = () => container.querySelector('.ch-status .ch-pixels')
+  const queued = () => container.querySelector('.ch-queue [data-activity="queued"]')
+  await act(() => vi.advanceTimersByTimeAsync(0))
+  expect(icon()?.getAttribute('data-activity')).toBe('connecting')
+  expect(queued()).toBeNull()
+  emit({ type: 'agent_start' })
+  expect(queued()).toBeTruthy()
+  emit({ type: 'message_update', assistantMessageEvent: { type: 'thinking_start' } })
+  expect(screen.getByRole('status').textContent).toBe('思考中')
+  expect(icon()?.getAttribute('aria-hidden')).toBe('true')
+  expect(icon()?.getAttribute('data-activity')).toBe('thinking')
+  emit({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'answer' } })
+  expect(icon()).toBeNull()
+  emit({ type: 'compaction_start' })
+  expect(icon()?.getAttribute('data-activity')).toBe('compacting')
+  emit({ type: 'compaction_end', reason: 'auto', result: {} })
+  expect(icon()).toBeNull()
+  emit({ type: 'tool_execution_start', toolName: 'bash', toolCallId: 'tool', args: { command: 'echo QA' } })
+  expect(icon()?.getAttribute('data-activity')).toBe('tool')
+  expect(container.querySelector('.ch-progress')?.textContent).toContain('echo QA')
+  emit({ type: 'tool_execution_end', toolCallId: 'tool' })
+  expect(icon()?.getAttribute('data-activity')).toBe('waiting')
+  emit({ type: 'extension_ui_request', method: 'notify', notifyType: 'error', message: 'fail' })
+  expect(icon()).toBeNull()
+  expect(screen.getByRole('status').textContent).toBe('fail')
+  emit({ type: 'agent_settled', aborted: true })
+  expect(queued()).toBeNull()
+  expect(screen.getByText('已暂停 · 1')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '移除' }))
+  expect(slot.queue).toEqual([])
+})
+
 test('C02 selection menu disabled/enabled, copy and quote into the active chat', async () => {
   vi.useFakeTimers()
   native.invoke.mockResolvedValue(undefined)
+  native.listen.mockResolvedValue(() => {})
   vi.stubGlobal(
     'ResizeObserver',
     class {

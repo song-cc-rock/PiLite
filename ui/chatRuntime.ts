@@ -31,6 +31,9 @@ export interface RequestUI {
   placeholder?: string
   prefill?: string
 }
+export type Activity =
+  | 'connecting' | 'working' | 'thinking' | 'waiting' | 'steering'
+  | 'queued' | 'compacting' | 'retrying' | 'stopping'
 interface Tool {
   id: string
   name: string
@@ -38,6 +41,7 @@ interface Tool {
   start: number
   trace?: string
   progress?: string
+  queued?: boolean
 }
 interface View {
   messages: Message[]
@@ -51,6 +55,7 @@ interface View {
   compacting: boolean
   stopping: boolean
   status: string
+  activity?: Activity
   error: boolean
   notice?: { text: string; error: boolean }
   stats?: Stats
@@ -170,7 +175,12 @@ export class ChatRuntime {
     if (render) this.listener?.()
     if (this.mounted && busy !== this.view.busy) this.props.onBusy(this.view.busy)
   }
-  notify = (status: string, error = false) => this.update({ status, error })
+  notify = (status: string, error = false) => this.update({ status, error, activity: undefined })
+  private progress(activity: Activity, status: string) {
+    // Late queue/tool events must not replace the stop indicator while abort is in flight.
+    if (this.view.stopping && activity !== 'stopping') return
+    this.update({ activity, status, error: false })
+  }
   error = (e: unknown) => this.notify(reason(e), true)
   menu = (menu = '') => this.update({ menu })
   private options() {
@@ -255,7 +265,7 @@ export class ChatRuntime {
     if (this.stopFailed) return Promise.reject(new Error(t('Pi 工具审批未启用。')))
     if (this.online) return Promise.resolve()
     const gen = this.generation
-    this.update({ connecting: true, status: t('正在连接 Pi…'), error: false })
+    this.update({ connecting: true, activity: 'connecting', status: t('连接 Pi'), error: false })
     this.config = this.configKey()
     this.connecting = this.initialize().finally(() => {
       if (gen === this.generation) {
@@ -325,7 +335,10 @@ export class ChatRuntime {
     this.online = true
     if (!models.length) this.notify(t('暂无已启用的模型，请在设置中连接供应商或启用模型。'), true)
     else if (!models.some((m) => modelId(m) === model)) this.notify(t('原模型不可用，请重新选择模型。'), true)
-    else this.notify('')
+    else if (this.view.activity === 'connecting') {
+      if (this.view.busy) this.progress('working', t('处理中'))
+      else this.notify('')
+    }
     this.refresh()
   }
   reload = async () => {
@@ -370,7 +383,7 @@ export class ChatRuntime {
     }
     if (model !== this.view.model) this.effort('')
     localStorage.setItem(this.key + 'model', model)
-    this.update({ model, menu: '', status: '', error: false })
+    this.update({ model, menu: '', status: '', activity: undefined, error: false })
   }
   effort = (level: string) => {
     localStorage.setItem(this.key + 'effort', level)
@@ -432,7 +445,14 @@ export class ChatRuntime {
     this.clearExpirations()
     const next = success && this.view.queue.length > 0
     const completed = success && !next && this.mounted && this.view.busy && !this.view.compacting
-    this.update({ tools: [], requests: [], stopping: false, busy: next, compacting: false })
+    this.update({
+      tools: [],
+      requests: [],
+      stopping: false,
+      busy: next,
+      compacting: false,
+      ...(this.view.activity ? { activity: undefined, status: '' } : {}),
+    })
     if (completed) this.props.onComplete?.()
     this.refresh()
     if (next) void this.dispatch()
@@ -483,19 +503,20 @@ export class ChatRuntime {
         this.running = true
         this.failed = false
         this.update({ busy: true })
-        this.notify(t('正在处理…'))
+        this.progress('working', t('处理中'))
         break
       case 'turn_start':
         this.failed = false
         break
       case 'message_update': {
         const event = e.assistantMessageEvent
-        if (event?.type === 'thinking_start') this.notify(t('正在思考…'))
+        if (event?.type === 'thinking_start' && this.view.busy) this.progress('thinking', t('思考中'))
         if (event?.type !== 'text_delta') break
         this.buffer += event.delta
         // 后台只更新快照，切换回前台时 React 会重新读取完整文本。
-        if (!this.view.stream) this.update({ stream: this.buffer, status: '', error: false }, this.props.active)
-        else
+        if (!this.view.stopping && (!this.view.stream || this.view.activity)) {
+          this.update({ stream: this.buffer, status: '', activity: undefined, error: false }, this.props.active)
+        } else
           this.timer ??= window.setTimeout(() => {
             this.timer = undefined
             this.update({ stream: this.buffer }, this.props.active)
@@ -546,6 +567,7 @@ export class ChatRuntime {
                     ...tool,
                     trace: Array.isArray(d.trace) ? d.trace.join('\n') : undefined,
                     progress: `${t(d.status || '')} · ${d.tokens} tokens`,
+                    queued: d.status === '排队中',
                   },
             ),
           })
@@ -553,18 +575,22 @@ export class ChatRuntime {
       }
       case 'tool_execution_end':
         this.update({ tools: this.view.tools.filter((tool) => tool.id !== e.toolCallId) })
-        if (!this.view.tools.length) this.notify(t('等待模型响应…'))
+        if (!this.view.tools.length && this.view.busy) this.progress('waiting', t('等待模型响应'))
         break
       case 'queue_update': {
         const n = (e.steering?.length || 0) + (e.followUp?.length || 0)
-        if (n) this.notify(fmt('已排队 {0} 条消息', n))
+        if (n && this.view.busy) this.progress('queued', fmt('排队中 · {0}', n))
+        else if (this.view.activity === 'queued') {
+          if (this.view.busy && !this.view.stream) this.progress('working', t('处理中'))
+          else this.notify('')
+        }
         break
       }
       case 'compaction_start':
-        this.notify(t('正在压缩上下文…'))
+        this.progress('compacting', t('上下文压缩中'))
         break
       case 'compaction_end':
-        if (e.reason !== 'manual')
+        if (e.reason !== 'manual' && !this.view.stopping)
           this.notify(
             e.result ? compactResult(e.result) : compactError(e.errorMessage || 'Compaction cancelled'),
           )
@@ -580,7 +606,7 @@ export class ChatRuntime {
         if (this.currentModel === this.view.model) this.update({ effort: this.currentEffort })
         break
       case 'auto_retry_start':
-        this.notify(`${t('正在重试')} ${e.attempt}/${e.maxAttempts}…`)
+        this.progress('retrying', `${t('正在重试')} ${e.attempt}/${e.maxAttempts}`)
         break
       case 'agent_settled':
         this.running = false
@@ -635,7 +661,7 @@ export class ChatRuntime {
     const requests = this.view.requests
     this.clearExpirations()
     this.update({ stopping: true, tools: [], requests: [] })
-    this.notify(t('正在停止…'))
+    this.progress('stopping', t('停止中'))
     try {
       await this.request('clear_queue')
       // Tool approval uses confirm without an AbortSignal. Abort waits for the
@@ -663,7 +689,7 @@ export class ChatRuntime {
     const version = this.stopVersion
     try {
       this.update({ busy: true, compacting: true, notice: undefined })
-      this.notify(t('正在压缩上下文…'))
+      this.progress('compacting', t('上下文压缩中'))
       await this.select(version)
       if (version !== this.stopVersion || !this.approved) throw Error(t('已停止。'))
       const result = await this.request('compact', { customInstructions })
@@ -801,7 +827,8 @@ export class ChatRuntime {
     const bubble = userMessage(message, images)
     this.append(bubble)
     this.update({ busy: true, notice: undefined })
-    this.notify(t(steer ? '正在补充指令…' : '正在处理…'))
+    if (steer) this.progress('steering', t('发送补充指令'))
+    else this.progress('working', t('处理中'))
     try {
       if (!steer) await this.select(version)
       if (version !== this.stopVersion || !this.approved) throw Error(t('已停止。'))
