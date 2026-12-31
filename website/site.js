@@ -56,12 +56,12 @@ const captions = english ? [
   'Projects, conversations and files in a single window. Select a view or click the screenshot to zoom.',
   'Find recent conversations grouped by project.',
   'Review tool calls and release details in the conversation.',
-  'Browse the project tree and check the current Git branch.'
+  'Review changed files and see the current Git branch.'
 ] : [
   '项目、对话和文件并排显示。切换视图查看细节，或点击截图放大。',
   '按项目查找最近的对话。',
   '在对话里查看工具调用和版本发布结果。',
-  '浏览项目文件树，查看当前 Git 分支。'
+  '查看文件变更和当前 Git 分支。'
 ]
 caption.textContent = captions[0]
 tour.forEach((button, index) => {
