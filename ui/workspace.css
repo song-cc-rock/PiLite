@@ -403,6 +403,11 @@
   font-size: var(--chat-size);
   overflow-wrap: anywhere;
 }
+.ws-article img {
+  max-width: 100%;
+  height: auto;
+  vertical-align: middle;
+}
 .ws-article pre,
 .ws-article code {
   font-family: var(--mono);

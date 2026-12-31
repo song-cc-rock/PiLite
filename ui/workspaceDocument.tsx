@@ -1,8 +1,8 @@
 import { CodeEditor } from './linkPreview'
 import { LinkBase, linkComponents, linkTransform } from './markdownLinks'
-import type { Position } from './linkTarget'
+import { parseLink, resolveLink, type Position } from './linkTarget'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import Markdown from 'react-markdown'
+import Markdown, { type Components } from 'react-markdown'
 import gfm from 'remark-gfm'
 import { t } from './i18n'
 import { base, notify, relative, request, Tool, useNotices } from './workspaceShared'
@@ -46,6 +46,73 @@ function restore(value: string, original: string) {
 }
 function markdownPreview(path: string, size: number) {
   return /\.(md|markdown)$/i.test(path) && size <= 128 * 1024
+}
+async function checkImage(src: string) {
+  const image = new Image()
+  await new Promise<void>((resolve, reject) => {
+    image.onload = () => resolve()
+    image.onerror = () => reject('无法读取图片')
+    image.src = src
+  })
+  if (image.naturalWidth * image.naturalHeight > 32_000_000) throw '图片分辨率过高。'
+}
+async function readImage(root: string, path: string) {
+  const { image, text } = await request<Snapshot>(root, { op: 'read', path })
+  // SVG is editable text in the workspace. Use it only as an isolated image,
+  // never insert its markup into the document.
+  const src = /\.svg$/i.test(path) && text
+    ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`
+    : image
+  if (!src?.startsWith('data:image/')) return
+  await checkImage(src)
+  return src
+}
+function articleLinks(root: string, document: string) {
+  // Only the file preview can request images. Pass a checked project-relative
+  // path to our renderer, never a Markdown URL to the webview's network stack.
+  function urlTransform(url: string, key: string) {
+    if (key !== 'src') return linkTransform(url, key)
+    const target = parseLink(url.split(/[?#]/, 1)[0])
+    if (!target || !('path' in target) || !/\.(png|jpe?g|gif|webp|bmp|ico|tiff|svg)$/i.test(target.path)) return ''
+    return resolveLink(root, document, target.path)?.relative ?? ''
+  }
+  const images = new Map<string, Promise<string | undefined>>()
+  const components: Components = {
+    ...linkComponents,
+    img: function InlineImage({ src, alt, title }) {
+      const ref = useRef<HTMLSpanElement>(null)
+      const [image, setImage] = useState<string>()
+      useEffect(() => {
+        if (typeof src !== 'string' || !src) return
+        let live = true
+        const load = () => {
+          if (!images.has(src)) images.set(src, readImage(root, src).catch(() => undefined))
+          void images.get(src)!.then((data) => { if (live) setImage(data) })
+        }
+        // Avoid reading a whole gallery of large files when opening a README.
+        const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([entry]) => {
+          if (!entry.isIntersecting) return
+          observer?.disconnect()
+          load()
+        }, { rootMargin: '300px' })
+        if (observer) observer.observe(ref.current!)
+        else load()
+        return () => { live = false; observer?.disconnect() }
+      }, [src])
+      return <span ref={ref}>{image ? <img src={image} alt={alt} title={title} /> : alt}</span>
+    },
+  }
+  return { urlTransform, components }
+}
+function Article({ root, path, text }: { root: string; path: string; text: string }) {
+  const links = useMemo(() => articleLinks(root, path), [root, path])
+  return (
+    <article className="ws-article">
+      <LinkBase.Provider value={{ root, document: path }}>
+        <Markdown remarkPlugins={[gfm]} {...links}>{text}</Markdown>
+      </LinkBase.Provider>
+    </article>
+  )
 }
 function fileType(path: string) {
   const ext = base(path).split('.').pop()!.toLowerCase()
@@ -134,15 +201,8 @@ function Document({ root, path, onClose, renderTabs, confirmOnOpen }: Props) {
         const data = await request<Snapshot>(root, { op: 'read', path })
         if (!live) return
         if (data.image) {
-          // Check the intrinsic size before displaying the image or enabling file actions.
-          const image = new Image()
-          await new Promise<void>((resolve, reject) => {
-            image.onload = () => resolve()
-            image.onerror = () => reject('无法读取图片')
-            image.src = data.image!
-          })
+          await checkImage(data.image)
           if (!live) return
-          if (image.naturalWidth * image.naturalHeight > 32_000_000) throw '图片分辨率过高。'
         }
         setDoc(data)
         setValue(normalize(data.text ?? ''))
@@ -360,15 +420,7 @@ function Document({ root, path, onClose, renderTabs, confirmOnOpen }: Props) {
             {t(patchError || (patch === undefined ? '正在读取…' : '没有文件变更'))}
           </div>
         ))}
-      {mode === 'preview' && (
-        <article className="ws-article">
-          <LinkBase.Provider value={{ root, document: path }}>
-            <Markdown remarkPlugins={[gfm]} urlTransform={linkTransform} components={linkComponents}>
-              {value}
-            </Markdown>
-          </LinkBase.Provider>
-        </article>
-      )}
+      {mode === 'preview' && <Article root={root} path={path} text={value} />}
       {mode === 'source' && doc?.image && (
         <div className="ws-image">
           <img src={doc.image} alt={file} />

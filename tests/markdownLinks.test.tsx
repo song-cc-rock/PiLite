@@ -110,6 +110,74 @@ test('HTTP(S) uses the opener, no image requests or nested links, unsafe targets
   expect(invoke).not.toHaveBeenCalled()
 })
 
+test('Markdown file previews resolve local images relative to the document and preserve linked SVG badges', async () => {
+  const text = [
+    '[![官网](../assets/website.svg)](https://example.org/)',
+    '![设置](../assets/设置%20页.PNG?v=1#example "PiLite")',
+    '![again][shot]',
+    '[shot]: ../assets/设置%20页.PNG',
+  ].join('\n\n')
+  const png = 'data:image/png;base64,AQ=='
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"><text>官网</text></svg>'
+  const reads: string[] = []
+  vi.stubGlobal('Image', class {
+    onload!: () => void
+    set src(_: string) { this.onload() }
+  })
+  vi.mocked(invoke).mockImplementation(async (_, args: any) => {
+    const { op, path } = args.request
+    if (op !== 'read') return null
+    if (path === 'docs/index.md') return { text, size: text.length }
+    reads.push(path)
+    return path.endsWith('.svg') ? { text: svg } : { image: png }
+  })
+  render(<FilePane root={root} path={root + '\\docs\\index.md'} onClose={vi.fn()} />)
+  const badge = await screen.findByRole('img', { name: '官网' })
+  expect(badge.getAttribute('src')).toBe('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg))
+  expect(document.querySelector('.ws-article svg')).toBeNull()
+  expect(screen.getByAltText('设置').getAttribute('src')).toBe(png)
+  expect(screen.getByAltText('设置').title).toBe('PiLite')
+  expect(screen.getByAltText('again').getAttribute('src')).toBe(png)
+  expect(reads).toEqual(['assets/website.svg', 'assets/设置 页.PNG'])
+  fireEvent.click(badge)
+  await waitFor(() => expect(openUrl).toHaveBeenCalledWith('https://example.org/'))
+  fireEvent.click(screen.getByRole('button', { name: '源码' }))
+  expect(screen.queryByRole('img')).toBeNull()
+})
+
+test('image previews never fetch remote or out-of-project paths and fall back to alt text on errors', async () => {
+  const text = [
+    '![remote](https://example.org/x.png)', '![unc](//server/x.png)', '![outside](%2E%2E/secret.png)',
+    '![scheme](file:///D:/other/a.jpg)', '![text](settings.json)', '![data](data:image/png;base64,AAAA)',
+    '![missing](no.png)', '![large](big.jpg)', '![broken](bad.gif)',
+  ].join('\n\n')
+  const reads: string[] = []
+  vi.stubGlobal('Image', class {
+    naturalWidth = 8000
+    naturalHeight = 5000
+    onload!: () => void
+    onerror!: () => void
+    set src(value: string) { value.includes('gif') ? this.onerror() : this.onload() }
+  })
+  vi.mocked(invoke).mockImplementation(async (_, args: any) => {
+    const { op, path } = args.request
+    if (op !== 'read') return null
+    if (path === 'README.md') return { text, size: text.length }
+    reads.push(path)
+    if (path === 'no.png') throw Error('missing')
+    return { image: `data:image/${path === 'bad.gif' ? 'gif' : 'jpeg'};base64,AAAA` }
+  })
+  render(<>
+    <FilePane root={root} path="README.md" onClose={vi.fn()} />
+    <LinkBase.Provider value={{ root, document: '' }}><Answer text="![chat](assets/local.png)" /></LinkBase.Provider>
+  </>)
+  await waitFor(() => expect(reads).toEqual(['no.png', 'big.jpg', 'bad.gif']))
+  for (const alt of ['remote', 'unc', 'outside', 'scheme', 'text', 'data', 'missing', 'large', 'broken', 'chat'])
+    expect(screen.getByText(alt)).toBeTruthy()
+  expect(screen.queryByRole('img')).toBeNull()
+  expect(openUrl).not.toHaveBeenCalled()
+})
+
 test('deliberate hover shows a navigable card, not a title tooltip; moving to Open keeps it alive', async () => {
   vi.useFakeTimers()
   const url = 'https://github.com/demo/test/blob/main/docs.md#L2'
