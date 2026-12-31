@@ -26,6 +26,10 @@ execFileSync(join(nsis, installer), ['/S', '/D=' + join(dir, 'client')], {
   windowsVerbatimArguments: true,
 })
 assert(existsSync(exe), 'Installer did not create the app')
+execFileSync(join(dir, 'client', 'runtime', 'node.exe'), [resolve('scripts/plugin-check.mjs')], {
+  timeout: 120000,
+  stdio: 'inherit',
+})
 let requests = 0
 const server = createServer((req, res) => {
   if (req.url === '/v1/chat/completions') requests++

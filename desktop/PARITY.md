@@ -16,6 +16,7 @@ Windows 本地 `cargo test --locked --manifest-path src-tauri/Cargo.toml` 18 项
 | D01–D08 | `tests/chatRuntime.test.ts`，真实 Node 与模拟 SSE；审批、后台流式、重连恢复、队首失败还原、停止屏障、迟到 RPC、队列模式读回 | 真实提供商、真实断网重连及长期后台任务 |
 | E02、E03、E06 | `tests/chatParity.test.tsx`，Markdown、代码复制与滚动、跨轮工具 ID、遮蔽内容、费用和压缩 | 实际模型计费、原生窗口交互 |
 | G04 | `tests/providerParity.test.ts`，禁止跨地址沿用密钥或请求头、重复名称、控制字符、非法协议 | 系统凭据丢失、真实账号续期 |
+| G08–G09 | `scripts/plugin-check.mjs`，从空 PATH 环境通过临时回环仓库安装固定版本、禁止安装脚本，发现本地技能、项目覆盖、工具冲突和移除 | 真实外部市场及 Git 插件、更新提示、已授权扩展执行 |
 | H02–H03 | `tests/exitGuard.test.ts`、`tests/chatRuntime.test.ts`，退出逐步取消、重复退出、停止或失败不报成功、队列完成只通知一次 | 托盘不可用、窗口隐藏、原生退出确认及子进程清理 |
 | E04–E05 | `tests/markdownLinks.test.tsx`，CodeMirror 行列定位、相对路径、协议过滤、外部文件再次选择确认 | 原生打开与系统文件管理器 |
 | F01、F04–F06、F08–F09 | `workspace.rs`，临时仓库真实 Git 变更、分支切换、工作树、未提交保护、另存冲突、无 Git 读取 | macOS、原生菜单与文件选择器 |

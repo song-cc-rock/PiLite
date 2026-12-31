@@ -48,7 +48,9 @@ const inside = (root, path) => {
 export async function install(source, slot) {
   const { DefaultPackageManager } = await import('./node_modules/@earendil-works/pi-coding-agent/dist/core/package-manager.js')
   const { SettingsManager } = await import('./node_modules/@earendil-works/pi-coding-agent/dist/core/settings-manager.js')
-  const manager = new DefaultPackageManager({ cwd: slot, agentDir: slot, settingsManager: SettingsManager.inMemory(), commandOutput: 'capture' })
+  const cli = fileURLToPath(new URL('./npm-cli/bin/npm-cli.js', import.meta.url))
+  const settingsManager = SettingsManager.inMemory(existsSync(cli) ? { npmCommand: [process.execPath, cli] } : {})
+  const manager = new DefaultPackageManager({ cwd: slot, agentDir: slot, settingsManager, commandOutput: 'capture' })
   const local = isAbsolute(source) && !/^[\\/]{2}/.test(source)
   if (!local && !/^npm:(?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*(?:@[\w][\w.+-]*)?$/.test(source) &&
       !/^git:https:\/\/[a-z0-9.-]+(?:\/[\w-][\w.-]*){2,}(?:@[\w][\w.-]*)?$/i.test(source))

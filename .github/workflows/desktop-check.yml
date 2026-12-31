@@ -89,6 +89,7 @@ jobs:
           test -x "$node_path"
           "$node_path" -e 'if(process.arch!=="arm64")process.exit(1)'
           "$node_path" --check "$app/Resources/runtime/session.mjs"
+          "$node_path" scripts/plugin-check.mjs
           PILITE_CHAT_CHILD=1 PILITE_TEST_RUNTIME="$app/Resources/runtime" npm test -- tests/chatRuntime.test.ts
           # Launch the mounted client, not a development binary. Require the
           # WebView to invoke initialize() on first launch and the process to stay up.

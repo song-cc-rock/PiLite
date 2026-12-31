@@ -1,7 +1,16 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 // Always package the target runner's Node and native modules, never the developer's node_modules.
 const source = fileURLToPath(new URL('../../runtime/', import.meta.url))
@@ -45,3 +54,16 @@ for (const name of readdirSync(source).filter((n) => n.endsWith('.mjs')))
 for (const name of ['OFL.txt', 'Pi-LICENSE.txt']) cpSync(join(assets, name), join(dest, name))
 cpSync(license, join(dest, 'Node-LICENSE.txt'))
 cpSync(node, join(dest, process.platform === 'win32' ? 'node.exe' : 'node'))
+
+// Plugin installation must not depend on a global npm or a writable application directory.
+// Package only the CLI and dependencies from the same Node distribution; never copy npmrc.
+const cliRoot = dirname(dirname(realpathSync(npm)))
+const cliPackage = JSON.parse(readFileSync(join(cliRoot, 'package.json'), 'utf8'))
+if (cliPackage.name !== 'npm') throw Error('Expected npm CLI from Node 24')
+const bundled = join(dest, 'npm-cli')
+for (const name of ['LICENSE', 'package.json', 'bin/npm-cli.js', 'lib', 'node_modules']) {
+  cpSync(join(cliRoot, name), join(bundled, name), {
+    recursive: true,
+    filter: (path) => !['.bin', '.npmrc', 'npmrc'].includes(basename(path)),
+  })
+}
