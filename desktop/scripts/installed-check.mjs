@@ -68,7 +68,8 @@ execFileSync(
   },
 )
 const seeded = readFileSync(config)
-const profile = join(dir, 'view')
+// Use the disposable runner's default WebView profile: NSIS /R can relaunch
+// via Explorer, which need not inherit the invoking process's environment.
 // WebView2 does not reliably write DevToolsActivePort when launched by a host.
 const probe = createServer()
 probe.listen(0, '127.0.0.1')
@@ -96,7 +97,6 @@ const child = spawn(exe, [], {
     ...process.env,
     PI_OFFLINE: '1',
     PI_CODING_AGENT_DIR: join(dir, 'agent'),
-    WEBVIEW2_USER_DATA_FOLDER: profile,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${debugPort}`,
   },
   stdio: 'inherit',
@@ -272,7 +272,6 @@ await delay(1500)
 execFileSync(join(nsis, installer), ['/S', '/UPDATE', '/R', '/D=' + installDir], {
   env: {
     ...process.env,
-    WEBVIEW2_USER_DATA_FOLDER: profile,
     PI_OFFLINE: '1',
     PI_CODING_AGENT_DIR: join(dir, 'agent'),
   },

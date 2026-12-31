@@ -13,7 +13,9 @@ try {
   Start-Sleep -Seconds 3
   & powershell.exe -NoProfile -NonInteractive -File "$PSScriptRoot/window-evidence.ps1" $proc.Id (Join-Path $Evidence 'restarted.png')
   if ($LASTEXITCODE) { throw 'Could not capture restarted client' }
-  Write-Host 'Installer restarted the installed application with a responsive window'
+  & powershell.exe -NoProfile -NonInteractive -File "$PSScriptRoot/native-check.ps1" $proc.Id $Evidence -HistoryOnly
+  if ($LASTEXITCODE) { throw 'History could not be reopened after installer restart' }
+  Write-Host 'Installer restarted the installed application; previous session and offline response reopened'
 } finally {
   if ($proc -and !$proc.HasExited) { $proc.Kill(); $proc.WaitForExit(10000) | Out-Null }
 }

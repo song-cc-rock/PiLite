@@ -8,7 +8,7 @@ permissions:
 jobs:
   release:
     if: github.event.created
-    runs-on: ubuntu-24.04
+    runs-on: macos-15
     permissions:
       contents: write
       actions: read
@@ -49,9 +49,23 @@ jobs:
           cp "$(find apple -type f -name "PiLite_${version}_aarch64.dmg")" release/PiLite-macos-arm64.dmg
           cd release
           test -s PiLite-win-x64-setup.exe && test -s PiLite-macos-arm64.dmg
-          sha256sum *.exe *.dmg > SHA256SUMS.txt
-          sha256sum --check SHA256SUMS.txt
+          shasum -a 256 *.exe *.dmg > SHA256SUMS.txt
+          shasum -a 256 -c SHA256SUMS.txt
           cat SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Require a signed and notarized application in the actual release image
+        run: |
+          set -euo pipefail
+          image=release/PiLite-macos-arm64.dmg
+          hdiutil verify "$image"
+          mountpoint=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "$image"
+          trap 'hdiutil detach "$mountpoint"' EXIT
+          app="$mountpoint/PiLite.app"
+          test "$(plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist")" = 'com.songccrock.pilite.desktop'
+          test "$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")" = "${GITHUB_REF_NAME#v}"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          spctl --assess --type execute --verbose=4 "$app"
+          xcrun stapler validate "$app"
       - name: Publish Windows x64 and Apple Silicon together
         env:
           GH_TOKEN: ${{ github.token }}

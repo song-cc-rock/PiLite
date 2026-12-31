@@ -1,4 +1,4 @@
-param([int]$AppPid, [string]$Evidence)
+param([int]$AppPid, [string]$Evidence, [switch]$HistoryOnly)
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted runner only' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
@@ -43,6 +43,7 @@ function Capture([string]$name) {
 $save = -join [char[]](0x4fdd,0x5b58)
 $settings = -join [char[]](0x8bbe,0x7f6e)
 [void](Find-ItemByName $settings)
+if (!$HistoryOnly) {
 Capture 'welcome'
 Keys '^,'
 $button = Find-ItemByName $save
@@ -57,6 +58,7 @@ Keys '{ENTER}'
 [void](Find-ItemByName 'PiLite QA response')
 Capture 'chat'
 Keys '^n'
+}
 $previous = Find-ItemByName 'Offline QA'
 while ($previous -and !$previous.Current.IsKeyboardFocusable) {
   $previous = [System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($previous)
@@ -65,4 +67,4 @@ if (!$previous) { throw 'Cannot focus history' }
 $previous.SetFocus()
 Keys '{ENTER}'
 [void](Find-ItemByName 'PiLite QA response')
-Capture 'history'
+if ($HistoryOnly) { Capture 'restored-history' } else { Capture 'history' }
