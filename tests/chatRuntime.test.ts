@@ -224,6 +224,24 @@ test('unmount during listener registration cannot forward stale approvals after 
   expect(bridge.invoke.mock.calls.some(([name]) => name === 'agent_rpc')).toBe(false)
 })
 
+test('快速重开会话时等待旧进程退出，再监听同一会话并恢复历史', async () => {
+  vi.useFakeTimers()
+  const { props, writes, emit } = setup()
+  let finish!: () => void
+  bridge.invoke.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve }))
+  unmount!()
+  const reopened = new ChatRuntime(props)
+  unmount = reopened.mount()
+  await vi.advanceTimersByTimeAsync(0)
+  const listening = bridge.listen.mock.calls.length
+  emit({ type: 'process_exit' })
+  finish()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(listening).toBe(1)
+  expect(writes.map(({ type }) => type)).toContain('get_entries')
+  expect(reopened.view.error).toBe(false)
+})
+
 test('no approval status: fail closed before prompt', async () => {
   const { chat, writes } = setup({ missing: true })
   await expect(chat.submit(draft('blocked'))).rejects.toThrow()

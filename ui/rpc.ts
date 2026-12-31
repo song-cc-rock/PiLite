@@ -8,14 +8,18 @@ interface Subscription {
   listening: Promise<UnlistenFn>
 }
 const subscriptions = new Map<string, Subscription>()
+const stopping = new Map<string, Promise<void>>()
 
 export function subscribe(id: string, cb: Listener): () => void {
   let sub = subscriptions.get(id)
   if (!sub) {
     const callbacks = new Set<Listener>()
-    const listening = listen(`pi:${id}`, ({ payload }) => {
+    // 同一会话快速重开时，等旧进程发完退出事件再注册新监听。
+    const register = () => listen(`pi:${id}`, ({ payload }) => {
       for (const listener of callbacks) listener(payload)
     })
+    const pending = stopping.get(id)
+    const listening = pending ? pending.then(register) : register()
     sub = { callbacks, listening }
     subscriptions.set(id, sub)
     void listening.catch((error) => {
@@ -47,7 +51,13 @@ export async function rpc(
 }
 
 export function stop(id: string): Promise<void> {
-  return invoke<void>('agent_stop', { id })
+  const pending = stopping.get(id)
+  if (pending) return pending
+  const done = invoke<void>('agent_stop', { id }).finally(() => {
+    stopping.delete(id)
+  })
+  stopping.set(id, done)
+  return done
 }
 
 // Optional input is an API key for usage or catalog refresh, never an argv item.
