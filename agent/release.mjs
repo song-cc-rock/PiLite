@@ -45,7 +45,7 @@ export async function checkRelease(current, request = fetch) {
 export function assetName(platform, arch) {
   if (['x64', 'arm64'].includes(arch)) {
     if (platform === 'win32') return `PiLite-win-${arch}-setup.exe`
-    if (platform === 'darwin') return `PiLite-macos-${arch}-test.dmg`
+    if (platform === 'darwin') return `PiLite-macos-${arch}-unsigned.dmg`
   }
   throw Error('Unsupported platform')
 }

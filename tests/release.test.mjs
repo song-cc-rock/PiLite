@@ -21,7 +21,8 @@ test('stable redirect uses numeric ordering and excludes unrelated or prerelease
   await expect(checkRelease('0.3.2', latest('v0.3.5-rc1'))).rejects.toThrow()
   await expect(checkRelease('0.3.2', async () => Response.redirect('https://example.org/v9.0.0'))).rejects.toThrow()
   expect(assetName('win32', 'arm64')).toBe('PiLite-win-arm64-setup.exe')
-  expect(assetName('darwin', 'arm64')).toBe('PiLite-macos-arm64-test.dmg')
+  expect(assetName('darwin', 'arm64')).toBe('PiLite-macos-arm64-unsigned.dmg')
+  expect(assetName('darwin', 'x64')).toBe('PiLite-macos-x64-unsigned.dmg')
 })
 
 test('when HEAD is blocked, use the stable checksum redirect without calling the GitHub API', async () => {

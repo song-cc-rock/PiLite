@@ -89,7 +89,7 @@ jobs:
           mkdir dmg stage
           mv macos/PiLite.app stage/
           ln -s /Applications stage/Applications
-          hdiutil create -volname PiLite -fs HFS+ -format UDZO -srcfolder stage "dmg/PiLite_${version}_${ARCH}-test.dmg"
+          hdiutil create -volname PiLite -fs HFS+ -format UDZO -srcfolder stage "dmg/PiLite_${version}_${ARCH}-unsigned.dmg"
       - name: 核对 Windows 安装、架构和启动
         if: github.event_name == 'push' && github.ref_type == 'tag' && runner.os == 'Windows'
         run: node tests/installed/installed-check.mjs --install-only
@@ -169,7 +169,7 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then
             cp "$BUNDLE_DIR/nsis/PiLite_${version}_"*-setup.exe "packages/PiLite-win-$ARCH-setup.exe"
           else
-            cp "$BUNDLE_DIR/dmg/PiLite_${version}_${ARCH}-test.dmg" "packages/PiLite-macos-$ARCH-test.dmg"
+            cp "$BUNDLE_DIR/dmg/PiLite_${version}_${ARCH}-unsigned.dmg" "packages/PiLite-macos-$ARCH-unsigned.dmg"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -211,7 +211,7 @@ jobs:
           gh run download "$GITHUB_RUN_ID" --pattern 'PiLite-test-*' --dir packages
           mkdir release
           for arch in x64 arm64; do
-            for file in "PiLite-win-$arch-setup.exe" "PiLite-macos-$arch-test.dmg"; do
+            for file in "PiLite-win-$arch-setup.exe" "PiLite-macos-$arch-unsigned.dmg"; do
               path=$(find packages -type f -name "$file")
               if [[ "$GITHUB_EVENT_NAME" == push ]]; then test -n "$path"; fi
               if [[ -n "$path" ]]; then
@@ -224,7 +224,7 @@ jobs:
           if [[ "$PLATFORM" != deploy-macos ]]; then
             compgen -G 'PiLite-win-*-setup.exe' >/dev/null || { echo '::error::没有通过验收的 Windows 安装包'; exit 1; }
           else
-            compgen -G 'PiLite-macos-*-test.dmg' >/dev/null || { echo '::error::没有通过验收的 macOS 安装包'; exit 1; }
+            compgen -G 'PiLite-macos-*-unsigned.dmg' >/dev/null || { echo '::error::没有通过验收的 macOS 安装包'; exit 1; }
           fi
           sha256sum PiLite-* > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
