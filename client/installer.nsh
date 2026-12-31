@@ -23,6 +23,11 @@ Var PiLitePassive
   StrCpy $PassiveMode $PiLitePassive
 !macroend
 
+!macro NSIS_HOOK_POSTINSTALL
+  ; 静默安装也要登记界面语言，否则卸载时会先弹出语言选择框。
+  WriteRegStr HKCU "${MANUPRODUCTKEY}" "Installer Language" "$LANGUAGE"
+!macroend
+
 !macro NSIS_HOOK_PREUNINSTALL
   ; 复选框变量在 Tauri 的确认页中定义，GUI 初始化通过全局标签预选一次。
   Goto PiLiteUninstall
