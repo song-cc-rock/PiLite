@@ -12,20 +12,16 @@ PiLite 是一款極簡的 AI 程式設計助手，採用 [pi-agent-core](https:/
 
 ![PiLite 左側顯示最近的對話與專案檔案樹，右側顯示版本發布對話與工具呼叫紀錄](assets/pilite-overview.png)
 
-## 同題實測：PiLite 與 Codex Desktop
+## Token 用量比較：PiLite 與 Codex Desktop
 
-**問題：** 修改 PiLite 後，如何在本機試用並產生安裝程式？
+| 用戶端 | 輸入（含快取） | 其中已快取 | 輸出 | 總計 |
+| --- | ---: | ---: | ---: | ---: |
+| PiLite | 2,730 | 0 | 187 | **2,917** |
+| Codex Desktop | 25,484 | 11,392 | 164 | **25,648** |
 
-**兩者回答的主要步驟相同。** 兩者提供的建置指令、程式路徑和所需的 NSIS 工具都一樣。PiLite 補充說明不必安裝即可試用，Codex Desktop 則指出可在哪裡查詢安裝程式的輸出路徑。[查看回答原文](assets/answers.png)
+這次首輪對話中，PiLite 比 Codex Desktop 少用了 **22,731 個 Token（88.6%）**。PiLite 的輸入少了 22,754 個 Token，輸出多了 23 個。
 
-| 用戶端 | 輸入 Token（含快取） | 輸出 Token | 總 Token |
-| --- | ---: | ---: | ---: |
-| PiLite | 1,551 | 121 | **1,672** |
-| Codex Desktop | 22,137 | 115 | **22,252** |
-
-這次測試中，PiLite 的 Token 總用量少了 **92.5%**。差異主要來自輸入，輸出只差 6 個 Token。
-
-兩者皆使用 GPT-6.3 Astra（中等推理）和同一份 [build.ps1](https://github.com/song-cc-rock/PiLite/blob/fab44da37e8d520e046bd627cd1fc6f8fb366e8e/build.ps1)，各測試一次，未呼叫工具。
+[查看完整實測紀錄與雙方回答原文](docs/first-turn-benchmark.md)
 
 ## 快速開始
 

@@ -12,20 +12,16 @@
 
 ![PiLite 左侧展示最近会话和项目文件树，右侧展示版本发布对话与工具调用记录](assets/pilite-overview.png)
 
-## 同题实测：PiLite 与 Codex Desktop
+## Token 消耗对比：PiLite 与 Codex Desktop
 
-**问题：** 改完 PiLite，如何在本机试用并生成安装包？
+| 客户端 | 输入（含缓存） | 其中已缓存 | 输出 | 总计 |
+| --- | ---: | ---: | ---: | ---: |
+| PiLite | 2,730 | 0 | 187 | **2,917** |
+| Codex Desktop | 25,484 | 11,392 | 164 | **25,648** |
 
-**回答的核心步骤一致。** 两端给出的构建命令、程序路径和 NSIS 依赖相同。PiLite 补充了无需安装即可试用，Codex Desktop 提示了在哪里查找安装包输出路径。[查看回答原文](assets/answers.png)
+这次首轮对话中，PiLite 比 Codex Desktop 少用了 **22,731 个 Token（88.6%）**。PiLite 的输入少了 22,754 个 Token，输出多了 23 个。
 
-| 客户端 | 输入 Token（含缓存） | 输出 Token | 总 Token |
-| --- | ---: | ---: | ---: |
-| PiLite | 1,551 | 121 | **1,672** |
-| Codex Desktop | 22,137 | 115 | **22,252** |
-
-本次 PiLite 的总 Token 消耗少了 **92.5%**，差异主要来自输入，输出仅相差 6 个 Token。
-
-两端均使用 GPT-6.3 Astra（中等推理）和同一份 [build.ps1](https://github.com/song-cc-rock/PiLite/blob/fab44da37e8d520e046bd627cd1fc6f8fb366e8e/build.ps1)，各测试一次，未调用工具。
+[查看完整实测记录与双方回答原文](docs/first-turn-benchmark.md)
 
 ## 快速开始
 

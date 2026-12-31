@@ -12,20 +12,16 @@ A minimalist AI coding client, built on [pi-agent-core](https://github.com/earen
 
 ![PiLite showing recent chats, the project file tree, and a conversation about publishing a release](assets/pilite-overview.png)
 
-## Same question: PiLite vs. Codex Desktop
+## Token usage: PiLite vs. Codex Desktop
 
-**Question:** After editing PiLite, how do I try it locally and build an installer?
+| Client | Input (incl. cached) | Cached input | Output | Total |
+| --- | ---: | ---: | ---: | ---: |
+| PiLite | 2,730 | 0 | 187 | **2,917** |
+| Codex Desktop | 25,484 | 11,392 | 164 | **25,648** |
 
-**Both gave the same core instructions:** identical build commands, executable path, and NSIS requirement. PiLite noted that you can try the app without installing it. Codex Desktop explained where to look up the installer output path. [Compare the original answers](assets/answers.png)
+PiLite used **22,731 fewer tokens (88.6%)** than Codex Desktop on this first turn. It used 22,754 fewer input tokens and 23 more output tokens.
 
-| Client | Input tokens (including cached) | Output tokens | Total tokens |
-| --- | ---: | ---: | ---: |
-| PiLite | 1,551 | 121 | **1,672** |
-| Codex Desktop | 22,137 | 115 | **22,252** |
-
-PiLite used **92.5% fewer total tokens** in this test. Most of the difference came from input. The outputs differed by just 6 tokens.
-
-Each client ran once with GPT-6.3 Astra (medium reasoning), the same [build.ps1](https://github.com/song-cc-rock/PiLite/blob/fab44da37e8d520e046bd627cd1fc6f8fb366e8e/build.ps1), and no tool calls.
+[View the full test record and both answers (in Chinese)](docs/first-turn-benchmark.md)
 
 ## Get started
 
