@@ -1,15 +1,7 @@
 param([int]$AppPid, [string]$Evidence, [switch]$HistoryOnly)
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted runner only' }
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
-Add-Type @'
-using System;
-using System.Runtime.InteropServices;
-public static class NativeQA {
-  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
-  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-}
-'@
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $app = Get-Process -Id $AppPid
 $hwnd = $app.MainWindowHandle
 if (!$hwnd) { throw 'No main window' }
@@ -30,16 +22,6 @@ function Invoke-Button([string]$label) {
   $button = Find-ItemByName $label
   $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
-function Keys([string]$text) {
-  for ($i = 0; $i -lt 10 -and [NativeQA]::GetForegroundWindow() -ne $hwnd; $i++) {
-    [void][NativeQA]::SetForegroundWindow($hwnd)
-    $editor.SetFocus()
-    Start-Sleep -Milliseconds 300
-  }
-  if ([NativeQA]::GetForegroundWindow() -ne $hwnd) { throw 'PiLite not foreground' }
-  [System.Windows.Forms.SendKeys]::SendWait($text)
-  Start-Sleep -Milliseconds 400
-}
 function Capture([string]$name) {
   & powershell.exe -NoProfile -NonInteractive -File "$PSScriptRoot/window-evidence.ps1" $AppPid (Join-Path $Evidence "$name.png")
   if ($LASTEXITCODE) { throw 'Screenshot failed' }
@@ -55,11 +37,15 @@ Invoke-Button $settings
 Capture 'settings'
 Invoke-Button $save
 Start-Sleep -Milliseconds 800
-$editor = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Edit))
-if (!$editor) { throw 'Missing chat editor after saving settings' }
-$editor.SetFocus()
-Keys 'Offline QA'
-Keys '{ENTER}'
+$editor = Find-ItemByName (-join [char[]](0x4efb,0x52a1,0x5185,0x5bb9))
+$editor.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('Offline QA')
+$send = Find-ItemByName (-join [char[]](0x53d1,0x9001))
+$until = [DateTime]::UtcNow.AddSeconds(10)
+while (!$send.Current.IsEnabled) {
+  if ([DateTime]::UtcNow -ge $until) { throw 'Send did not become enabled after entering text' }
+  Start-Sleep -Milliseconds 200
+}
+$send.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 [void](Find-ItemByName 'PiLite QA response')
 Capture 'chat'
 Invoke-Button (-join [char[]](0x65b0,0x5efa))
