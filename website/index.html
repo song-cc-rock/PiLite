@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PiLite · pi 编程智能体的桌面客户端</title>
+  <meta name="description" content="PiLite 是适用于 Windows 和 macOS 的轻量级 AI 编程客户端。在一个窗口里和 pi 对话、查看代码改动、编辑项目文件。">
+  <meta name="theme-color" content="#f8f8f9">
+  <meta property="og:title" content="PiLite · Desktop client for pi on Windows and macOS">
+  <meta property="og:image" content="https://song-cc-rock.github.io/PiLite/pilite-overview.png">
+  <link rel="icon" href="Pi.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="site.js" defer></script>
+</head>
+<body id="top">
+  <header class="wrap">
+    <a href="#top" class="brand" aria-label="PiLite">
+      <img src="Pi.svg" width="28" height="28" alt="">
+      <svg viewBox="0 0 33 7" width="99" height="21" fill="currentColor" aria-hidden="true" shape-rendering="crispEdges">
+        <path fill-rule="evenodd" d="M0 0H4V1H5V3H4V4H1V7H0ZM1 1V3H4V1ZM6 0H11V1H9V6H11V7H6V6H8V1H6ZM13 0H14V6H18V7H13ZM19 0H22V1H21V6H22V7H19V6H20V1H19ZM23 0H28V1H26V7H25V1H23ZM29 0H33V1H30V3H33V4H30V6H33V7H29Z"/>
+      </svg>
+    </a>
+    <nav>
+      <a href="#demo" data-en="Demo">演示</a>
+      <a href="#install" data-en="Install">安装</a>
+      <a href="https://github.com/song-cc-rock/PiLite">GitHub</a>
+      <a class="button language" href="?lang=en" lang="en" hreflang="en">English</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero wrap">
+      <div class="intro">
+        <h1><span data-en="The pi coding agent">pi 编程智能体</span><span data-en="on Windows and macOS">的桌面客户端</span></h1>
+        <p data-en="Chat with pi, review Git changes and edit files in one window. Open a project or start a chat in a workspace of its own.">在同一个窗口里和 pi 讨论代码、查看 Git 改动、编辑文件。无需打开项目，也能在独立工作区开始对话。</p>
+        <div class="actions">
+          <a class="button primary download" href="https://github.com/song-cc-rock/PiLite/releases/latest/download/PiLite-win-x64-setup.exe" data-en="Download for Windows x64">下载 Windows x64 版</a>
+          <a class="button primary download" href="https://github.com/song-cc-rock/PiLite/releases/latest/download/PiLite-macos-arm64.dmg" data-en="Download for macOS (Apple Silicon)">下载 macOS 版（Apple Silicon）</a>
+        </div>
+        <div class="meta"><a href="#demo" data-en="View demo">查看演示</a> <b>·</b> <a href="https://github.com/song-cc-rock/PiLite/releases/latest" data-en="Release notes" id="release">版本记录</a></div>
+      </div>
+      <div class="art" aria-hidden="true">
+        <img src="hero.svg" alt="" width="520" height="410">
+      </div>
+    </section>
+
+    <section class="stage" id="demo" aria-label="PiLite">
+      <div class="window">
+        <div class="titlebar" aria-hidden="true">
+          <i></i><i></i><i></i><strong>PiLite</strong>
+        </div>
+        <button class="screen" type="button" aria-haspopup="dialog">
+          <img src="pilite-overview.png" width="2000" height="1173" alt="PiLite 项目、文件树和对话界面，点击放大" fetchpriority="high">
+          <span class="zoom" aria-hidden="true"><svg viewBox="0 0 18 18"><path d="M2 7V2H7M11 2H16V7M16 11V16H11M7 16H2V11"/></svg></span>
+        </button>
+      </div>
+      <div class="tour">
+        <button type="button" aria-pressed="true" data-en="Overview">全览</button>
+        <button type="button" aria-pressed="false" data-en="Projects & chats">项目与会话</button>
+        <button type="button" aria-pressed="false" data-en="Chat with pi">智能体对话</button>
+        <button type="button" aria-pressed="false" data-en="File tree">文件树</button>
+      </div>
+      <p class="caption" aria-live="polite"></p>
+    </section>
+
+    <section class="wrap features" aria-label="PiLite">
+      <article>
+        <svg viewBox="0 0 20 18" aria-hidden="true"><path fill-rule="evenodd" d="M1 2H9V4H18V6H3V15H1ZM5 8H20L17 17H2Z"/></svg>
+        <h2 data-en="A workspace for every chat">按项目管理会话</h2>
+        <p data-en="Search past chats and pick up where you left off. Start without a project and PiLite creates a separate folder for you.">搜索历史对话，接着上次的进度继续。不选项目也能开始，PiLite 会为这次对话创建独立目录。</p>
+      </article>
+      <article>
+        <svg viewBox="0 0 20 18" aria-hidden="true"><path d="M1 4H5V1H7V4H11V6H7V9H5V6H1ZM10 12H19V14H10ZM1 11H7V13H1ZM13 4H19V6H13ZM1 15H7V17H1Z"/></svg>
+        <h2 data-en="Review changes in place">随时查看代码改动</h2>
+        <p data-en="Inspect a diff, change a file and switch Git worktrees without losing sight of the conversation.">查看文件差异、编辑代码或切换 Git 工作树，对话始终留在手边。</p>
+      </article>
+      <article>
+        <svg viewBox="0 0 20 18" aria-hidden="true"><path fill-rule="evenodd" d="M1 1H19V17H1ZM3 3V14H5V12H7V10H9V8H11V10H13V12H15V14H17V3ZM5 5H8V8H5Z"/></svg>
+        <h2 data-en="Paste a screenshot">粘贴截图，附上文件</h2>
+        <p data-en="Paste an image, attach files or type @ to reference code. Click a screenshot to inspect the details.">粘贴截图，点回形针添加文件，或输入 @ 引用代码。对话里的图片也能放大查看。</p>
+      </article>
+      <article>
+        <svg viewBox="0 0 20 18" aria-hidden="true"><path fill-rule="evenodd" d="M1 4H5V2H7V4H19V6H7V8H5V6H1ZM1 12H13V10H15V12H19V14H15V16H13V14H1Z"/></svg>
+        <h2 data-en="Choose your model">自由选择模型</h2>
+        <p data-en="Sign in with a supported subscription, enter an API key or connect your own endpoint. Switch models in the chat.">使用订阅账号登录、填写 API Key 或添加自定义端点。在对话里就能切换模型。</p>
+      </article>
+      <article>
+        <svg viewBox="0 0 20 18" aria-hidden="true"><path d="M5 0H7V4H13V0H15V4H18V6H17V11H15V13H13V15H11V18H9V15H7V13H5V11H3V6H2V4H5Z"/></svg>
+        <h2 data-en="Skills and tools">技能与工具</h2>
+        <p data-en="Manage skills, plugins and MCP servers in Settings. Follow commands and tool output as pi works.">在设置中管理技能、插件和 MCP 服务。展开对话步骤，就能查看执行过的命令和工具输出。</p>
+      </article>
+      <article>
+        <svg viewBox="0 0 20 18" aria-hidden="true"><path fill-rule="evenodd" d="M2 1H18V3H20V14H18V16H2V14H0V3H2ZM2 3V14H18V3ZM5 5H7V7H9V9H7V11H5V9H7V7H5ZM10 10H15V12H10Z"/></svg>
+        <h2 data-en="Keep tasks running">收起窗口，任务继续</h2>
+        <p data-en="Minimize PiLite while a task runs. Return to the same chat when the result is ready.">最小化 PiLite 窗口，后台任务继续运行。处理完手头的事，再回到原对话看结果。</p>
+      </article>
+    </section>
+
+    <section class="wrap install" id="install">
+      <h2 data-en="Get started">安装与使用</h2>
+      <ol>
+        <li><h3 data-en="Install PiLite">安装 PiLite</h3>
+          <p data-en="On Windows 10 or 11, run the .exe installer. On a Mac with Apple silicon, open the .dmg and drag PiLite to Applications.">在 Windows 10 或 11 上运行 .exe 安装包。在搭载 Apple 芯片的 Mac 上打开 .dmg，将 PiLite 拖入「应用程序」文件夹。</p>
+          <a class="button primary download" href="https://github.com/song-cc-rock/PiLite/releases/latest/download/PiLite-win-x64-setup.exe" data-en="Download for Windows x64">下载 Windows x64 版</a>
+          <a class="button primary download" href="https://github.com/song-cc-rock/PiLite/releases/latest/download/PiLite-macos-arm64.dmg" data-en="Download for macOS (Apple Silicon)">下载 macOS 版（Apple Silicon）</a></li>
+        <li><h3 data-en="Connect a model">连接模型</h3>
+          <p data-en="Go to Settings → Models → Add Provider. Sign in with a subscription or enter an API key, then save.">打开「设置 → 模型 → 添加 Provider」，使用订阅登录或填写 API Key，保存配置。</p></li>
+        <li><h3 data-en="Start a conversation">开始对话</h3>
+          <p data-en="Open a trusted project and ask “What changed on this branch?” Or send a message to start in a new folder.">打开可信项目，问一句「这个分支改了什么？」也可以直接发送消息，在新目录里开始对话。</p></li>
+      </ol>
+      <aside data-en="New chats default to Full Access. Commands and file writes run without asking. For untrusted content, switch to Ask for Approval below the message box first.">新对话默认使用「完全访问」，执行命令和写入文件无需确认。处理不受信任的内容前，请先在输入框下方切换到「请求批准」。</aside>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a class="home" href="#top"><img src="Pi.svg" width="20" height="20" alt="">PiLite</a>
+    <a href="https://github.com/song-cc-rock/PiLite/issues" data-en="Feedback">反馈问题</a>
+    <a href="https://github.com/song-cc-rock/PiLite/blob/main/LICENSE">MIT</a>
+    <a href="https://github.com/song-cc-rock/PiLite">GitHub</a>
+  </footer>
+  <dialog>
+    <form method="dialog"><button class="button" aria-label="关闭" autofocus>×</button></form>
+    <div><img src="pilite-overview.png" alt="PiLite" width="2000" height="1173"></div>
+  </dialog>
+</body>
+</html>
