@@ -37,6 +37,8 @@ function setup(
     write?: (command: any) => void
     answer?: string
     textOnly?: boolean
+    hold?: string
+    mode?: string
   } = {},
 ) {
   const props: Props = {
@@ -56,6 +58,7 @@ function setup(
     },
     onTitle: vi.fn(),
     onBusy: vi.fn(),
+    onComplete: vi.fn(),
     onSettings: vi.fn(),
     onOpenFile: vi.fn(),
   }
@@ -77,14 +80,15 @@ function setup(
     expect(settings.approval).toBe('ask')
     writes.push(command)
     if (options.write) return options.write(command)
+    if (command.type === options.hold) return
     switch (command.type) {
       case 'get_state':
         if (!options.missing) emit(ready)
         return reply(command, {
           model,
           isStreaming: options.streaming,
-          steeringMode: 'one-at-a-time',
-          followUpMode: 'one-at-a-time',
+          steeringMode: options.mode || 'one-at-a-time',
+          followUpMode: options.mode || 'one-at-a-time',
         })
       case 'get_entries':
         return reply(command, { entries: [], leafId: null })
@@ -99,6 +103,9 @@ function setup(
         return reply(command, {})
       case 'prompt':
         return reply(command, { disposition: 'started' })
+      case 'set_model':
+      case 'set_steering_mode':
+      case 'set_follow_up_mode':
       case 'clear_queue':
         return reply(command)
       case 'abort':
@@ -291,6 +298,173 @@ test('reattach busy; expire background dialogs and deny pending approvals during
   }
 })
 
+test('D06 steer bypasses the local queue; background image drafts advance once per successful settlement', async () => {
+  vi.useFakeTimers()
+  const { chat, props, writes, emit } = setup()
+  const prompts = () => writes.filter((c) => c.type === 'prompt')
+  await chat.submit(draft('first'))
+  emit({ type: 'agent_start' })
+  props.settings.queueWhileBusy = false
+  await chat.submit(draft('extra'))
+  expect(prompts().at(-1)).toMatchObject({ message: 'extra', streamingBehavior: 'steer' })
+  props.settings.queueWhileBusy = true
+  const picture = { type: 'image' as const, mimeType: 'image/png', data: 'AA==' }
+  const items = ['A', 'B', 'C'].map((text) => ({ text, files: [{ label: 'p', picture, size: 1 }] }))
+  for (const item of items) await chat.submit(item)
+  chat.remove(items[1])
+  props.active = false
+  emit({ type: 'message_end', message: { role: 'assistant', content: 'answer' } })
+  emit({ type: 'agent_end' })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(prompts()).toHaveLength(2)
+  for (const message of ['A', 'C']) {
+    emit({ type: 'agent_settled', aborted: false })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(prompts().at(-1)).toMatchObject({ message, images: [picture], streamingBehavior: 'followUp' })
+    emit({ type: 'agent_start' })
+    emit({ type: 'message_end', message: { role: 'user', content: message } })
+    props.active = true
+  }
+  emit({ type: 'agent_settled', aborted: false })
+  expect(prompts().map((c) => c.message)).toEqual(['first', 'extra', 'A', 'C'])
+  expect(chat.view.messages.map((m) => m.text)).toEqual(['first', 'extra', 'answer', 'A', 'C'])
+  expect(vi.mocked(props.onBusy).mock.calls).toEqual([[true], [false]])
+  expect(props.onComplete).toHaveBeenCalledTimes(1)
+})
+
+test('H02 abort, provider failure, exit and stale settlements never report success', async () => {
+  const { chat, props, emit } = setup()
+  await chat.submit(draft('aborted'))
+  emit({ type: 'agent_settled', aborted: true })
+  emit({ type: 'agent_settled', aborted: false })
+  await chat.submit(draft('failed'))
+  emit({ type: 'agent_start' })
+  emit({ type: 'message_end', message: { role: 'assistant', stopReason: 'error', errorMessage: 'failed' } })
+  emit({ type: 'agent_settled', aborted: false })
+  await chat.submit(draft('disconnected'))
+  emit({ type: 'process_exit' })
+  expect(props.onComplete).not.toHaveBeenCalled()
+})
+
+test('D05/D07 reconnect discovers streaming before resume or submit; failure keeps drafts paused', async () => {
+  vi.useFakeTimers()
+  const options = { streaming: false }
+  const { chat, emit, writes } = setup(options)
+  await chat.submit(draft('start'))
+  await chat.submit(draft('next'))
+  emit({ type: 'process_exit' })
+  options.streaming = true
+  await chat.resume()
+  expect(chat.view.busy).toBe(true)
+  expect(chat.view.queue).toEqual([draft('next')])
+  emit({ type: 'process_exit' })
+  await chat.submit(draft('after reconnect'))
+  expect(chat.view.queue).toEqual([draft('next'), draft('after reconnect')])
+  emit({ type: 'message_end', message: { role: 'assistant', stopReason: 'error', errorMessage: 'failed' } })
+  emit({ type: 'agent_settled', aborted: false })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(chat.view).toMatchObject({ busy: false, error: true })
+  expect(writes.filter((c) => c.type === 'prompt')).toHaveLength(1)
+  // Another live run can be reattached without agent_start; the old failure must not leak.
+  emit({ type: 'process_exit' })
+  await chat.resume()
+  emit({ type: 'agent_settled', aborted: false })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(writes.at(-1).message).toBe('next')
+  expect(chat.view.queue).toEqual([draft('after reconnect')])
+})
+
+test('D07 unavailable model and failed prompt restore only the queue head for manual retry', async () => {
+  vi.useFakeTimers()
+  const options = { hold: '' }
+  const { chat, emit, writes } = setup(options)
+  await chat.submit(draft('first'))
+  await chat.submit(draft('second'))
+  await chat.submit(draft('third'))
+  chat.update({ models: [] })
+  emit({ type: 'agent_settled', aborted: false })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(chat.view).toMatchObject({ busy: false, error: true, queue: [draft('second'), draft('third')] })
+  chat.update({ models: [model] })
+  options.hold = 'prompt'
+  const retry = chat.resume()
+  await vi.advanceTimersByTimeAsync(0)
+  emit({ type: 'response', id: writes.at(-1).id, success: false, error: 'offline' })
+  await retry
+  expect(chat.view.queue).toEqual([draft('second'), draft('third')])
+  expect(chat.view.messages.map((m) => m.text)).toEqual(['first'])
+  options.hold = ''
+  await chat.resume()
+  expect(chat.view.messages.map((m) => m.text)).toEqual(['first', 'second'])
+})
+
+test('D07 repeated stop during queued model selection releases draft before a late RPC reply', async () => {
+  vi.useFakeTimers()
+  const options = { hold: 'set_model' }
+  const { chat, emit, writes, reply } = setup(options)
+  await chat.submit(draft('first'))
+  await chat.submit(draft('second'))
+  await chat.submit(draft('third'))
+  chat.update({ model: 'pilite/other', models: [model, { ...model, id: 'other' }] })
+  emit({ type: 'agent_settled', aborted: false })
+  await vi.advanceTimersByTimeAsync(0)
+  const selection = writes.at(-1)
+  expect(selection.type).toBe('set_model')
+  const stop = chat.interrupt()
+  await chat.interrupt()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(writes.slice(-2).map((c) => c.type)).toEqual(['clear_queue', 'abort'])
+  reply(writes.at(-1))
+  await stop
+  emit({ type: 'agent_settled', aborted: false })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(chat.view).toMatchObject({ busy: false, stopping: false, queue: [draft('second'), draft('third')] })
+  options.hold = ''
+  chat.choose(model)
+  await chat.resume()
+  reply(selection)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(chat.view.busy).toBe(true)
+  expect(writes.filter((c) => c.type === 'prompt').map((c) => c.message)).toEqual(['first', 'second'])
+})
+
+test('D07 late prompt acknowledgement cannot resurrect the stop button', async () => {
+  vi.useFakeTimers()
+  const { chat, writes, reply } = setup({ hold: 'prompt' })
+  const sending = chat.submit(draft('first'))
+  await vi.advanceTimersByTimeAsync(0)
+  const prompt = writes.at(-1)
+  const stop = chat.interrupt()
+  await vi.advanceTimersByTimeAsync(0)
+  reply(writes.at(-1))
+  await stop
+  reply(prompt, { disposition: 'started' })
+  await sending
+  expect(chat.view.busy).toBe(false)
+})
+
+test.each([true, false])('D08 sync both queue modes (all=%s), stop one Agent without aborting bash', async (all) => {
+  const { chat, props, emit, writes } = setup({ mode: all ? 'one-at-a-time' : 'all' })
+  props.settings.steerAll = props.settings.followAll = all
+  await chat.submit(draft('first'))
+  const mode = all ? 'all' : 'one-at-a-time'
+  expect(writes.slice(-3, -1)).toMatchObject([
+    { type: 'set_steering_mode', mode },
+    { type: 'set_follow_up_mode', mode },
+  ])
+  props.active = false
+  emit({ type: 'tool_execution_start', toolCallId: 'a', toolName: 'Agent', args: { agent: 'x', task: 'y' } })
+  emit({ type: 'tool_execution_start', toolCallId: 'b', toolName: 'bash', args: { command: 'echo hi' } })
+  expect(chat.view.tools).toMatchObject([{ input: 'x · y' }, { input: 'echo hi', start: expect.any(Number) }])
+  await chat.respond('pilite-stop:a', {})
+  expect(writes.at(-1)).toEqual({ type: 'extension_ui_response', id: 'pilite-stop:a' })
+  emit({ type: 'tool_execution_end', toolCallId: 'a' })
+  expect(chat.view.tools.map((tool) => tool.id)).toEqual(['b'])
+  emit({ type: 'tool_execution_end', toolCallId: 'b' })
+  expect(chat.view).toMatchObject({ busy: true, tools: [], status: '等待模型响应…' })
+  expect(writes.some((c) => c.type === 'abort')).toBe(false)
+})
+
 // Opt in after installing ../runtime dependencies. No user config, external providers or real tool execution.
 test.runIf(process.env.PILITE_CHAT_CHILD === '1')(
   'isolated Node Pi child with loopback SSE and a denied write',
@@ -378,10 +552,13 @@ test.runIf(process.env.PILITE_CHAT_CHILD === '1')(
         pi.stdin.write(JSON.stringify(c) + '\n')
       },
     })
+    chat.props.settings.steerAll = chat.props.settings.followAll = true
     const packets: string[] = []
+    let modes: string[] = []
     createInterface({ input: pi.stdout }).on('line', (line) => {
       const event = JSON.parse(line)
       packets.push(event.type)
+      if (event.id === 'inspect-modes') modes = [event.data.steeringMode, event.data.followUpMode]
       emit(event)
     })
     pi.stderr.pipe(process.stderr, { end: false })
@@ -390,6 +567,8 @@ test.runIf(process.env.PILITE_CHAT_CHILD === '1')(
       const prompt = '<file source="PiLite" name="a.txt">\nC05 &amp; marker\n</file>'
       await chat.submit({ text: 'test', files: [{ label: 'a.txt', size: 12, prompt }] })
       await vi.waitFor(() => expect(chat.view.requests[0]?.method).toBe('confirm'), { timeout: 5000 })
+      pi.stdin.write(JSON.stringify({ type: 'get_state', id: 'inspect-modes' }) + '\n')
+      await vi.waitFor(() => expect(modes).toEqual(['all', 'all']))
       await chat.respond(chat.view.requests[0].id, { confirmed: false })
       await vi.waitFor(() => expect(chat.view.busy).toBe(false), { timeout: 5000 })
       expect(packets).toContain('message_update')
@@ -402,7 +581,9 @@ test.runIf(process.env.PILITE_CHAT_CHILD === '1')(
       expect(chat.props.onTitle).toHaveBeenCalledWith('test chat')
       await chat.submit(draft('stop during confirmation'))
       await vi.waitFor(() => expect(chat.view.requests[0]?.method).toBe('confirm'), { timeout: 5000 })
-      await chat.interrupt()
+      await chat.submit(draft('remain paused'))
+      await Promise.all([chat.interrupt(), chat.interrupt()])
+      expect(chat.view.queue).toEqual([draft('remain paused')])
       expect(chat.view.busy).toBe(false)
       expect(chat.view.error).toBe(false)
       expect(chat.view.requests).toHaveLength(0)

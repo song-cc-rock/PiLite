@@ -1,6 +1,6 @@
 import { linkComponents, linkTransform } from './markdownLinks'
 import { memo, useState, type ReactNode } from 'react'
-import Markdown from 'react-markdown'
+import Markdown, { type Components } from 'react-markdown'
 import gfm from 'remark-gfm'
 import hljs from 'highlight.js/lib/common'
 import powershell from 'highlight.js/lib/languages/powershell'
@@ -29,7 +29,7 @@ export interface Stats {
   totalMessages: number
   toolResults: number
   toolCalls: number
-  contextUsage?: { percent: number; tokens: number; contextWindow: number }
+  contextUsage?: { percent: number | null; tokens: number | null; contextWindow: number } | null
 }
 interface Call {
   id: string
@@ -83,13 +83,15 @@ export function userMessage(prompt: string, pictures: Picture[], timestamp = Dat
 // Keep the public representation only. Never render or retain raw thinking or signatures.
 export function parseMessage(raw: any): Message | undefined {
   const { role, content, timestamp, durationMs } = raw
-  const parts: any[] = Array.isArray(content) ? content : []
+  const parts: any[] = Array.isArray(content) ? content.filter((p) => p && !p.redacted) : []
   let text =
     typeof content === 'string'
       ? content
       : parts
           .flatMap((p) =>
-            p.type === 'text' ? [p.text] : p.type === 'image' && role !== 'user' ? [`［${t('图片')}］`] : [],
+            p.type === 'text' && typeof p.text === 'string'
+              ? [p.text]
+              : p.type === 'image' && role !== 'user' ? [`［${t('图片')}］`] : [],
           )
           .join('\n')
   if (role === 'user')
@@ -105,8 +107,10 @@ export function parseMessage(raw: any): Message | undefined {
       timestamp,
     )
   if (role === 'toolResult') {
-    if (raw.toolName === 'Agent' && Array.isArray(raw.details?.trace) && raw.details.trace.length)
-      text += '\n\n' + raw.details.trace.join('\n')
+    if (raw.toolName === 'Agent' && Array.isArray(raw.details?.trace)) {
+      const trace = raw.details.trace.filter((line: unknown) => typeof line === 'string')
+      if (trace.length) text += '\n\n' + trace.join('\n')
+    }
     return {
       role,
       timestamp,
@@ -125,16 +129,15 @@ export function parseMessage(raw: any): Message | undefined {
       calls.push({ id: p.id, name: p.name, input: limit(toolInput(p.arguments), 16384) })
     if (
       p.type !== 'thinking' ||
-      p.redacted ||
       typeof p.thinkingSignature !== 'string' ||
       !p.thinkingSignature.startsWith('{')
     )
       continue
     try {
       const sig = JSON.parse(p.thinkingSignature)
-      if (sig.type === 'reasoning' && Array.isArray(sig.summary))
+      if (sig.type === 'reasoning' && !sig.redacted && Array.isArray(sig.summary))
         for (const item of sig.summary)
-          if (item.type === 'summary_text' && typeof item.text === 'string' && item.text)
+          if (item?.type === 'summary_text' && !item.redacted && typeof item.text === 'string' && item.text)
             summaries.push(item.text)
     } catch {
       /* opaque provider signature */
@@ -202,6 +205,29 @@ const CodeBlock = memo(function CodeBlock({ source, language }: { source: string
   )
 })
 const plugins = [gfm]
+// Stable renderer identities preserve horizontal scroll and copy state across stream chunks.
+function markdownComponents(streaming: boolean): Components {
+  return {
+    ...linkComponents,
+    pre: ({ node }) => {
+      const code = node?.children[0],
+        content = code?.type === 'element' && code.children[0]
+      const source = content && content.type === 'text' ? content.value.replace(/\n$/, '') : ''
+      const classes = code?.type === 'element' ? code.properties.className : null
+      const language = streaming
+        ? ''
+        : /\blanguage-([\w#+.-]+)/i.exec(String(classes))?.[1]?.toLowerCase() || ''
+      return <CodeBlock source={source} language={language} />
+    },
+    table: ({ children }) => (
+      <div className="ch-table">
+        <table>{children}</table>
+      </div>
+    ),
+  }
+}
+const liveComponents = markdownComponents(true)
+const finalComponents = markdownComponents(false)
 export const Answer = memo(function Answer({
   text,
   streaming = false,
@@ -214,24 +240,7 @@ export const Answer = memo(function Answer({
       <Markdown
         remarkPlugins={plugins}
         urlTransform={linkTransform}
-        components={{
-          ...linkComponents,
-          pre: ({ node }) => {
-            const code = node?.children[0],
-              content = code?.type === 'element' && code.children[0]
-            const source = content && content.type === 'text' ? content.value.replace(/\n$/, '') : ''
-            const classes = code?.type === 'element' ? code.properties.className : null
-            const language = streaming
-              ? ''
-              : /\blanguage-([\w#+.-]+)/i.exec(String(classes))?.[1]?.toLowerCase() || ''
-            return <CodeBlock source={source} language={language} />
-          },
-          table: ({ children }) => (
-            <div className="ch-table">
-              <table>{children}</table>
-            </div>
-          ),
-        }}
+        components={streaming ? liveComponents : finalComponents}
       >
         {text}
       </Markdown>
@@ -262,10 +271,11 @@ export function PictureView({ picture }: { picture: Picture }) {
   )
 }
 function Time({ ms }: { ms?: number }) {
-  if (!ms) return null
+  if (ms == null || !Number.isFinite(ms)) return null
   const d = new Date(ms),
     now = new Date(),
     en = t('复制') === 'Copy'
+  if (Number.isNaN(d.getTime())) return null
   const date =
     d.toDateString() === now.toDateString()
       ? ''
@@ -275,7 +285,7 @@ function Time({ ms }: { ms?: number }) {
           year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric',
         }) + ' '
   return (
-    <time title={d.toLocaleString()}>
+    <time dateTime={d.toISOString()} title={d.toLocaleString()}>
       {date}
       {d.toTimeString().slice(0, 5)}
     </time>
@@ -290,6 +300,13 @@ const duration = (ms: number) =>
       ? `${Math.round(ms / 100) / 10}s`
       : `${Math.round(ms)}ms`
 export const fmt = (s: string, n: number | string) => t(s).replace('{0}', String(n))
+const totalTokens = (u: Usage) => u.total ?? u.input + u.output + u.cacheRead + u.cacheWrite
+function messageCost(cost: number, detailed = false) {
+  if (cost > 0 && cost < 0.0001) return '<$0.0001'
+  return '$' + (detailed
+    ? cost.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4, useGrouping: false })
+    : cost.toFixed(4))
+}
 export function Metrics({
   settings: s,
   usage: u,
@@ -299,7 +316,7 @@ export function Metrics({
   usage?: Usage
   stats?: Stats
 }) {
-  if (!u) return null
+  if (!u || (stats && !stats.totalMessages && !totalTokens(u))) return null
   const cost = stats?.cost ?? u.cost?.total ?? 0,
     ctx = stats?.contextUsage
   return (
@@ -316,13 +333,13 @@ export function Metrics({
         <span title={`${t('缓存写入')} ${u.cacheWrite}`}>W{count(u.cacheWrite)}</span>
       )}
       {s.showCost && cost > 0 && (
-        <span title={t('估算费用')}>
-          {stats && cost < 0.01 ? '<$0.01' : '$' + cost.toFixed(stats ? 2 : 4)}
+        <span title={`${t('估算费用')} $${cost}`}>
+          {stats ? (cost < 0.01 ? '<$0.01' : '$' + cost.toFixed(2)) : messageCost(cost)}
         </span>
       )}
-      {s.showContext && ctx?.percent != null && (
+      {s.showContext && ctx?.tokens != null && ctx.percent != null && (
         <span
-          title={t('上下文')}
+          title={`${t('上下文')} ${ctx.tokens} / ${ctx.contextWindow}`}
           style={{
             color: ctx.percent > 90 ? 'var(--danger)' : ctx.percent > 70 ? 'var(--warning)' : undefined,
           }}
@@ -342,11 +359,15 @@ export function UsagePanel({ stats: s }: { stats: Stats }) {
     ['输出', u.output],
     ['缓存读取', u.cacheRead],
     ['缓存写入', u.cacheWrite],
-    ['总词元数', u.total ?? 0],
-    ['估算费用', '$' + s.cost.toFixed(4)],
+    ['总词元数', totalTokens(u)],
+    ['估算费用', messageCost(s.cost, true)],
   ]
   if (c?.tokens != null)
-    rows.push(['上下文', `${c.tokens.toLocaleString()} / ${c.contextWindow.toLocaleString()}`])
+    rows.push([
+      '上下文',
+      `${c.tokens.toLocaleString()} / ${c.contextWindow.toLocaleString()}` +
+        (c.percent == null ? '' : ` (${Math.round(c.percent)}%)`),
+    ])
   rows.push(['用户消息', s.userMessages], ['助手消息', s.assistantMessages], ['工具结果', s.toolResults])
   return (
     <div className="ch-stats">
@@ -378,7 +399,7 @@ function Detail({
       <button aria-expanded={show} onClick={() => set(!show)}>
         {result ? (
           <b>
-            {result.name}
+            {result.name || t('工具')}
             {result.error}
           </b>
         ) : (
@@ -399,7 +420,7 @@ function Detail({
 }
 interface Step {
   message: Message
-  results: Message[]
+  results: { result: Message; input: string }[]
 }
 function Steps({
   items,
@@ -412,38 +433,41 @@ function Steps({
   start?: number
   last?: Message
 }) {
-  const [show, set] = useState(!!s.expandSteps)
+  // Mount details lazily, but keep individual disclosures when the group is reopened.
+  const [show, set] = useState<boolean | undefined>(s.expandSteps ? true : undefined)
   const calls = items.reduce((n, i) => n + (i.message.calls?.length || i.results.length), 0)
   const cost = items.reduce(
     (n, i) => n + (i.message.calls?.length ? i.message.usage?.cost?.total || 0 : 0),
     0,
   )
   const elapsed =
-    start && last?.timestamp && last.durationMs != null ? last.timestamp + last.durationMs - start : -1
+    start != null && last?.timestamp != null && last.durationMs != null
+      ? last.timestamp + last.durationMs - start
+      : -1
   return (
     <>
-      <button className="ch-steps" aria-expanded={show} onClick={() => set(!show)}>
+      <button className="ch-steps" aria-expanded={!!show} onClick={() => set(!show)}>
         <Icon name={show ? 'chevDown' : 'chevRight'} size={14} />
         {[
           fmt('{0} 条消息', items.length),
           calls ? fmt('{0} 次工具调用', calls) : '',
           elapsed >= 0 ? fmt('耗时 {0}', duration(elapsed)) : '',
-          s.showCost && cost > 0 ? '$' + cost.toFixed(4) : '',
+          s.showCost && cost > 0 ? messageCost(cost) : '',
         ]
           .filter(Boolean)
           .join(' · ')}
       </button>
-      {show &&
+      {show !== undefined &&
         items.map(({ message: m, results }, i) => (
-          <div key={i}>
+          <div key={i} hidden={!show}>
             {m.summaries?.map((text, j) => (
               <Detail key={j} input={text} ms={m.durationMs} expanded={!!s.expandThinking} />
             ))}
             {!!m.calls?.length && m.text && <Answer text={m.text} />}
-            {results.map((r, j) => (
+            {results.map(({ result: r, input }, j) => (
               <Detail
                 key={'r' + j}
-                input={m.calls?.find((c) => c.id === r.callId)?.input || ''}
+                input={input}
                 result={r}
                 ms={r.durationMs}
                 expanded={!!s.expandThinking}
@@ -469,6 +493,8 @@ export const Transcript = memo(function Transcript({
   settings: Settings
 }) {
   const rows: ReactNode[] = []
+  // Results may arrive after a later model request. Never infer ownership by position.
+  const pending = new Map<string, { step: Step; call: Call }>()
   let steps: Step[] = [],
     timestamp: number | undefined,
     last: Message | undefined,
@@ -485,6 +511,7 @@ export const Transcript = memo(function Transcript({
         />,
       )
     steps = []
+    pending.clear()
   }
   for (let i = start; i < messages.length; i++) {
     const m = messages[i]
@@ -508,8 +535,18 @@ export const Transcript = memo(function Transcript({
         </div>,
       )
     } else if (m.role === 'toolResult') {
-      if (!steps.length) steps.push({ message: { role: 'assistant', text: '' }, results: [] })
-      steps[steps.length - 1].results.push(m)
+      const match = m.callId ? pending.get(m.callId) : undefined
+      if (match) {
+        pending.delete(match.call.id)
+        match.step.results.push({
+          input: match.call.input,
+          result: { ...m, name: m.name || match.call.name },
+        })
+      } else {
+        // A paged transcript can start partway through a batch of tools.
+        if (steps.at(-1)?.message.role !== 'toolResult') steps.push({ message: m, results: [] })
+        steps.at(-1)!.results.push({ input: '', result: m })
+      }
     } else if (m.role === 'hint')
       rows.push(
         <div key={i} className="ch-status">
@@ -518,7 +555,11 @@ export const Transcript = memo(function Transcript({
       )
     else {
       last = m
-      if (m.calls?.length || m.summaries?.length) steps.push({ message: m, results: [] })
+      if (m.calls?.length || m.summaries?.length) {
+        const step: Step = { message: m, results: [] }
+        steps.push(step)
+        for (const call of m.calls ?? []) if (call.id) pending.set(call.id, { step, call })
+      }
       if (!m.calls?.length && m.text) {
         flush()
         group = i + 1

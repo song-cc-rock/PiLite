@@ -241,7 +241,36 @@ try {
   throw e
 } finally {
   if (browser) await browser.close().catch(() => {})
-  if (child.exitCode === null) child.kill()
+  if (child.exitCode === null && child.signalCode === null) {
+    const exited = once(child, 'exit')
+    if (child.kill()) await exited
+  }
   server.closeAllConnections()
   server.close()
 }
+
+// Exercise the ordinary silent uninstall, without /DELETEAPPDATA, on the disposable runner.
+const saved = readFileSync(config)
+assert(
+  saved.subarray(0, 7).equals(Buffer.from('PiLite\x01')) && !saved.includes('qa-provider'),
+  'Expected encrypted settings',
+)
+const sessions = join(process.env.APPDATA, 'com.songccrock.pilite.desktop', 'sessions')
+const history = readdirSync(sessions)
+  .filter((name) => /^pi-.*\.jsonl$/.test(name))
+  .map((name) => join(sessions, name))
+  .find((path) => readFileSync(path, 'utf8').includes('PiLite QA response'))
+assert(history, 'Missing recorded assistant response')
+const before = readFileSync(history)
+const installDir = join(dir, 'client')
+execFileSync(join(installDir, 'uninstall.exe'), ['/S', '_?=' + installDir], {
+  timeout: 120000,
+  windowsVerbatimArguments: true,
+})
+assert(
+  !existsSync(exe) && !existsSync(join(installDir, 'runtime', 'session.mjs')),
+  'Installed binaries were not removed',
+)
+assert(readFileSync(config).equals(saved), 'Uninstall changed encrypted settings')
+assert(readFileSync(history).equals(before), 'Uninstall changed chat history')
+console.log('Uninstall removed binaries and preserved encrypted settings and recorded history')

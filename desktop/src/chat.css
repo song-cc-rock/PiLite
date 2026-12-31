@@ -168,7 +168,7 @@
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
-.pilite-chat .ch-md :is(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, hr, pre) {
+.pilite-chat .ch-md :where(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, hr, pre) {
   margin: 0;
 }
 .pilite-chat .ch-md > * + *,
@@ -234,7 +234,9 @@
 }
 .pilite-chat .ch-code pre {
   flex: 1;
-  overflow: auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-wrap: normal;
   padding: 8px;
   white-space: pre;
   line-height: 1.5;

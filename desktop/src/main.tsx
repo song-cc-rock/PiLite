@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { appDataDir } from '@tauri-apps/api/path'
@@ -18,6 +18,7 @@ import Chat from './Chat'
 import SettingsPanel, { defaultSettings } from './Settings'
 import { notify, request } from './workspaceShared'
 import { hasPendingFiles } from './workspaceDocument'
+import { exitGuard } from './exitGuard'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
 import logo from '../../assets/Pi.svg'
 import { version } from '../package.json'
@@ -288,10 +289,31 @@ export function App({ initial }: { initial: Settings }) {
     [maximized, max] = useState(false)
   const report = (e: unknown) => notice(String(e))
   useLayoutEffect(() => apply(s), [s])
+  const previousPending = useRef(new Set<string>())
   useEffect(() => {
     for (const key of pending)
-      void alertUser(s, rows.find((x) => x.id === key)?.title || 'PiLite', 'notifyInput').catch(report)
+      if (!previousPending.current.has(key))
+        void alertUser(s, rows.find((x) => x.id === key)?.title || 'PiLite', 'notifyInput').catch(report)
+    previousPending.current = pending
   }, [pending])
+  useEffect(() => {
+    if (tab || !current.completedUnread) return
+    const read = () => {
+      if (document.hidden || !document.hasFocus()) return
+      setSessions((old) =>
+        old.map((x) =>
+          x.id === id && x.completedUnread ? { ...x, unread: false, completedUnread: false } : x,
+        ),
+      )
+    }
+    read()
+    window.addEventListener('focus', read)
+    document.addEventListener('visibilitychange', read)
+    return () => {
+      window.removeEventListener('focus', read)
+      document.removeEventListener('visibilitychange', read)
+    }
+  }, [id, tab, current.completedUnread])
   useEffect(() => {
     if (!native) return
     const resize = native.onResized(() => void native.isMaximized().then(max))
@@ -308,6 +330,7 @@ export function App({ initial }: { initial: Settings }) {
         if (!live) break
         if (
           item.pinned ||
+          connecting.has(item.id) ||
           busy.has(item.id) ||
           pending.has(item.id) ||
           drafts.has(item.id) ||
@@ -328,7 +351,7 @@ export function App({ initial }: { initial: Settings }) {
       live = false
       clearTimeout(timer)
     }
-  }, [s.retentionDays, sessions, busy, pending, drafts, id])
+  }, [s.retentionDays, sessions, busy, connecting, pending, drafts, id])
   useEffect(() => {
     if (!message) return
     const timer = setTimeout(() => notice(''), 7000)
@@ -337,7 +360,9 @@ export function App({ initial }: { initial: Settings }) {
   function select(session: Session) {
     active(session.id)
     if (session.unread)
-      setSessions((old) => old.map((x) => (x.id === session.id ? { ...x, unread: false } : x)))
+      setSessions((old) =>
+        old.map((x) => (x.id === session.id ? { ...x, unread: false, completedUnread: false } : x)),
+      )
     search(undefined)
     showFiles(false)
   }
@@ -448,12 +473,30 @@ export function App({ initial }: { initial: Settings }) {
   }
   const showTree = !!root && (!s.filesTab || files)
   const name = projectName(projects.find((p) => p.root === root) ?? { root })
-  async function quit() {
-    if ((busy.size || pending.size) && !(await ask(t('仍有任务在运行，停止任务并退出？')))) return
-    if (drafts.size && !(await ask(t('仍有未发送的消息，放弃草稿并退出？')))) return
-    if (hasPendingFiles() && !(await ask(t('有文件尚未保存，放弃更改并退出？')))) return
-    await invoke('quit')
-  }
+  const exitState = () => ({
+    running: !!(busy.size || pending.size),
+    drafts: drafts.size > 0,
+    dirty: hasPendingFiles(),
+  })
+  const latestExitState = useRef(exitState)
+  const [quit] = useState(() =>
+    exitGuard(
+      () => latestExitState.current(),
+      ask,
+      () => invoke<void>('quit'),
+    ),
+  )
+  const trayAction = useRef<(payload: string) => void>(() => {})
+  useLayoutEffect(() => {
+    latestExitState.current = exitState
+    trayAction.current = (payload) => {
+      if (payload === 'exit') return void quit().catch(report)
+      if (tab) return
+      if (payload === 'new') start()
+      const session = sessions.find((x) => x.id === payload)
+      if (session) select(session)
+    }
+  })
   useEffect(() => {
     if (!native) return
     const recent = sessions
@@ -465,20 +508,18 @@ export function App({ initial }: { initial: Settings }) {
   }, [s.language, sessions, busy])
   useEffect(() => {
     if (!native) return
-    const ready = listen<string>('tray-action', ({ payload }) => {
-      if (payload === 'exit') {
-        void quit().catch(report)
-        return
-      }
-      if (tab) return
-      if (payload === 'new') start()
-      const session = sessions.find((x) => x.id === payload)
-      if (session) select(session)
-    })
+    let disposed = false
+    const ready = listen<string>('tray-action', ({ payload }) => trayAction.current(payload))
+    void ready
+      .then(() => {
+        if (!disposed) return invoke('enable_exit_guard')
+      })
+      .catch(report)
     return () => {
-      void ready.then((off) => off())
+      disposed = true
+      void ready.then((off) => off()).catch(console.warn)
     }
-  })
+  }, [])
   return (
     <div
       className="shell"
@@ -626,9 +667,13 @@ export function App({ initial }: { initial: Settings }) {
                       <Welcome projects={projects} root={x.root} select={start} report={report} />
                     ) : null
                   }
+                  onComplete={() => {
+                    const unread = x.id !== id || !!tab || document.hidden || !document.hasFocus()
+                    update(x, { unread, completedUnread: unread })
+                    void alertUser(s, x.title, 'notifyComplete').catch(report)
+                  }}
                   onBusy={(value) => {
-                    update(x, { unread: !value && x.id !== id })
-                    if (!value) void alertUser(s, x.title, 'notifyComplete').catch(report)
+                    if (value) update(x, { unread: false, completedUnread: false })
                     mark((old) => {
                       const next = new Set(old)
                       if (value) next.add(x.id)

@@ -10,6 +10,7 @@ export interface Props {
   settings: Settings
   onTitle: (title: string) => void
   onBusy: (busy: boolean) => void
+  onComplete?: () => void
   onSettings: (tab?: string) => void
   onOpenFile: (path: string) => void
   welcome?: React.ReactNode
@@ -60,6 +61,7 @@ interface View {
   tools: Tool[]
 }
 interface ResponseHandler {
+  type: string
   resolve: (result: any) => void
   reject: (error: Error) => void
 }
@@ -213,6 +215,7 @@ export class ChatRuntime {
     this.online = false
     this.approved = false
     this.running = false
+    this.failed = false
     this.commandsLoaded = false
     this.connecting = undefined
     for (const handler of this.pending.values()) handler.reject(new Error(message))
@@ -235,6 +238,7 @@ export class ChatRuntime {
         reject(e)
       }
       this.pending.set(id, {
+        type,
         resolve: (data) => {
           clearTimeout(timeout)
           resolve(data)
@@ -380,15 +384,15 @@ export class ChatRuntime {
     }
     if (this.currentModel !== this.view.model) {
       await this.request('set_model', { provider: m.provider, modelId: m.id })
+      if (version !== this.stopVersion) throw Error(t('已停止。'))
       this.currentModel = modelId(m)
       this.currentEffort = ''
     }
-    if (version !== this.stopVersion) throw Error(t('已停止。'))
     if (this.view.effort && this.view.effort !== this.currentEffort) {
       await this.request('set_thinking_level', { level: this.view.effort })
+      if (version !== this.stopVersion) throw Error(t('已停止。'))
       this.currentEffort = this.view.effort
     }
-    if (version !== this.stopVersion) throw Error(t('已停止。'))
   }
   loadCommands = async () => {
     if (this.commandsLoaded) return
@@ -426,7 +430,9 @@ export class ChatRuntime {
     this.running = false
     this.clearExpirations()
     const next = success && this.view.queue.length > 0
+    const completed = success && !next && this.mounted && this.view.busy && !this.view.compacting
     this.update({ tools: [], requests: [], stopping: false, busy: next, compacting: false })
+    if (completed) this.props.onComplete?.()
     this.refresh()
     if (next) void this.dispatch()
   }
@@ -437,10 +443,9 @@ export class ChatRuntime {
         const handler = this.pending.get(e.id)
         if (!handler) return
         this.pending.delete(e.id)
-        if (e.success) {
-          if (e.command === 'prompt' && e.data?.disposition === 'started') this.update({ busy: true })
-          handler.resolve(e.data)
-        } else handler.reject(new Error(e.error?.message || e.error || e.command))
+        // send() already marked the prompt busy. An acknowledgement can arrive after abort.
+        if (e.success) handler.resolve(e.data)
+        else handler.reject(new Error(e.error?.message || e.error || e.command))
         break
       }
       case 'process_exit':
@@ -579,7 +584,7 @@ export class ChatRuntime {
         this.running = false
         // Keep the stop barrier until abort returns: a new prompt dispatched
         // between clear_queue and abort would itself be aborted.
-        if (this.view.stopping) break
+        if (this.view.stopping || !this.view.busy) break
         if (!this.view.compacting) {
           const ok = !e.aborted && !this.failed
           if (!this.failed) this.notify(ok ? '' : t('已停止。'))
@@ -617,6 +622,14 @@ export class ChatRuntime {
   interrupt = async () => {
     if (!this.view.busy || this.view.stopping) return
     this.stopVersion++
+    // Release a locally held queue head now, not on a late selection response or timeout.
+    // Pi may still apply that selection, so force the next send to reselect its model.
+    for (const handler of this.pending.values()) {
+      if (handler.type === 'set_model' || handler.type === 'set_thinking_level') {
+        this.currentModel = this.currentEffort = ''
+        handler.reject(new Error(t('已停止。')))
+      }
+    }
     const requests = this.view.requests
     this.clearExpirations()
     this.update({ stopping: true, tools: [], requests: [] })
@@ -735,35 +748,45 @@ export class ChatRuntime {
       if (draft.files.length) throw Error(t('内置命令不支持附件。'))
       return this.command(parsed[1], parsed[2])
     }
-    const payload = prepare(draft)
-    if (this.view.stopping || this.view.compacting) throw Error(t('请等待当前任务结束，或先停止任务。'))
-    if (this.view.busy && this.props.settings.queueWhileBusy) {
-      this.update({ queue: [...this.view.queue, draft] })
-      return true
-    }
-    await this.send(payload)
+    await this.send(draft)
     return true
   }
   remove = (draft: Draft) => this.update({ queue: this.view.queue.filter((d) => d !== draft) })
   resume = async () => {
     if (this.view.busy || this.view.connecting || !this.view.queue.length) return
-    await this.dispatch()
-  }
-  private dispatch = async () => {
-    const draft = this.view.queue[0]
-    this.update({ busy: true, queue: this.view.queue.slice(1) })
+    // get_state can reveal a still-running session. Leave its queue local until settlement.
+    const version = this.stopVersion
     try {
-      await this.send(prepare(draft), true)
+      await this.ensure()
+      if (version === this.stopVersion && !this.view.busy && this.view.queue.length) await this.dispatch()
     } catch (e) {
-      this.update({ queue: [draft, ...this.view.queue], busy: this.view.stopping })
       this.error(e)
     }
   }
-  private async send({ images, message }: ReturnType<typeof prepare>, queued = false) {
+  private dispatch = async () => {
     const version = this.stopVersion
-    await this.ensure()
+    const draft = this.view.queue[0]
+    this.update({ busy: true, queue: this.view.queue.slice(1) })
+    try {
+      await this.send(draft, true)
+    } catch (e) {
+      const queue = [draft, ...this.view.queue]
+      if (version !== this.stopVersion) return this.update({ queue })
+      this.update({ queue, busy: false })
+      this.error(e)
+    }
+  }
+  private async send(draft: Draft, queued = false) {
+    const { images, message } = prepare(draft)
+    const version = this.stopVersion
+    if (!this.online) await this.ensure()
     if (!this.mounted || version !== this.stopVersion) throw Error(t('已停止。'))
     if (!this.approved) throw Error(t('Pi 工具审批未启用。'))
+    if (this.view.stopping || this.view.compacting) throw Error(t('请等待当前任务结束，或先停止任务。'))
+    if (!queued && this.view.busy && this.props.settings.queueWhileBusy) {
+      this.update({ queue: [...this.view.queue, draft] })
+      return
+    }
     const model = this.view.models.find((m) => modelId(m) === this.view.model)
     if (!this.view.models.length) {
       this.props.onSettings('models')
@@ -773,7 +796,6 @@ export class ChatRuntime {
       throw Error(t('当前模型不支持图片，请切换模型。'))
     const steer = !queued && this.view.busy,
       first = !this.view.messages.length
-    if (this.view.stopping || this.view.compacting) throw Error(t('请等待当前任务结束，或先停止任务。'))
     this.follow = true
     const bubble = userMessage(message, images)
     this.append(bubble)

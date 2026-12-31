@@ -188,6 +188,7 @@ fn main() {
             storage::choose_storage,
             storage::open_sessions,
             tray::tray_menu,
+            tray::enable_exit_guard,
             tray::quit,
             terminal::terminal_start,
             terminal::terminal_write,
@@ -197,6 +198,16 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("PiLite startup failed")
         .run(|app, event| {
+            if let tauri::RunEvent::ExitRequested {
+                code: None,
+                ref api,
+                ..
+            } = event
+            {
+                if tray::request_exit(app) {
+                    api.prevent_exit();
+                }
+            }
             if matches!(event, tauri::RunEvent::Exit) {
                 app.state::<terminal::Terminals>().stop_all();
                 tauri::async_runtime::block_on(agent::shutdown(app));

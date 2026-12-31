@@ -6,17 +6,22 @@
 
 ## 0.3.0 候选版证据（不是整项通过）
 
-Windows 本地 `cargo test --locked --manifest-path src-tauri/Cargo.toml` 18/18；使用打包目录的 Node，设置 `PILITE_CHAT_CHILD=1` 和 `PILITE_TEST_RUNTIME` 后 `npm test` 34/34。以下仅列已覆盖部分，其余步骤和平台仍需验证。
+Windows 本地 `cargo test --locked --manifest-path src-tauri/Cargo.toml` 18 项通过，1 项专供隔离 CI 环境的测试凭据初始化跳过；使用候选包内的 Node，设置 `PILITE_CHAT_CHILD=1` 和 `PILITE_TEST_RUNTIME` 后 `npm test` 57/57。以下仅列已覆盖部分，其余步骤和平台仍需验证。
 
 | 用例 | 证据 | 尚需检查 |
 |---|---|---|
 | A05–A06、G01–G02 | `tests/shell.test.tsx`、`tests/resources.test.ts`，主题预览及取消、搜索、静态翻译、图标、13 色板 | 安装后界面、快捷键与真实 DPI |
 | B01–B05、B09 | `tests/sidebar.test.tsx`、`storage.rs`，未读、折叠、键盘、批量归档删除保护、会话复制冲突 | 系统回收站、重启后切换根目录 |
 | C01–C07 | `tests/chatComposer.test.tsx`、`tests/chatRuntime.test.ts`，输入法事件、补全、图片与文本限制、命令、附件 RPC | 真实输入法、文件对话框和截图粘贴 |
-| D01–D05、D07 | `tests/chatRuntime.test.ts`，真实 Node 子进程与本地模拟服务；审批拒绝、停止、重连与流式事件 | 真实提供商、完整队列及断网恢复 |
+| D01–D08 | `tests/chatRuntime.test.ts`，真实 Node 与模拟 SSE；审批、后台流式、重连恢复、队首失败还原、停止屏障、迟到 RPC、队列模式读回 | 真实提供商、真实断网重连及长期后台任务 |
+| E02、E03、E06 | `tests/chatParity.test.tsx`，Markdown、代码复制与滚动、跨轮工具 ID、遮蔽内容、费用和压缩 | 实际模型计费、原生窗口交互 |
+| G04 | `tests/providerParity.test.ts`，禁止跨地址沿用密钥或请求头、重复名称、控制字符、非法协议 | 系统凭据丢失、真实账号续期 |
+| H02–H03 | `tests/exitGuard.test.ts`、`tests/chatRuntime.test.ts`，退出逐步取消、重复退出、停止或失败不报成功、队列完成只通知一次 | 托盘不可用、窗口隐藏、原生退出确认及子进程清理 |
 | E04–E05 | `tests/markdownLinks.test.tsx`，CodeMirror 行列定位、相对路径、协议过滤、外部文件再次选择确认 | 原生打开与系统文件管理器 |
 | F01、F04–F06、F08–F09 | `workspace.rs`，临时仓库真实 Git 变更、分支切换、工作树、未提交保护、另存冲突、无 Git 读取 | macOS、原生菜单与文件选择器 |
 | F10 | `terminal.rs`，Windows 真实 PowerShell PTY 输入、退出、资源回收 | macOS shell 和终端前端交互 |
+
+前一轮 `beb1c27` [双端安装检查](https://github.com/song-cc-rock/PiLite/actions/runs/52755892614)通过。Windows 实际安装、加密设置、模拟聊天、切回历史与原版截图：1028×779 下发送按钮和设置顶边均相差 2px，遮罩颜色一致。Mac 挂载 DMG 后启动并执行内置 Node、PTY 测试。这些结论仅对应该提交，不是新提交的验证结果。
 
 Windows 安装验收脚本：`scripts/installed-check.mjs`；WPF 对照：`scripts/Baseline.cs` 仅注入独立的原版源码副本。原生窗口截图和 WebView 截图必须核对视口和 DPI 后才能比较。H05–H06 的客户端更新器不能用 GitHub 发布工作流代替。
 

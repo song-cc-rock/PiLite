@@ -146,7 +146,7 @@ export default function Sidebar(p: Props) {
     p.setSessions((old) =>
       old.map((x) => {
         if (!ids.has(x.id) || running(p, x.id) || (batch && !canBatchArchive(p, x))) return x
-        return { ...x, archived, pinned: false, unread: false }
+        return { ...x, archived, pinned: false, unread: false, completedUnread: false }
       }),
     )
   }
@@ -235,7 +235,7 @@ export default function Sidebar(p: Props) {
         add(
           s.unread ? '标为已读' : '标为未读',
           s.unread ? 'read' : 'unread',
-          () => change([s], { unread: !s.unread }),
+          () => change([s], { unread: !s.unread, completedUnread: false }),
           false,
           'U',
         )

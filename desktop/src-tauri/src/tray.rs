@@ -7,6 +7,18 @@ use tauri::{
 };
 static READY: AtomicBool = AtomicBool::new(false);
 static EXIT: AtomicBool = AtomicBool::new(false);
+static GUARD: AtomicBool = AtomicBool::new(false);
+#[tauri::command]
+pub fn enable_exit_guard() {
+    GUARD.store(true, Ordering::SeqCst);
+}
+pub fn request_exit(app: &AppHandle) -> bool {
+    if EXIT.load(Ordering::SeqCst) || !GUARD.load(Ordering::SeqCst) {
+        return false;
+    }
+    show(app);
+    app.emit("tray-action", "exit").is_ok()
+}
 fn show(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -87,11 +99,13 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
 }
 pub fn window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-        if READY.load(Ordering::SeqCst)
-            && !EXIT.load(Ordering::SeqCst)
+        if EXIT.load(Ordering::SeqCst) {
+            return;
+        }
+        let hidden = READY.load(Ordering::SeqCst)
             && window.app_handle().tray_by_id("main").is_some()
-            && window.hide().is_ok()
-        {
+            && window.hide().is_ok();
+        if hidden || request_exit(window.app_handle()) {
             api.prevent_close()
         }
     }

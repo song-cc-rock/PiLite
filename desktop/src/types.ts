@@ -7,6 +7,7 @@ export interface Session {
   updated: number
   pinned?: boolean
   unread?: boolean
+  completedUnread?: boolean
   archived?: boolean
 }
 export interface Settings {

@@ -64,7 +64,7 @@ const format = (key: string, ...args: (number | string)[]) =>
 const belongs = (m: Model, id: string) =>
   m.Id.startsWith(id + '/') && (!['openai', 'openai-codex'].includes(id) || !m.Id.endsWith('-healthcare'))
 const validSize = (v: string) => /^\d+$/.test(v) && +v > 0 && +v <= 2147483647
-function edit(p?: Provider, enabled = true): Custom {
+export function edit(p?: Provider, enabled = true): Custom {
   return {
     id: p?.id ?? 'new-provider',
     name: p?.name ?? '',
@@ -77,13 +77,13 @@ function edit(p?: Provider, enabled = true): Custom {
     old: p,
   }
 }
-function parseProvider(form: Custom, reserved: string[]): Provider {
+export function parseProvider(form: Custom, reserved: string[]): Provider {
   const { old, api, secret } = form,
     id = form.id.trim(),
     endpoint = form.endpoint.trim().replace(/\/+$/, '')
   if (
     !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(id) ||
-    (!old && reserved.some((x) => x.toLowerCase() === id.toLowerCase()))
+    (old ? old.id !== id : reserved.some((x) => x.toLowerCase() === id.toLowerCase()))
   )
     throw Error(t('Provider ID 无效或已被占用。'))
   const models = [
@@ -97,6 +97,10 @@ function parseProvider(form: Custom, reserved: string[]): Provider {
   const url = URL.canParse(endpoint) ? new URL(endpoint) : null
   if (
     !models.length ||
+    models.some((model) => /\p{Cc}/u.test(model)) ||
+    !protocols.includes(api) ||
+    !/^https?:\/\/[^/]/i.test(endpoint) ||
+    /[\s\p{Cc}]/u.test(endpoint) ||
     !url ||
     url.username ||
     url.password ||
@@ -105,6 +109,7 @@ function parseProvider(form: Custom, reserved: string[]): Provider {
       !(url.protocol === 'http:' && /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(url.hostname)))
   )
     throw Error(t('请填写 HTTPS 服务地址和模型 ID。本机服务也可使用 HTTP。'))
+  if (/\p{Cc}/u.test(secret)) throw Error(t('请检查密钥和模型目录。'))
   if (old?.headers && Object.keys(old.headers).length && old.endpoint !== endpoint && form.headers.length)
     throw Error(t('更换服务地址前，请先移除原请求头。'))
   const seen = new Set<string>()
