@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { RotateCcw } from 'lucide-react'
 import { Icon } from './Icon'
@@ -189,7 +190,53 @@ function Appearance({ s, patch }: Editor) {
     </>
   )
 }
-function Storage({ s, patch, notify, original }: Editor & { original: Settings }) {
+type CacheInfo = { temp: number; webview: number | null; partial: boolean }
+function cacheSize(bytes: number) {
+  const unit = Math.max(0, Math.min(3, Math.floor(Math.log2(bytes || 1) / 10)))
+  return `${(bytes / 1024 ** unit).toFixed(unit ? 1 : 0)} ${['B', 'KB', 'MB', 'GB'][unit]}`
+}
+function Cache() {
+  const [info, setInfo] = useState<CacheInfo>()
+  const [busy, setBusy] = useState(true)
+  const [message, setMessage] = useState('')
+  async function scan(clean: boolean) {
+    setBusy(true)
+    setMessage(clean ? t('正在清理…') : t('正在读取…'))
+    try {
+      const result = await invoke<CacheInfo>('cache_info', { clean })
+      setInfo(result)
+      setMessage(result.partial ? t('部分缓存无法访问，稍后会重试。') : clean ? t('已清理可用缓存。') : '')
+    } catch {
+      setMessage(t('无法访问缓存，请重试。'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  useEffect(() => { void scan(false) }, [])
+  return (
+    <>
+      <hr />
+      <div className="st-row">
+        <h3>{t('缓存占用')}</h3>
+        <button title={t('刷新')} disabled={busy} onClick={() => void scan(false)}>
+          <Icon name="refresh" size={13} />
+        </button>
+        <small className="st-fill" aria-live="polite">{message}</small>
+        <button className="st-quiet" disabled={busy || !info} onClick={() => void scan(true)}>
+          {t('立即清理缓存')}
+        </button>
+      </div>
+      {info && (
+        <div className="st-cache-sizes">
+          <span>{t('工具临时文件')} <b>{cacheSize(info.temp)}</b></span>
+          {info.webview !== null && <span>{t('WebView2 缓存')} <b>{cacheSize(info.webview)}</b></span>}
+        </div>
+      )}
+      <small>{t('退出时自动清理，下次启动时重试。手动清理会跳过使用中的文件，保留会话、工作区和设置。')}</small>
+    </>
+  )
+}
+function Storage({ s, patch, notify }: Editor) {
   const base = s.defaultChatDirectory || ''
   const path = s.chatDirectory || base
   async function choose() {
@@ -250,6 +297,7 @@ function Storage({ s, patch, notify, original }: Editor & { original: Settings }
         <br />
         {t('跳过置顶、使用中、运行中或有草稿的会话。')}
       </small>
+      <Cache />
     </>
   )
 }

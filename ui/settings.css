@@ -376,6 +376,17 @@
 .st-general {
   container-type: inline-size;
 }
+.st-cache-sizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 28px;
+  color: var(--muted);
+  margin: 10px 0;
+}
+.st-cache-sizes b {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+}
 .st-basics > :is(.st-switch, .st-between) + :is(.st-switch, .st-between) {
   border-top: 1px solid var(--st-rule);
   border-radius: 0;

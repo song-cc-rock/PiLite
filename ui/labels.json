@@ -483,6 +483,42 @@
     "開啟歷史目錄",
     "Open history folder"
   ],
+  "缓存占用": [
+    "快取用量",
+    "Cache usage"
+  ],
+  "立即清理缓存": [
+    "立即清除快取",
+    "Clear cache now"
+  ],
+  "工具临时文件": [
+    "工具暫存檔",
+    "Temporary tool files"
+  ],
+  "WebView2 缓存": [
+    "WebView2 快取",
+    "WebView2 cache"
+  ],
+  "正在清理…": [
+    "正在清理…",
+    "Clearing…"
+  ],
+  "部分缓存无法访问，稍后会重试。": [
+    "部分快取無法存取，稍後會重試。",
+    "Some files were inaccessible. PiLite will retry later."
+  ],
+  "已清理可用缓存。": [
+    "已清除可用快取。",
+    "Cleared available cache files."
+  ],
+  "无法访问缓存，请重试。": [
+    "無法存取快取，請重試。",
+    "Could not access cache files. Try again."
+  ],
+  "退出时自动清理，下次启动时重试。手动清理会跳过使用中的文件，保留会话、工作区和设置。": [
+    "結束時自動清理，下次啟動時重試。手動清理會略過使用中的檔案，保留對話、工作區和設定。",
+    "PiLite clears caches on exit and retries at startup. Manual cleanup skips files in use. Chats, workspaces and settings are kept."
+  ],
   "对话自动清理": [
     "對話自動清理",
     "Chat retention"
