@@ -12,7 +12,7 @@ npm run test:runtime   # Windows 离线 Pi 验收
 npm run tauri -- dev
 ```
 
-`ui/` 是 React 界面，`client/` 是 Rust 桌面端，`agent/` 是 Pi 源码。修改 Agent 后重新执行 `npm run resources`，运行时、编译缓存和前端产物分别写入 `dist/runtime/`、`dist/target/` 和 `dist/web/`。新客户端使用独立数据目录，不自动迁移旧会话。
+`ui/` 是 React 界面，`client/` 是 Rust 桌面端，`agent/` 是 Pi 源码。修改 Agent 后重新执行 `npm run resources`，运行时、编译缓存和前端产物分别写入 `dist/runtime/`、`client/target/` 和 `dist/web/`。新客户端使用独立数据目录，不自动迁移旧会话。
 
 本地打包可在 Windows 运行 `npm run tauri -- build --bundles nsis`，在 macOS 运行 `npm run tauri -- build --bundles dmg --no-sign`。打包会复制当前平台的 Node 和依赖，请使用目标系统与架构的工具链。
 

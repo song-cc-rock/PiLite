@@ -60,7 +60,7 @@ jobs:
       - run: rustup default ${{ matrix.platform == 'windows' && matrix.arch == 'arm64' && 'stable-aarch64-pc-windows-msvc' || 'stable' }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
-          workspaces: client -> ../dist/target
+          workspaces: client
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm ci --no-audit --no-fund
       - run: npm test
@@ -74,7 +74,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           set -euo pipefail
-          cd dist/target/release/bundle
+          cd client/target/release/bundle
           version=$(plutil -extract CFBundleShortVersionString raw -o - macos/PiLite.app/Contents/Info.plist)
           mkdir dmg stage
           mv macos/PiLite.app stage/
@@ -93,7 +93,7 @@ jobs:
       - name: Inspect actual macOS DMG contents
         if: runner.os == 'macOS'
         run: |
-          image=(dist/target/release/bundle/dmg/*.dmg)
+          image=(client/target/release/bundle/dmg/*.dmg)
           hdiutil verify "${image[0]}"
           mountpoint=$(mktemp -d)
           hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "${image[0]}"
@@ -147,7 +147,7 @@ jobs:
         run: |
           set -euo pipefail
           version=$(node -p 'require("./package.json").version')
-          bundle=dist/target/release/bundle
+          bundle=client/target/release/bundle
           mkdir packages
           if [[ "$RUNNER_OS" == Windows ]]; then
             cp "$bundle/nsis/PiLite_${version}_"*-setup.exe "packages/PiLite-win-$ARCH-setup.exe"
