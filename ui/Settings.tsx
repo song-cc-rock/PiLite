@@ -11,6 +11,8 @@ import './settings.css'
 
 export const defaultSettings: Settings = {
   theme: '跟随系统',
+  accent: 'default',
+  customAccent: '#245BCE',
   language: 'zh-CN',
   face: '',
   faceWeight: 400,
@@ -60,7 +62,7 @@ export const defaultSettings: Settings = {
   plugins: [],
 }
 const tabs = [
-  ['general', 'settings', '常规', '主题即时预览，字体与排版保存后生效。'],
+  ['general', 'settings', '常规', '主题和强调色即时预览，字体与排版保存后生效。'],
   ['models', 'chip', '模型', ''],
   ['usage', 'activity', '用量', '按本地日期汇总 PiLite 各项目的用量，包含缓存读取和写入。'],
   ['skills', 'layers', '技能', '技能开关自动保存，重新打开 Pi 会话后生效。'],
@@ -103,7 +105,10 @@ export default function SettingsPanel({ settings, initialTab, onSave, onClose, o
   }
   function patch(changes: Partial<Settings>) {
     set((prev) => ({ ...prev, ...changes }))
-    if (changes.theme) onPreview({ ...settings, theme: changes.theme })
+    if ('theme' in changes || 'accent' in changes || 'customAccent' in changes) {
+      const { theme, accent, customAccent } = { ...s, ...changes }
+      onPreview({ ...settings, theme, accent, customAccent })
+    }
   }
   function autoSave(changes: Partial<Settings>) {
     setAutomatic((prev) => ({ ...prev, ...changes }))

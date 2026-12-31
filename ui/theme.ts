@@ -1,11 +1,14 @@
 import palettes from './palettes.json'
+import { accentColors, accentOverride } from './accent'
 import type { Settings } from './types'
 const dark = matchMedia('(prefers-color-scheme: dark)')
 export function apply(s: Settings) {
   const el = document.documentElement,
     css = el.style
   el.lang = s.language
-  const p = palettes[s.theme as keyof typeof palettes] || palettes[dark.matches ? '深色' : '浅色']
+  const p = Object.hasOwn(palettes, s.theme)
+    ? palettes[s.theme as keyof typeof palettes]
+    : palettes[dark.matches ? '深色' : '浅色']
   const night = parseInt(p[0].slice(3, 5), 16) < parseInt(p[1].slice(3, 5), 16)
   css.colorScheme = night ? 'dark' : 'light'
   const colors = {
@@ -13,9 +16,8 @@ export function apply(s: Settings) {
     ink: p[1],
     muted: p[2],
     line: p[3],
-    accent: p[4],
     paper: p[5],
-    'on-accent': night ? 'black' : 'white',
+    ...accentColors(p, accentOverride(s)),
     success: night ? '#90D9AB' : '#126331',
     danger: night ? '#FFA19B' : '#B32323',
     warning: night ? '#FFB670' : '#A84B08',

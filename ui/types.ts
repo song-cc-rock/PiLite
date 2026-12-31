@@ -12,6 +12,8 @@ export interface Session {
 }
 export interface Settings {
   theme: string
+  accent?: string
+  customAccent?: string
   language: string
   face: string
   mono: string

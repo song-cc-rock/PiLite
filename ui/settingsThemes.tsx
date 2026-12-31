@@ -1,4 +1,5 @@
-import { useId, useState } from 'react'
+import { type CSSProperties, useId, useState } from 'react'
+import { accents, accentOverride, validColor } from './accent'
 import { Check, ChevronDown } from 'lucide-react'
 import { t } from './i18n'
 import palettes from './palettes.json'
@@ -10,7 +11,8 @@ const others = (Object.keys(palettes) as Palette[]).filter((name) => name !== '�
 
 // Draw the shell with the same palette as the app, including the sidebar and composer.
 function Sample({ name }: { name: Palette }) {
-  const [surface, ink, muted, line, accent, paper] = palettes[name]
+  const [surface, ink, muted, line, base, paper] = palettes[name]
+  const accent = `var(--sample-accent, ${base})`
   return (
     <svg viewBox="0 0 160 70" fill={surface} aria-hidden="true">
       <rect width="160" height="70" />
@@ -54,7 +56,12 @@ export function ThemeCards({ s, patch }: Pick<Editor, 's' | 'patch'>) {
     )
   }
   return (
-    <div className="st-themes" role="group" aria-label={t('主题')}>
+    <div
+      className="st-themes"
+      role="group"
+      aria-label={t('主题')}
+      style={{ '--sample-accent': accentOverride(s) } as CSSProperties}
+    >
       {featured.map(card)}
       <button
         aria-expanded={expanded}
@@ -77,6 +84,67 @@ export function ThemeCards({ s, patch }: Pick<Editor, 's' | 'patch'>) {
       </button>
       <div id={id} className="st-extra-themes" hidden={!expanded}>
         {expanded && others.map(card)}
+      </div>
+    </div>
+  )
+}
+
+export function AccentPicker({ s, patch }: Pick<Editor, 's' | 'patch'>) {
+  const id = useId()
+  const [draft, setDraft] = useState<string>()
+  const custom = validColor(s.customAccent) ? s.customAccent : '#245BCE'
+  const selected = accentOverride(s) ? s.accent : 'default'
+  return (
+    <div className="st-between st-accent">
+      <div>
+        <label htmlFor={id}>{t('强调色')}</label>
+        <small>{t('用于按钮、选中项和高亮提示。默认使用主题配色。')}</small>
+      </div>
+      <div className="st-row">
+        {selected === 'custom' && (
+          <div className="st-custom-color">
+            <input
+              type="color"
+              aria-label={t('自定义强调色')}
+              value={custom}
+              onChange={(e) => patch({ customAccent: e.target.value.toUpperCase() })}
+            />
+            <input
+              aria-label={t('十六进制颜色')}
+              value={draft ?? custom}
+              maxLength={7}
+              spellCheck={false}
+              aria-invalid={draft !== undefined && !validColor(draft)}
+              onBlur={() => setDraft(undefined)}
+              onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+              onChange={(e) => {
+                const value = e.target.value.replace(/^([\da-f]{6})$/i, '#$1')
+                setDraft(value)
+                if (validColor(value)) patch({ customAccent: value.toUpperCase() })
+              }}
+            />
+          </div>
+        )}
+        <div className="st-accent-select">
+          <select
+            id={id}
+            value={selected}
+            onChange={(e) => {
+              const accent = e.target.value
+              patch(accent === 'custom' ? { accent, customAccent: custom } : { accent })
+            }}
+          >
+            {accents.map(([key, label, color]) => (
+              <option
+                key={key}
+                value={key}
+                style={{ '--swatch': color || (key === 'custom' ? custom : 'var(--theme-accent)') } as CSSProperties}
+              >
+                {t(label)}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
     </div>
   )

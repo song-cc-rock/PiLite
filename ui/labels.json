@@ -151,6 +151,23 @@
     "高對比深色",
     "High contrast dark"
   ],
+  "强调色": [
+    "強調色",
+    "Accent color"
+  ],
+  "用于按钮、选中项和高亮提示。默认使用主题配色。": [
+    "用於按鈕、選取項目和醒目提示。預設使用佈景主題配色。",
+    "For buttons, selections and highlights. Default follows the theme."
+  ],
+  "蓝色": ["藍色", "Blue"],
+  "绿色": ["綠色", "Green"],
+  "黄色": ["黃色", "Yellow"],
+  "粉色": ["粉色", "Pink"],
+  "橙色": ["橘色", "Orange"],
+  "紫色": ["紫色", "Purple"],
+  "黑色": ["黑色", "Black"],
+  "自定义强调色": ["自訂強調色", "Custom accent color"],
+  "十六进制颜色": ["十六進位色碼", "Hex color"],
   "字体与排版": [
     "字型與排版",
     "Typography"
@@ -235,9 +252,9 @@
     "技能開關會自動儲存，重新開啟 Pi 對話後生效。",
     "Skill changes are saved automatically. Reopen your Pi chat to apply them."
   ],
-  "主题即时预览，字体与排版保存后生效。": [
-    "佈景主題即時預覽，字型與排版儲存後生效。",
-    "Themes preview immediately. Fonts and layout apply when you save."
+  "主题和强调色即时预览，字体与排版保存后生效。": [
+    "佈景主題和強調色即時預覽，字型與排版儲存後生效。",
+    "Theme and accent colors preview immediately. Fonts and layout apply when you save."
   ],
   "搜索会话 (Ctrl+K)": [
     "搜尋對話 (Ctrl+K)",

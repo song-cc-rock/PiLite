@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { RotateCcw } from 'lucide-react'
 import { Icon } from './Icon'
 import { t } from './i18n'
-import { ThemeCards } from './settingsThemes'
+import { AccentPicker, ThemeCards } from './settingsThemes'
 import type { Settings } from './types'
 
 export type Editor = {
@@ -102,6 +102,7 @@ function Appearance({ s, patch }: Editor) {
         </div>
       </div>
       <ThemeCards s={s} patch={patch} />
+      <AccentPicker s={s} patch={patch} />
       <hr />
       <h3>{t('字体与排版')}</h3>
       <small style={{ marginBottom: 14 }}>

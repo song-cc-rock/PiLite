@@ -13,7 +13,7 @@
   box-sizing: border-box;
 }
 .st-panel {
-  --st-tint: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  --st-tint: color-mix(in srgb, var(--accent-fill) 9%, var(--surface));
   --st-rule: color-mix(in srgb, var(--line) 65%, transparent);
   width: min(1080px, 100vw - 48px);
   height: min(680px, 100vh - 76px);
@@ -65,7 +65,8 @@
 }
 .st-panel button.st-primary {
   color: var(--on-accent);
-  background: var(--accent);
+  background: var(--accent-fill);
+  box-shadow: inset 0 0 0 1px var(--accent-edge);
   font-weight: 600;
   padding: 6px 14px;
   min-height: 32px;
@@ -432,7 +433,8 @@
   width: 12px;
 }
 .st-switch[aria-checked='true'] > span {
-  background: var(--accent);
+  background: var(--accent-fill);
+  box-shadow: inset 0 0 0 1px var(--accent-edge);
 }
 .st-switch[aria-checked='true'] > span::before {
   margin-left: auto;
@@ -510,6 +512,61 @@
   text-align: left;
 }
 .st-themes [aria-expanded='true'] .st-theme-name svg { transform: rotate(180deg); }
+.st-accent { flex-wrap: wrap; }
+.st-accent label { font-size: 13px; font-weight: 600; }
+.st-accent small { margin: 3px 0 0; }
+.st-accent > .st-row { margin-left: auto; }
+.st-accent-select { position: relative; }
+.st-panel .st-accent select:not([multiple]) {
+  min-width: 108px;
+  padding-left: 33px;
+  border-radius: 18px;
+}
+.st-accent-select::before,
+.st-accent-select option::before {
+  content: '';
+  width: 13px;
+  height: 13px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--swatch, var(--accent-fill));
+  box-shadow: inset 0 0 0 1px #80808040;
+}
+.st-accent-select::before {
+  position: absolute;
+  top: calc(50% - 6.5px);
+  left: 12px;
+  pointer-events: none;
+}
+.st-panel .st-accent-select select::picker(select) {
+  min-width: 165px;
+  position-area: block-end span-inline-start;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  justify-self: end;
+}
+.st-custom-color {
+  display: flex;
+  position: relative;
+}
+.st-panel .st-custom-color input[type='color'] {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  padding: 2px;
+  border: none;
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+}
+.st-custom-color input::-webkit-color-swatch-wrapper { padding: 0; }
+.st-custom-color input::-webkit-color-swatch { border: 1px solid #80808040; border-radius: 5px; }
+.st-panel .st-custom-color input:not([type]) {
+  width: 107px;
+  height: 32px;
+  padding-left: 36px;
+  font-family: var(--mono);
+  background: var(--surface);
+}
 .st-sliders {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
