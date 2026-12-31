@@ -23,7 +23,7 @@ try {
     { id: "minimax-cn", api: "api_key" }, { id: "deepseek", api: "api_key", key: "PILITE_API_KEY_0" },
     { id: "demo", api: "pi" }
   ]
-  const result = spawnSync(process.execPath, [resolve(import.meta.dirname, "../agent/session.mjs"),
+  const result = spawnSync(process.execPath, [resolve(import.meta.dirname, "../../agent/session.mjs"),
     "--no-extensions", "--no-skills", "--no-tools"], {
     cwd, windowsHide: true, encoding: "utf8", timeout: 30000, maxBuffer: 4 * 1024 * 1024,
     input: '{"type":"get_available_models"}\n',

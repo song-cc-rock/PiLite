@@ -2,6 +2,3 @@
 /dist/
 /client/target/
 node_modules/
-/.tools/
-/qa-output/
-*.log

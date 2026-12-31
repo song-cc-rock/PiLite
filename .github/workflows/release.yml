@@ -87,8 +87,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node tests/installed/installed-check.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          if (Test-Path qa-output/welcome.png) {
-            ./tests/installed/compare-layout.ps1 -Evidence (Resolve-Path qa-output).Path
+          if (Test-Path dist/qa/welcome.png) {
+            ./tests/installed/compare-layout.ps1 -Evidence (Resolve-Path dist/qa).Path
           }
       - name: Inspect actual macOS DMG contents
         if: runner.os == 'macOS'
@@ -140,7 +140,7 @@ jobs:
         if: always() && runner.os == 'Windows'
         with:
           name: WebView2-acceptance-${{ matrix.arch }}
-          path: qa-output/
+          path: dist/qa/
           retention-days: 7
       - name: 整理通过验收的安装包
         shell: bash

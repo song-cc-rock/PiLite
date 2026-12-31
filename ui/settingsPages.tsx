@@ -27,12 +27,7 @@ export function AboutPage({ notify, s }: Editor) {
     <div className="st-scroll st-center">
       <div className="st-about">
         <div className="st-row">
-          <img
-            width="54"
-            height="54"
-            src={new URL('../assets/PiTaskbar.ico', import.meta.url).href}
-            alt=""
-          />
+          <img width="54" height="54" src={new URL('../assets/Pi.svg', import.meta.url).href} alt="" />
           <div>
             <div className="st-row">
               <strong>PiLite</strong>

@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "resources": "node client/prepare-runtime.mjs",
     "test": "vitest run tests",
-    "test:runtime": "node tests/pi.mjs --packaged",
+    "test:runtime": "node tests/agent/pi.mjs --packaged",
     "tauri": "tauri"
   },
   "dependencies": {

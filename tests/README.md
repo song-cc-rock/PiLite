@@ -14,6 +14,8 @@ npm run tauri -- dev
 
 `ui/` 是 React 界面，`client/` 是 Rust 桌面端，`agent/` 是 Pi 源码。修改 Agent 后重新执行 `npm run resources`，运行时、编译缓存和前端产物分别写入 `dist/runtime/`、`client/target/` 和 `dist/web/`。新客户端使用独立数据目录，不自动迁移旧会话。
 
+`tests/agent/` 放离线 Agent 检查，直接运行源码测试前需执行 `npm ci --prefix agent`。`tests/installed/` 验收安装包，截图写到 `dist/qa/`。`tests/live/` 的联网测试需手动启用。
+
 本地打包可在 Windows 运行 `npm run tauri -- build --bundles nsis`，在 macOS 运行 `npm run tauri -- build --bundles dmg --no-sign`。打包会复制当前平台的 Node 和依赖，请使用目标系统与架构的工具链。
 
 `release.yml` 在 Windows 和 macOS 分别构建 x64、ARM64 安装包。macOS 测试包以 `-test.dmg` 结尾，未使用 Apple 开发者证书签名，未经公证。每个架构独立验收，通过后上传产物，保留 7 天。
@@ -40,10 +42,10 @@ Windows 本地 `cargo test --locked` 21 项通过，1 项专供隔离 CI 环境�
 | C01–C07 | `tests/chatComposer.test.tsx`、`tests/chatRuntime.test.ts`，输入法事件、补全、图片与文本限制、命令、附件 RPC | 真实输入法、文件对话框和截图粘贴 |
 | D01–D08 | `tests/chatRuntime.test.ts`，真实 Node 与模拟 SSE；审批、后台流式、重连恢复、队首失败还原、停止屏障、迟到 RPC、队列模式读回 | 真实提供商、真实断网重连及长期后台任务 |
 | E02、E03、E06 | `tests/chatParity.test.tsx`，Markdown、代码复制与滚动、跨轮工具 ID、遮蔽内容、费用和压缩 | 实际模型计费、原生窗口交互 |
-| G03 | `PILITE_LIVE_OAUTH=all npx vitest run tests/oauth.live.test.mjs`（显式联网），OpenAI/Anthropic/Copilot/Kimi 启动后取消，端口冲突与强制终止，共 6 项；未提交授权码 | 真实账号授权、刷新及推理 |
+| G03 | `PILITE_LIVE_OAUTH=all npx vitest run tests/live/oauth.live.test.mjs`（显式联网），OpenAI/Anthropic/Copilot/Kimi 启动后取消，端口冲突与强制终止，共 6 项；未提交授权码 | 真实账号授权、刷新及推理 |
 | G04 | `tests/providerParity.test.ts`，禁止跨地址沿用密钥或请求头、重复名称、控制字符、非法协议 | 系统凭据丢失、真实账号续期 |
 | G08–G09 | `tests/installed/plugin-check.mjs`，从空 PATH 环境通过临时回环仓库安装固定版本、禁止安装脚本，发现本地技能、项目覆盖、工具冲突和移除 | 真实外部市场及 Git 插件、更新提示、已授权扩展执行 |
-| G08–G09 | `tests/packagesParity.test.tsx` 模拟界面及设置重开；可选 `dist/runtime/node tests/installed/registry-check.mjs`（Windows 使用 `node.exe`）在隔离目录通过公开 npm 安装 incitaciones 0.14.0、0.14.1，核对完整性、切换活动版本、禁用和从清单移除 | 不执行下载的扩展代码；不等价于完整客户端在线操作 |
+| G08–G09 | `tests/packagesParity.test.tsx` 模拟界面及设置重开；可选 `dist/runtime/node tests/live/registry-check.mjs`（Windows 使用 `node.exe`）在隔离目录通过公开 npm 安装 incitaciones 0.14.0、0.14.1，核对完整性、切换活动版本、禁用和从清单移除 | 不执行下载的扩展代码；不等价于完整客户端在线操作 |
 | H02–H03 | `tests/exitGuard.test.ts`、`tests/chatRuntime.test.ts`，退出逐步取消、重复退出、停止或失败不报成功、队列完成只通知一次 | 托盘不可用、窗口隐藏、原生退出确认及子进程清理 |
 | E04–E05 | `tests/markdownLinks.test.tsx`，CodeMirror 行列定位、相对路径、协议过滤、外部文件再次选择确认 | 原生打开与系统文件管理器 |
 | F01、F04–F06、F08–F09 | `workspace.rs`，临时仓库真实 Git 变更、分支切换、工作树、未提交保护、另存冲突、无 Git 读取 | macOS、原生菜单与文件选择器 |

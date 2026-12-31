@@ -11,7 +11,7 @@ const hook = registerHooks({
     return next(name, context)
   }
 })
-const { webTools } = await import("../agent/web.mjs")
+const { webTools } = await import("../../agent/web.mjs")
 
 const search = query => webTools[0].execute("test", { query })
 const read = (url, signal) => webTools[1].execute("test", { url }, signal)

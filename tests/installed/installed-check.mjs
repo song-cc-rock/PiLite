@@ -19,7 +19,7 @@ const dir = mkdtempSync(join(process.env.RUNNER_TEMP, 'PiLite QA ')),
   exe = join(dir, 'client', 'pilite.exe')
 const nsis = resolve('client/target/release/bundle/nsis'),
   installer = readdirSync(nsis).find((f) => f.endsWith('-setup.exe'))
-const evidence = resolve('qa-output')
+const evidence = resolve('dist/qa')
 mkdirSync(evidence, { recursive: true })
 console.time('安装耗时')
 execFileSync(join(nsis, installer), ['/S', '/D=' + join(dir, 'client')], {

@@ -3,14 +3,14 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { test, expect } from 'vitest'
-import { loginAddress, providerModels } from '../ui/settingsModels'
+import { loginAddress, providerModels } from '../../ui/settingsModels'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 
 const ids = ['openai', 'anthropic', 'github-copilot', 'kimi-coding']
-const runtime = process.env.PILITE_TEST_RUNTIME || join(import.meta.dirname, '../dist/runtime')
+const runtime = process.env.PILITE_TEST_RUNTIME || join(import.meta.dirname, '../../dist/runtime')
 const executable = join(runtime, process.platform === 'win32' ? 'node.exe' : 'node')
 
 function run(dir, script, arg, onLine) {
