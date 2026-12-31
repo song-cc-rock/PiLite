@@ -635,7 +635,7 @@ export function ModelsPage({ s, patch, notify, ref }: Editor & { ref: Ref<ModelE
   return (
     <div className="st-col">
       <div className="st-toolbar st-paper">
-        <span className="st-fill st-muted st-mono">
+        <span className="st-fill st-muted">
           PiLite · {t('已启用')} {count(all)}
         </span>
         <button

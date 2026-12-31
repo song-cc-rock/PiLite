@@ -769,14 +769,6 @@ export function Composer(p: Props) {
         >
           <Icon name="paperclip" size={14} />
         </button>
-        <button
-          disabled={sending}
-          title={t('本地路径引用')}
-          aria-label={t('本地路径引用')}
-          onClick={() => void read(() => choosePaths())}
-        >
-          <Icon name="folderOpen" size={14} />
-        </button>
         {p.children}
       </div>
     </>

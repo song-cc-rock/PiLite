@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { invoke } from '@tauri-apps/api/core'
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 import { EditorView } from '@uiw/react-codemirror'
@@ -48,6 +48,22 @@ function Host({ message, initial = '' }: { message: string; initial?: string }) 
     {path && <FilePane root={root} path={path} onClose={vi.fn()} />}
   </>
 }
+
+test('package-lock.json highlights keys and values in preview and edit mode', async () => {
+  vi.mocked(invoke).mockImplementation(async (_, args: any) => args.request.op === 'read'
+    ? { text: '{"lockfileVersion":3}', size: 21 } : null)
+  render(<FilePane root={root} path="package-lock.json" onClose={vi.fn()} />)
+  const checkTokens = () => {
+    const content = document.querySelector('.cm-content')!
+    const key = within(content as HTMLElement).getByText('"lockfileVersion"')
+    const number = within(content as HTMLElement).getByText('3')
+    expect(key.className).not.toBe(number.className)
+    return EditorView.findFromDOM(content)!.state.readOnly
+  }
+  await waitFor(() => expect(checkTokens()).toBe(true), { timeout: 5000 })
+  fireEvent.click(screen.getByTitle('编辑'))
+  await waitFor(() => expect(checkTokens()).toBe(false))
+})
 
 test('WPF unsafe targets are rejected after decoding, including device names and alternate streams', () => {
   for (const value of [

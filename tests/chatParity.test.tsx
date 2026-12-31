@@ -161,6 +161,20 @@ test('E06: per-setting header/footers, full stats independent of visibility, con
   expect(panel.textContent).toContain('估算费用$0.00')
 })
 
+test('only fresh chats default to full access; existing sessions retain approval settings', () => {
+  const props = {
+    active: true, settings,
+    session: { id: crypto.randomUUID(), root: 'project', title: '', created: 1, updated: 1 },
+    onTitle: vi.fn(), onBusy: vi.fn(), onSettings: vi.fn(), onOpenFile: vi.fn(),
+  }
+  expect(new ChatRuntime({ ...props, welcome: <div /> }).view.approval).toBe('full')
+  expect(new ChatRuntime(props).view.approval).toBe('ask')
+  const key = `pilite.chat.${props.session.id}.approval`
+  localStorage.setItem(key, 'auto')
+  expect(new ChatRuntime(props).view.approval).toBe('auto')
+  localStorage.removeItem(key)
+})
+
 test('E06: /session works with all indicators off; mocked compaction refreshes stats and cache hints obey settings', async () => {
   const options: Settings = {
     ...settings, showInput: false, showOutput: false, showCache: false, showContext: false, showCost: false,

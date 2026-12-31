@@ -21,13 +21,23 @@ export function apply(s: Settings) {
     warning: night ? '#FFB670' : '#A84B08',
   }
   for (const [key, value] of Object.entries(colors)) css.setProperty('--' + key, value)
-  css.setProperty('--mono', [s.mono, 'Noto Sans Mono', 'monospace'].filter(Boolean).join(','))
+  const cjk = [
+    '"Alibaba PuHuiTi 3.0"',
+    '"阿里巴巴普惠体 3.0"',
+    '"Alibaba PuHuiTi 3.0 55 Regular"',
+    '"Alibaba PuHuiTi"',
+    ...(s.language === 'zh-TW'
+      ? ['Microsoft JhengHei UI', 'PingFang TC', 'Noto Sans CJK TC']
+      : ['Microsoft YaHei UI', 'PingFang SC', 'Noto Sans CJK SC']),
+  ]
+  css.setProperty('--mono', [s.mono, 'Consolas', 'Menlo', 'Noto Sans Mono', ...cjk, 'monospace'].filter(Boolean).join(','))
   css.setProperty('--chat-width', s.width + 'px')
   css.setProperty('--chat-size', s.size + 'px')
   css.setProperty('--mono-weight', String(s.monoWeight))
-  css.fontFamily = [s.face, 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', 'sans-serif']
-    .filter(Boolean)
-    .join(',')
+  // Prefer a family covering both Latin and CJK so mixed labels share a baseline.
+  const ui = [s.face, ...cjk, 'Segoe UI', 'system-ui', 'sans-serif'].filter(Boolean).join(',')
+  css.setProperty('--ui-font', ui)
+  css.fontFamily = ui
   css.fontWeight = String(s.faceWeight)
   const update = () => apply(s)
   dark.onchange = update

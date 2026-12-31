@@ -127,7 +127,7 @@ function Appearance({ s, patch }: Editor) {
       {sliders.map(([key, label, reset, min, max, step, initial, font, hint, aria]) => {
         const value: number = s[key]
         const family = font && s[font].trim()
-        const fallback = font === 'mono' ? 'var(--mono)' : 'system-ui'
+        const fallback = font === 'mono' ? 'var(--mono)' : 'var(--ui-font)'
         return (
           <div className="st-slider" key={key}>
             <div className="st-row">

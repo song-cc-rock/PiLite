@@ -7,7 +7,7 @@ import { t } from './i18n'
 import '@xterm/xterm/css/xterm.css'
 import './terminal.css'
 
-type Props = { root: string; onClose: () => void; active: boolean }
+type Props = { root: string; add: () => void; active: boolean }
 type Status = '终端正在启动' | '终端运行中' | '终端已退出' | '无法启动终端'
 const modes = ['monitor', 'sun', 'moon'] as const
 const tips = ['切换到浅色终端', '切换到深色终端', '终端跟随应用主题'] as const
@@ -56,61 +56,7 @@ const dark: ITheme = {
   brightWhite: '#ffffff',
 }
 
-export default function Terminal(props: Props) {
-  return <Sessions key={props.root} {...props} />
-}
-
-function Sessions({ root, active, onClose }: Props) {
-  const [tabs, setTabs] = useState([1])
-  const [current, select] = useState(1)
-  const next = useRef(2)
-  function add() {
-    const id = next.current++
-    setTabs([...tabs, id])
-    select(id)
-  }
-  function close(id: number) {
-    const remaining = tabs.filter((tab) => tab !== id)
-    if (!remaining.length) return onClose()
-    if (current === id) select(remaining[Math.max(0, tabs.indexOf(id) - 1)]!)
-    setTabs(remaining)
-  }
-  const name = root.split(/[\\/]/).filter(Boolean).pop() || root
-  return (
-    <div className="pt-terminal">
-      {tabs.length > 1 && (
-        <div className="pt-tabs">
-          {tabs.map((id) => (
-            <div key={id} className={current === id ? 'selected' : ''}>
-              <button title={root} onClick={() => select(id)}>
-                <Icon name="terminal" size={13} />
-                <span>
-                  {name}
-                  {id > 1 && ` (${id})`}
-                </span>
-              </button>
-              <button title={t('关闭')} aria-label={t('关闭')} onClick={() => close(id)}>
-                <Icon name="close" size={13} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-      {tabs.map((id) => (
-        <Pane
-          key={id}
-          root={root}
-          selected={current === id}
-          active={active && current === id}
-          add={add}
-          onClose={() => close(id)}
-        />
-      ))}
-    </div>
-  )
-}
-
-function Pane({ root, active, selected, add, onClose }: Props & { selected: boolean; add: () => void }) {
+export default function Terminal({ root, active, add }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const probe = useRef<HTMLSpanElement>(null)
   const term = useRef<XTerm | null>(null)
@@ -236,7 +182,7 @@ function Pane({ root, active, selected, add, onClose }: Props & { selected: bool
   const running = status === '终端运行中'
   const tip = t(tips[mode]!)
   return (
-    <section hidden={!selected} className={`pt-pane${night ? ' night' : ''}`}>
+    <section className={`pt-pane${night ? ' night' : ''}`}>
       <span ref={probe} className="pt-probe" />
       <div className="pt-head">
         <span className="pt-path" title={root}>
@@ -269,9 +215,6 @@ function Pane({ root, active, selected, add, onClose }: Props & { selected: bool
           onClick={() => restart(revision + 1)}
         >
           <Icon name="refresh" size={14} />
-        </button>
-        <button title={t('关闭')} aria-label={t('关闭')} onClick={onClose}>
-          <Icon name="close" size={14} />
         </button>
       </div>
       {!starting && !running && (

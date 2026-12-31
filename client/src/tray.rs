@@ -31,6 +31,27 @@ pub struct Recent {
     id: String,
     title: String,
 }
+// Native menus size every row to the longest label. Budget twice as much
+// space for CJK characters and reserve the ellipsis for truncated titles.
+fn menu_title(title: &str) -> String {
+    let mut text = String::new();
+    let mut width = 0;
+    for c in title.trim().chars().filter(|c| !c.is_control()) {
+        width += if c.is_ascii() { 1 } else { 2 };
+        if width > 34 {
+            text.push('…');
+            break;
+        }
+        text.push(c);
+    }
+    text.replace('&', "&&")
+}
+#[test]
+fn compact_tray_titles() {
+    assert_eq!(menu_title(" A&B\t "), "A&&B");
+    assert_eq!(menu_title(&"长".repeat(20)), "长".repeat(17) + "…");
+    assert_eq!(menu_title(&"x".repeat(34)), "x".repeat(34));
+}
 #[tauri::command]
 pub fn tray_menu(app: AppHandle, labels: [String; 3], recent: Vec<Recent>) -> Result<()> {
     let icon = app.tray_by_id("main").ok_or("Tray unavailable")?;
@@ -47,15 +68,7 @@ pub fn tray_menu(app: AppHandle, labels: [String; 3], recent: Vec<Recent>) -> Re
     }
     for row in recent.into_iter().take(12) {
         if uuid::Uuid::parse_str(&row.id).is_ok() {
-            add(
-                &row.id,
-                &row.title
-                    .chars()
-                    .filter(|c| !c.is_control())
-                    .take(60)
-                    .collect::<String>()
-                    .replace('&', "&&"),
-            )?;
+            add(&row.id, &menu_title(&row.title))?;
         }
     }
     menu.append(&PredefinedMenuItem::separator(&app).map_err(err)?)

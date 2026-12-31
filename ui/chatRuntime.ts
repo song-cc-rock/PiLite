@@ -120,7 +120,8 @@ export class ChatRuntime {
     this.props = props
     this.slot = draftFor(props.session, !!props.welcome, props.active)
     const approval =
-      this.slot.approval || localStorage.getItem(this.key + 'approval') || props.settings.approval || 'auto'
+      this.slot.approval || localStorage.getItem(this.key + 'approval') ||
+      (props.welcome ? 'full' : props.settings.approval || 'auto')
     this.view = {
       messages: [],
       stream: '',
@@ -144,7 +145,7 @@ export class ChatRuntime {
   bindDraft = () => {
     this.slot.bind(this.props.session, !!this.props.welcome, this.props.active)
     this.slot.approval = this.view.approval
-    if (this.slot.hasDraft) localStorage.setItem(this.key + 'approval', this.view.approval)
+    if (this.slot.hasDraft || !this.props.welcome) localStorage.setItem(this.key + 'approval', this.view.approval)
   }
   // window pilite:pending {id,pending:boolean,count:number}. Includes background
   // confirm/select/input/editor requests; clear on response, stop, or teardown.

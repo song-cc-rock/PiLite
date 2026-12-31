@@ -4,11 +4,16 @@ import type { Position } from './linkTarget'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import gfm from 'remark-gfm'
-import { Icon } from './Icon'
 import { t } from './i18n'
-import { base, kind, notify, relative, request, Tool, useNotices } from './workspaceShared'
+import { base, notify, relative, request, Tool, useNotices } from './workspaceShared'
 
-type Props = { root: string; path: string; onClose: () => void }
+type Props = {
+  root: string
+  path: string
+  onClose: () => void
+  confirmOnOpen?: boolean
+  renderTabs?: (close: () => void, dirty: boolean, busy: boolean) => React.ReactNode
+}
 type Snapshot = { text?: string; image?: string; size: number }
 type Draft = { snapshot: Snapshot; value: string }
 type Mode = 'source' | 'preview' | 'patch'
@@ -60,11 +65,14 @@ function bytes(size: number) {
       ? `${(size / 1024).toFixed(1)} KB`
       : `${(size / 1048576).toFixed(1)} MB`
 }
-export function FilePane({ root, path, onClose }: Props) {
-  const rel = relative(root, path)
-  return <Document key={keyOf(root, rel)} root={root} path={rel} onClose={onClose} />
+export function hasFileDraft(root: string, path: string) {
+  return drafts.has(keyOf(root, relative(root, path)))
 }
-function Document({ root, path, onClose }: Props) {
+export function FilePane(props: Props) {
+  const rel = relative(props.root, props.path)
+  return <Document key={keyOf(props.root, rel)} {...props} path={rel} />
+}
+function Document({ root, path, onClose, renderTabs, confirmOnOpen }: Props) {
   const id = keyOf(root, path)
   const [position, setPosition] = useState(jump?.id === id ? jump.position : undefined)
   const [location, setLocation] = useState('')
@@ -118,6 +126,7 @@ function Document({ root, path, onClose }: Props) {
       if (draft) {
         setDoc(draft.snapshot)
         setValue(draft.value)
+        setConfirm(!!confirmOnOpen)
         setEditing(true)
         return
       }
@@ -241,12 +250,7 @@ function Document({ root, path, onClose }: Props) {
         }
       }}
     >
-      <div className="ws-heading">
-        <Icon name={kind(path)} size={14} />
-        <span title={path}>{file}</span>
-        {dirty && <b title={t('有未保存的修改')}>*</b>}
-        <Tool name="close" label="关闭" click={close} disabled={busy} />
-      </div>
+      {renderTabs?.(close, dirty, busy)}
       <div className="ws-docbar">
         <span title={path}>{path}</span>
         {doc && (patch || preview || mode === 'patch') && (

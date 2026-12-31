@@ -15,7 +15,11 @@
   --danger-bg: color-mix(in srgb, var(--danger) 8%, var(--surface));
   --col: ew-resize;
   --row: ns-resize;
-  font-size: 12px;
+  --ui-size: 12px;
+  --caption-size: 11px;
+  --icon-size: 14px;
+  font-size: var(--ui-size);
+  line-height: 1.5;
   color: var(--ink);
   background: var(--surface);
 }
@@ -70,6 +74,14 @@ input {
 }
 input:focus {
   border-color: var(--accent);
+}
+input::placeholder,
+textarea::placeholder {
+  font-family: var(--ui-font, inherit);
+  font-size: inherit;
+  font-weight: inherit;
+  color: var(--muted);
+  opacity: 0.85;
 }
 input[type='range']::-webkit-slider-thumb {
   cursor: var(--col) !important;
@@ -175,7 +187,8 @@ svg {
   padding: 0 6px 0 8px;
 }
 .side-head > b {
-  font: 700 15px var(--mono);
+  font-size: 15px;
+  font-weight: 650;
   flex: 1;
   margin: 0 4px;
 }
@@ -187,6 +200,14 @@ svg {
 .crumbs button {
   width: 28px;
   height: 28px;
+}
+.side-head button svg,
+.side-actions button svg,
+.side footer button svg,
+.crumbs button svg,
+.pt-head button svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
 }
 .side-head button:first-of-type {
   width: 60px;
@@ -312,7 +333,6 @@ svg {
   color: var(--ink);
 }
 .file-tree,
-.term-host,
 .document-host {
   position: relative;
   flex: none;
@@ -351,25 +371,61 @@ svg {
   display: flex;
   flex: none;
   overflow-x: auto;
-  gap: 2px;
-  padding: 4px;
+  scrollbar-width: thin;
   background: var(--paper);
   border-bottom: 1px solid var(--line);
 }
-.file-tabs button {
-  padding: 4px 8px;
-  white-space: nowrap;
+.file-tab {
+  display: flex;
+  align-items: center;
+  flex: none;
+  max-width: min(210px, 85%);
+  height: 35px;
+  padding: 0 6px 0 10px;
+  gap: 6px;
+  color: var(--muted);
+  border-right: 1px solid var(--line);
 }
-.file-tabs [aria-pressed='true'] {
+.file-tab:hover { background: var(--hover); }
+.file-tab[data-active='true'] {
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: inset 0 2px var(--accent);
+}
+.document-host .file-tab button:first-child {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  gap: 6px;
+  background: transparent;
+  color: inherit;
+}
+.file-tab span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.file-tab svg { flex: none; }
+.file-tab b { color: var(--accent); font-size: 9px; }
+.document-host .file-tab .tab-close {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  color: var(--muted);
+  border-radius: 4px;
+}
+.document-host .file-tab .tab-close:hover:enabled {
   background: var(--selected);
   color: var(--ink);
 }
-.document-host .ws-document {
+.document-host .ws-document,
+.term-host {
   flex: 1;
   min-height: 0;
-}
-.term-host {
-  max-height: 60vh;
+  min-width: 0;
 }
 .divider {
   position: absolute;
@@ -401,13 +457,17 @@ svg {
   position: relative;
 }
 .welcome > div:first-child {
-  font: 700 22px/26px var(--mono);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 26px;
   gap: 12px;
   margin: 0 0 20px;
 }
 .welcome small {
   display: block;
-  font: 11px/15px var(--mono);
+  font-size: var(--caption-size);
+  font-variant-numeric: tabular-nums;
+  line-height: 15px;
   color: var(--muted);
 }
 .pilite-chat .welcome button.pill {

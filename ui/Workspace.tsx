@@ -462,7 +462,7 @@ function Browser({ root, onOpen, onMention, busy, onWorktree, onBranch, onIndexE
                     void (tree ? gitAction('openWorktree', tree.path) : gitAction('switchBranch', name))
                   }
                 >
-                  <Icon name="branch" size={13} />
+                  <Icon name="branch" />
                   <span>{name}</span>
                   <small>{current ? t('当前分支') : tree ? t('打开工作树') : track}</small>
                 </button>
@@ -477,7 +477,7 @@ function Browser({ root, onOpen, onMention, busy, onWorktree, onBranch, onIndexE
               disabled={locked || tree.current || !onWorktree}
               onClick={() => void gitAction('openWorktree', tree.path)}
             >
-              <Icon name="folder" size={13} />
+              <Icon name="folder" />
               <span>{tree.name}</span>
               <small>{tree.path}</small>
             </button>
@@ -590,7 +590,7 @@ function Browser({ root, onOpen, onMention, busy, onWorktree, onBranch, onIndexE
             {mark && <b data-mark={mark}>{mark}</b>}
           </button>
           <div className="ws-row-actions">
-            <Tool name="mentionPath" size={21} label="将路径插入聊天" click={() => mention(row)} />
+            <Tool name="mention" label="将路径插入聊天" click={() => mention(row)} />
             <Tool name="more" label="更多操作" click={(e) => setMenu({ row, ...position(e) })} />
           </div>
         </div>

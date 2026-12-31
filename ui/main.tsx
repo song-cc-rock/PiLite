@@ -14,8 +14,8 @@ import Sidebar, { type Project, byPin, insert, projectName } from './Sidebar'
 import Workspace, { WorkspaceActions, FilePane } from './Workspace'
 import Chat from './Chat'
 import SettingsPanel, { defaultSettings } from './Settings'
-import { notify } from './workspaceShared'
-import { hasPendingFiles } from './workspaceDocument'
+import { kind, notify } from './workspaceShared'
+import { hasFileDraft, hasPendingFiles } from './workspaceDocument'
 import { exitGuard } from './exitGuard'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
 import logo from '../assets/Pi.svg'
@@ -23,6 +23,12 @@ import { version } from '../package.json'
 import { dependencies as runtimeDependencies } from '../agent/package.json'
 
 const Terminal = lazy(() => import('./Terminal'))
+// NUL cannot occur in a real file path.
+const terminalPrefix = '\0terminal:'
+const isTerminal = (file: string) => file.startsWith(terminalPrefix)
+function revealTab(el: HTMLDivElement | null) {
+  el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+}
 const native = isTauri() ? getCurrentWindow() : undefined
 async function alertUser(settings: Settings, title: string, kind: 'notifyComplete' | 'notifyInput') {
   if (!native || !settings.notifications || !settings[kind] || (await native.isFocused())) return
@@ -249,28 +255,59 @@ export function App({ initial }: { initial: Settings }) {
     [fileWidth, resize] = stored('fileWidth', 480),
     [filesHeight, height] = stored('filesHeight', 248)
   const [tree, expand] = stored('tree', true),
-    [files, showFiles] = useState(false),
-    [termHeight, setTerm] = stored('termHeight', 250)
-  const [documents, storeDocs] = useState(new Map<string, { path: string; tabs: string[] }>())
-  const [terminals, storeTerms] = useState(new Set<string>())
-  const { path, tabs } = documents.get(root) ?? { path: '', tabs: [] },
-    terminal = terminals.has(root)
-  function term(value: boolean) {
-    storeTerms((old) => {
-      const next = new Set(old)
-      if (value) next.add(root)
-      else next.delete(root)
-      return next
-    })
+    [files, showFiles] = useState(false)
+  const [documents, storeDocs] = useState(new Map<string, { path: string; tabs: string[]; confirm?: boolean }>())
+  const { path, tabs, confirm } = documents.get(root) ?? { path: '', tabs: [] }
+  const terminal = isTerminal(path)
+  function open(file: string, confirm = false) {
+    // A branch switch closes files, not live shells.
+    const next = file ? [...new Set([...tabs, file])] : tabs.filter(isTerminal)
+    storeDocs((old) => new Map(old).set(root, { path: file || next[0] || '', tabs: next, confirm }))
   }
-  function open(file: string) {
-    const next = file ? [...new Set([...tabs, file])] : []
-    storeDocs((old) => new Map(old).set(root, { path: file, tabs: next }))
+  function addTerminal() {
+    const last = Math.max(0, ...tabs.filter(isTerminal).map((id) => Number(id.slice(terminalPrefix.length))))
+    open(terminalPrefix + (last + 1))
   }
-  function closeFile() {
-    const next = tabs.filter((x) => x !== path)
-    storeDocs((old) =>
-      new Map(old).set(root, { path: next[Math.min(tabs.indexOf(path), next.length - 1)] || '', tabs: next }),
+  function showTerminal() {
+    const existing = tabs.find(isTerminal)
+    if (!existing) addTerminal()
+    else if (!terminal) open(existing)
+  }
+  function closeFile(file: string) {
+    if (file !== path && !isTerminal(file) && hasFileDraft(root, file)) return open(file, true)
+    const next = tabs.filter((x) => x !== file)
+    const selected = file === path ? next[Math.min(tabs.indexOf(file), next.length - 1)] || '' : path
+    storeDocs((old) => new Map(old).set(root, { path: selected, tabs: next }))
+  }
+  function renderTabs(close: () => void, dirty = false, saving = false) {
+    return (
+      <div className="file-tabs">
+        {tabs.map((file) => {
+          const active = file === path
+          const shell = isTerminal(file)
+          const number = shell ? file.slice(terminalPrefix.length) : ''
+          const label = shell ? t('终端') + (number === '1' ? '' : ` ${number}`) : file.split(/[\\/]/).at(-1)
+          const modified = active ? dirty : !shell && hasFileDraft(root, file)
+          return (
+            <div className="file-tab" key={file} data-active={active} ref={active ? revealTab : undefined}>
+              <button title={shell ? root : file} aria-pressed={active} onClick={() => open(file)}>
+                <Icon name={shell ? 'terminal' : kind(file)} />
+                <span>{label}</span>
+                {modified && <b title={t('有未保存的修改')}>●</b>}
+              </button>
+              <button
+                className="tab-close"
+                title={t('关闭')}
+                aria-label={`${t('关闭')} ${label}`}
+                disabled={active && saving}
+                onClick={active ? close : () => closeFile(file)}
+              >
+                <Icon name="close" size={12} />
+              </button>
+            </div>
+          )
+        })}
+      </div>
     )
   }
   const [filter, search] = useState<string>(),
@@ -435,7 +472,10 @@ export function App({ initial }: { initial: Settings }) {
           settings('general')
           break
         case '`':
-          if (root) term(!terminal)
+          if (root) {
+            if (terminal) closeFile(path)
+            else showTerminal()
+          }
           break
         default:
           return
@@ -473,7 +513,7 @@ export function App({ initial }: { initial: Settings }) {
     busy: rows.some((x) => x.root === root && (busy.has(x.id) || connecting.has(x.id) || pending.has(x.id))),
     onWorktree: start,
     onOpen: open,
-    onTerminal: () => term(true),
+    onTerminal: showTerminal,
     onMention: (p: string) => insert(p.includes(' ') ? `@"${p}" ` : `@${p} `),
   }
   const showTree = !!root && (!s.filesTab || files)
@@ -699,53 +739,37 @@ export function App({ initial }: { initial: Settings }) {
                 />
               </div>
             ))}
-          {[...terminals].map((project) => (
-            <div className="term-host" hidden={root !== project} key={project} style={{ height: termHeight }}>
-              <Divider
-                reverse
-                row
-                value={termHeight}
-                reset={250}
-                onChange={(n) => setTerm(Math.max(110, Math.min(innerHeight - 240, n)))}
-              />
-              <Suspense fallback={t('终端正在启动')}>
-                <Terminal
-                  active={root === project}
-                  root={project}
-                  onClose={() =>
-                    storeTerms((old) => {
-                      const next = new Set(old)
-                      next.delete(project)
-                      return next
-                    })
-                  }
-                />
-              </Suspense>
-            </div>
-          ))}
         </main>
-        {root && path && (
-          <div className="document-host" style={{ width: fileWidth }}>
-            <Divider
-              reverse
-              value={fileWidth}
-              reset={480}
-              onChange={(n) =>
-                resize(Math.max(260, Math.min(innerWidth - (visible ? sideWidth : 0) - 320, n)))
-              }
+        <div className="document-host" hidden={!root || !path} style={{ width: fileWidth }}>
+          <Divider
+            reverse
+            value={fileWidth}
+            reset={480}
+            onChange={(n) => resize(Math.max(260, Math.min(innerWidth - (visible ? sideWidth : 0) - 320, n)))}
+          />
+          {terminal ? renderTabs(() => closeFile(path)) : path && (
+            <FilePane
+              root={root}
+              path={path}
+              onClose={() => closeFile(path)}
+              confirmOnOpen={confirm}
+              renderTabs={renderTabs}
             />
-            {tabs.length > 1 && (
-              <div className="file-tabs">
-                {tabs.map((file) => (
-                  <button key={file} title={file} aria-pressed={file === path} onClick={() => open(file)}>
-                    {file.split(/[\\/]/).at(-1)}
-                  </button>
-                ))}
-              </div>
-            )}
-            <FilePane root={root} path={path} onClose={closeFile} />
-          </div>
-        )}
+          )}
+          {/* Keep PTYs mounted when a different file or project is selected. */}
+          {[...documents].flatMap(([project, dock]) =>
+            dock.tabs.filter(isTerminal).map((id) => {
+              const active = root === project && path === id
+              return (
+                <div className="term-host" hidden={!active} key={project + id}>
+                  <Suspense fallback={t('终端正在启动')}>
+                    <Terminal active={active} root={project} add={addTerminal} />
+                  </Suspense>
+                </div>
+              )
+            }),
+          )}
+        </div>
       </div>
       {tab && (
         <SettingsPanel
