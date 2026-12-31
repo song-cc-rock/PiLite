@@ -19,6 +19,39 @@ if (english) {
   viewer.querySelector('button').setAttribute('aria-label', 'Close')
 }
 
+// 发布时会移除缺失的安装包，只有两种架构都可用时才显示下拉框。
+for (const [key, system] of [['win', 'Windows'], ['macos', 'macOS']]) {
+  const links = document.querySelectorAll(`a[data-download^="${key}-"]`)
+  if (links.length < 2) continue
+
+  const group = document.createElement('div')
+  group.className = key === 'win' ? 'button split primary' : 'button split'
+  const download = document.createElement('a')
+  download.className = 'download'
+  download.textContent = system
+  const picker = document.createElement('label')
+  const select = document.createElement('select')
+  select.setAttribute('aria-label', english ? `${system} architecture` : `${system} 处理器架构`)
+  links[0].before(group)
+  links.forEach(link => {
+    const arch = link.dataset.download.endsWith('arm64') ? 'ARM64' : 'x64'
+    const chip = link.textContent.replace(system + ' ', '')
+    select.add(new Option(key === 'macos' ? `${arch} (${chip})` : arch, arch))
+    link.remove()
+  })
+  picker.append(select)
+  group.append(download, picker)
+  function updateDownload() {
+    const link = links[select.selectedIndex]
+    download.href = link.href
+    download.dataset.download = link.dataset.download
+    download.setAttribute('aria-label', `${english ? 'Download' : '下载'} ${system} ${select.selectedOptions[0].text}`)
+    picker.dataset.arch = select.value
+  }
+  select.addEventListener('change', updateDownload)
+  updateDownload()
+}
+
 const captions = english ? [
   'Projects, conversations and files in a single window. Select a view or click the screenshot to zoom.',
   'Find recent conversations grouped by project.',
