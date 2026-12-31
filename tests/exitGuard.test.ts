@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, test, vi } from 'vitest'
-import { exitGuard } from '../src/exitGuard'
+import { exitGuard } from '../ui/exitGuard'
 
 const all = { running: true, drafts: true, dirty: true }
 test.each([1, 2, 3])('H03 cancel at step %i preserves the pending work and allows retry', async (stopAt) => {

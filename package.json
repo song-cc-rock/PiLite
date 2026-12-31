@@ -6,9 +6,9 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
     "build": "tsc --noEmit && vite build",
-    "resources": "node scripts/prepare-runtime.mjs",
+    "resources": "node src-tauri/prepare-runtime.mjs",
     "test": "vitest run tests",
-    "test:runtime": "node scripts/runtime-test.mjs",
+    "test:runtime": "node tests/pi.mjs --packaged",
     "tauri": "tauri"
   },
   "dependencies": {

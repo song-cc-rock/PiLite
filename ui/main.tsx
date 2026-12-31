@@ -22,7 +22,7 @@ import { exitGuard } from './exitGuard'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
 import logo from '../assets/Pi.svg'
 import { version } from '../package.json'
-import { dependencies as runtimeDependencies } from '../runtime/package.json'
+import { dependencies as runtimeDependencies } from '../src-tauri/agent/package.json'
 
 const native = isTauri() ? getCurrentWindow() : undefined
 async function alertUser(settings: Settings, title: string, kind: 'notifyComplete' | 'notifyInput') {

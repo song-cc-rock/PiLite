@@ -12,8 +12,8 @@ import { fileURLToPath } from 'node:url'
 import { basename, dirname, join } from 'node:path'
 
 // Always package the target runner's Node and native modules, never the developer's node_modules.
-const source = fileURLToPath(new URL('../runtime/', import.meta.url))
-const dest = fileURLToPath(new URL('../src-tauri/runtime/', import.meta.url))
+const source = fileURLToPath(new URL('./agent/', import.meta.url))
+const dest = fileURLToPath(new URL('./runtime/', import.meta.url))
 const assets = fileURLToPath(new URL('../assets/', import.meta.url))
 const node = process.execPath,
   npm = process.env.npm_execpath

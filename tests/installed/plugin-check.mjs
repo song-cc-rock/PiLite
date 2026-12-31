@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 
+await import('./dependencies.mjs')
 const runtime = dirname(process.execPath)
 const cli = join(runtime, 'npm-cli/bin/npm-cli.js')
 const tar = createRequire(cli)('tar')
@@ -100,6 +101,8 @@ try {
   const installed = await install(`npm:${meta.name}@${meta.version}`)
   assert(downloaded)
   assert.equal(installed.Version, meta.version)
+  assert.equal(installed.Name, meta.name)
+  assert(installed.Root.startsWith(slot))
   assert.equal(installed.Extensions.length, 1)
   assert(existsSync(installed.Extensions[0]))
   const global = { ...installed, Enabled: true, Id: '1'.repeat(32) }

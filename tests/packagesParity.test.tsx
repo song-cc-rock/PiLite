@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import SettingsPanel, { defaultSettings } from '../src/Settings'
-import type { Settings } from '../src/types'
+import SettingsPanel, { defaultSettings } from '../ui/Settings'
+import type { Settings } from '../ui/types'
 
 const { invoke, ask, open } = vi.hoisted(() => ({ invoke: vi.fn(), ask: vi.fn(), open: vi.fn() }))
 vi.mock('@tauri-apps/api/core', () => ({ invoke }))

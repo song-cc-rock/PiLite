@@ -21,7 +21,8 @@ function Measure-Landmarks([string]$prefix) {
     return @{width=$welcome.Width; height=$welcome.Height; sendTop=$send[0]; panelTop=$top; title=$settings.GetPixel(5,8).R; shade=$settings.GetPixel(5,75).R}
   } finally { $welcome.Dispose(); $settings.Dispose() }
 }
-$reference = Measure-Landmarks 'wpf-'
+# Frozen WPF v0.2.34, 96 DPI, Actions run 52881643980 (comparison.json).
+$reference = @{ width=1028; height=779; sendTop=438; panelTop=83; title=245; shade=152 }
 $candidate = Measure-Landmarks ''
 @{ reference=$reference; candidate=$candidate } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $Evidence 'comparison.json')
 foreach ($key in $reference.Keys) {

@@ -7,8 +7,8 @@ import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { rpc, subscribe } from '../src/rpc'
-import { ChatRuntime, type Props } from '../src/chatRuntime'
+import { rpc, subscribe } from '../ui/rpc'
+import { ChatRuntime, type Props } from '../ui/chatRuntime'
 
 const bridge = vi.hoisted(() => ({ listen: vi.fn(), invoke: vi.fn() }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: bridge.listen }))
@@ -465,7 +465,7 @@ test.each([true, false])('D08 sync both queue modes (all=%s), stop one Agent wit
   expect(writes.some((c) => c.type === 'abort')).toBe(false)
 })
 
-// Opt in after installing runtime/ dependencies. No user config, external providers or real tool execution.
+// Opt in after installing src-tauri/agent/ dependencies. No user config, external providers or real tool execution.
 test.runIf(process.env.PILITE_CHAT_CHILD === '1')(
   'isolated Node Pi child with loopback SSE and a denied write',
   async () => {
@@ -513,7 +513,7 @@ test.runIf(process.env.PILITE_CHAT_CHILD === '1')(
     await once(server, 'listening')
     const address = server.address()
     if (!address || typeof address === 'string') throw Error('missing port')
-    const runtime = process.env.PILITE_TEST_RUNTIME || resolve('runtime')
+    const runtime = process.env.PILITE_TEST_RUNTIME || resolve('src-tauri/agent')
     const node = process.env.PILITE_TEST_RUNTIME
       ? join(runtime, process.platform === 'win32' ? 'node.exe' : 'node')
       : process.execPath

@@ -2,14 +2,14 @@
 import { useState, type ComponentProps } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { act, cleanup, render, fireEvent, screen, waitFor } from '@testing-library/react'
-import Sidebar from '../src/Sidebar'
-import type { Session } from '../src/types'
+import Sidebar from '../ui/Sidebar'
+import type { Session } from '../ui/types'
 
 const { ask, invoke, stop } = vi.hoisted(() => ({ ask: vi.fn(), invoke: vi.fn(), stop: vi.fn() }))
 vi.mock('@tauri-apps/api/core', () => ({ invoke }))
 vi.mock('@tauri-apps/plugin-dialog', () => ({ ask }))
 vi.mock('@tauri-apps/plugin-opener', () => ({ revealItemInDir: vi.fn() }))
-vi.mock('../src/rpc', () => ({ stop }))
+vi.mock('../ui/rpc', () => ({ stop }))
 beforeEach(() => {
   document.documentElement.lang = 'zh-CN'
   vi.resetAllMocks()

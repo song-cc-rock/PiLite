@@ -1,6 +1,24 @@
-# PiLite 桌面端行为对照清单：WPF v0.2.34 → Rust / Tauri / React
+# PiLite 开发与验收
 
-基准：Git 标签 `v0.2.34`（`40ab66f00432777d05d6d420822f0d0143a4e74c`）的 `README.md`、`src/` 和 `tests/`。可用 `git show v0.2.34:src/Sidebar.cs` 等命令复查，不以当前分支的同名文件代替。下文箭头左侧为该标签源码，右侧为检查时的 `src/`；Rust 文件位于 `src-tauri/src/`。
+在仓库根目录使用 Node 24、Rust stable 和目标平台的 Tauri 2 构建工具。Windows 需要 MSVC、Windows SDK 和 WebView2；Apple Silicon 需要 Xcode 命令行工具。
+
+```sh
+npm ci
+npm run resources
+npm run build
+npm test
+cargo test --locked --manifest-path src-tauri/Cargo.toml
+npm run test:runtime   # Windows 离线 Pi 验收
+npm run tauri -- dev
+```
+
+`ui/` 是 React 界面，`src-tauri/` 包含 Rust 后端和 `agent/` 下的 Pi 源码。修改 Agent 后重新执行 `npm run resources`，不要编辑自动生成的 `src-tauri/runtime/`。新客户端使用独立数据目录，不自动迁移旧会话。
+
+本地打包：Windows 使用 `npm run tauri -- build --bundles nsis`，Apple Silicon 使用 `npm run tauri -- build --bundles dmg`。`release.yml` 在推送 main 或手动运行分支时生成双端候选并验收，正式标签只发布同一 main 提交最近成功的安装包（保留 7 天），不重新构建。Mac 分发须配置 `APPLE_CERTIFICATE`、`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`、`APPLE_ID`、`APPLE_PASSWORD` 和 `APPLE_TEAM_ID`，通过签名、Gatekeeper 及公证检查。
+
+## 桌面端行为对照清单：WPF v0.2.34 → Rust / Tauri / React
+
+基准：Git 标签 `v0.2.34`（`40ab66f00432777d05d6d420822f0d0143a4e74c`）的 `README.md`、`src/` 和 `tests/`。可用 `git show v0.2.34:src/Sidebar.cs` 等命令复查，不以当前分支的同名文件代替。下文箭头左侧为该标签源码，右侧为 `ui/`；Rust 文件位于 `src-tauri/src/`。
 
 **以整项端到端验收为准。** 空框是待执行用例，不表示新版已有该能力，也不表示完全没做过模块测试。`tests/shell.test.tsx` 覆盖设置、侧栏和快捷键，Rust 测试覆盖文件和会话处理，`npm run test:runtime` 在 Windows 上验证离线 Pi 协议；这些都不等价于两端截图和实际交互对照。用户允许不迁移本地历史，因此 B08 的旧数据导入不是发布要求，但必须避免删除原文件。
 
@@ -18,8 +36,8 @@ Windows 本地 `cargo test --locked --manifest-path src-tauri/Cargo.toml` 21 项
 | E02、E03、E06 | `tests/chatParity.test.tsx`，Markdown、代码复制与滚动、跨轮工具 ID、遮蔽内容、费用和压缩 | 实际模型计费、原生窗口交互 |
 | G03 | `PILITE_LIVE_OAUTH=all npx vitest run tests/oauth.live.test.mjs`（显式联网），OpenAI/Anthropic/Copilot/Kimi 启动后取消，端口冲突与强制终止，共 6 项；未提交授权码 | 真实账号授权、刷新及推理 |
 | G04 | `tests/providerParity.test.ts`，禁止跨地址沿用密钥或请求头、重复名称、控制字符、非法协议 | 系统凭据丢失、真实账号续期 |
-| G08–G09 | `scripts/plugin-check.mjs`，从空 PATH 环境通过临时回环仓库安装固定版本、禁止安装脚本，发现本地技能、项目覆盖、工具冲突和移除 | 真实外部市场及 Git 插件、更新提示、已授权扩展执行 |
-| G08–G09 | `tests/packagesParity.test.tsx` 模拟界面及设置重开；可选 `src-tauri/runtime/node scripts/registry-check.mjs`（Windows 使用 `node.exe`）在隔离目录通过公开 npm 安装 incitaciones 0.14.0、0.14.1，核对完整性、切换活动版本、禁用和从清单移除 | 不执行下载的扩展代码；不等价于完整客户端在线操作 |
+| G08–G09 | `tests/installed/plugin-check.mjs`，从空 PATH 环境通过临时回环仓库安装固定版本、禁止安装脚本，发现本地技能、项目覆盖、工具冲突和移除 | 真实外部市场及 Git 插件、更新提示、已授权扩展执行 |
+| G08–G09 | `tests/packagesParity.test.tsx` 模拟界面及设置重开；可选 `src-tauri/runtime/node tests/installed/registry-check.mjs`（Windows 使用 `node.exe`）在隔离目录通过公开 npm 安装 incitaciones 0.14.0、0.14.1，核对完整性、切换活动版本、禁用和从清单移除 | 不执行下载的扩展代码；不等价于完整客户端在线操作 |
 | H02–H03 | `tests/exitGuard.test.ts`、`tests/chatRuntime.test.ts`，退出逐步取消、重复退出、停止或失败不报成功、队列完成只通知一次 | 托盘不可用、窗口隐藏、原生退出确认及子进程清理 |
 | E04–E05 | `tests/markdownLinks.test.tsx`，CodeMirror 行列定位、相对路径、协议过滤、外部文件再次选择确认 | 原生打开与系统文件管理器 |
 | F01、F04–F06、F08–F09 | `workspace.rs`，临时仓库真实 Git 变更、分支切换、工作树、未提交保护、另存冲突、无 Git 读取 | macOS、原生菜单与文件选择器 |
@@ -27,7 +45,7 @@ Windows 本地 `cargo test --locked --manifest-path src-tauri/Cargo.toml` 21 项
 
 前一轮 `beb1c27` [双端安装检查](https://github.com/song-cc-rock/PiLite/actions/runs/52755892614)通过。Windows 实际安装、加密设置、模拟聊天、切回历史与原版截图：1028×779 下发送按钮和设置顶边均相差 2px，遮罩颜色一致。Mac 挂载 DMG 后启动并执行内置 Node、PTY 测试。这些结论仅对应该提交，不是新提交的验证结果。
 
-Windows 安装验收脚本：`scripts/installed-check.mjs`；WPF 对照：`scripts/Baseline.cs` 仅注入独立的原版源码副本。原生窗口截图和 WebView 截图必须核对视口和 DPI 后才能比较。H05–H06 的客户端更新器不能用 GitHub 发布工作流代替。
+Windows 安装验收脚本：`tests/installed/installed-check.mjs`；`tests/installed/compare-layout.ps1` 使用 [原版 96 DPI 测量值](https://github.com/song-cc-rock/PiLite/actions/runs/52881643980)，不再重复构建 WPF。原生窗口截图和 WebView 截图必须核对视口和 DPI 后才能比较。H05–H06 的客户端更新器不能用 GitHub 发布工作流代替。
 
 ## 复测条件与记录
 

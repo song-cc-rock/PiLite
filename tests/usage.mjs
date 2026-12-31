@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { queryUsage } from "../runtime/usage.mjs"
+import { queryUsage } from "../src-tauri/agent/usage.mjs"
 
 // SDK 和请求均使用替身，测试不读取本地凭据或访问网络。
 const hosts = { deepseek: "api.deepseek.com", openrouter: "openrouter.ai", "minimax-cn": "api.minimaxi.com", "kimi-coding": "api.kimi.com" }

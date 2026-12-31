@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { Answer, Metrics, parseMessage, Transcript, UsagePanel, type Stats } from '../src/chatMessages'
-import { ChatRuntime } from '../src/chatRuntime'
-import { rpc, subscribe } from '../src/rpc'
-import type { Settings } from '../src/types'
+import { Answer, Metrics, parseMessage, Transcript, UsagePanel, type Stats } from '../ui/chatMessages'
+import { ChatRuntime } from '../ui/chatRuntime'
+import { rpc, subscribe } from '../ui/rpc'
+import type { Settings } from '../ui/types'
 
-vi.mock('../src/rpc', () => ({ rpc: vi.fn(), subscribe: vi.fn(), stop: async () => {} }))
+vi.mock('../ui/rpc', () => ({ rpc: vi.fn(), subscribe: vi.fn(), stop: async () => {} }))
 const settings = {
   theme: '', face: '', mono: '', language: '', size: 14, width: 600, tools: [], webTools: [], approval: 'ask',
   showInput: true, showOutput: true, showCache: true, showCost: true, showContext: true,

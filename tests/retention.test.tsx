@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { defaultSettings } from '../src/Settings'
-import type { Session } from '../src/types'
-import { App } from '../src/main'
+import { defaultSettings } from '../ui/Settings'
+import type { Session } from '../ui/types'
+import { App } from '../ui/main'
 
 const { modified, recycle } = vi.hoisted(() => ({ modified: vi.fn(), recycle: vi.fn() }))
 vi.mock('@tauri-apps/api/core', async (original) => ({
@@ -19,14 +19,14 @@ vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({ onResized: async () => () => {} }),
 }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
-vi.mock('../src/theme', () => ({ apply: () => {} }))
-vi.mock('../src/Terminal', () => ({ default: () => null }))
-vi.mock('../src/Chat', () => ({
+vi.mock('../ui/theme', () => ({ apply: () => {} }))
+vi.mock('../ui/Terminal', () => ({ default: () => null }))
+vi.mock('../ui/Chat', () => ({
   default: ({ onBusy }: { onBusy: (busy: boolean) => void }) => (
     <button onClick={() => onBusy(true)}>run</button>
   ),
 }))
-vi.mock('../src/Sidebar', () => ({
+vi.mock('../ui/Sidebar', () => ({
   projectName: () => '',
   default: ({ sessions, select }: { sessions: Session[]; select: (row: Session) => void }) =>
     sessions.map((row) => (

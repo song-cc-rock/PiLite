@@ -8,7 +8,7 @@ import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
 import { createServer } from 'node:http'
 
-const runtime = resolve(process.argv[2] || 'runtime')
+const runtime = resolve(process.argv[2] || 'src-tauri/agent')
 const {activePlugins, install} = await import(pathToFileURL(join(runtime,'plugins.mjs')))
 const home = mkdtempSync(join(tmpdir(),'pilite plugins '))
 const cwd = join(home, 'project'), pkg = join(home, 'plugin'), index = join(home, 'plugins.json')

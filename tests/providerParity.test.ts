@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { edit, parseProvider } from '../src/settingsModels'
+import { edit, parseProvider } from '../ui/settingsModels'
 
 const sample = {
   ...edit(),

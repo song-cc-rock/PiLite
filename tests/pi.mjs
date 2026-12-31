@@ -7,7 +7,14 @@ import { tmpdir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { createInterface } from "node:readline"
 
-const runtime = resolve(import.meta.dirname, "../runtime")
+import { pathToFileURL } from 'node:url'
+
+const runtime = process.argv.includes('--installed') ? dirname(process.execPath) : resolve(import.meta.dirname, '../src-tauri/agent')
+if (process.argv.includes('--packaged')) {
+  const node = resolve(import.meta.dirname, '../src-tauri/runtime', process.platform === 'win32' ? 'node.exe' : 'node')
+  execFileSync(node, [import.meta.filename, '--installed'], { stdio: 'inherit', timeout: 120000 })
+  process.exit(0)
+}
 const temp = resolve(tmpdir())
 const cwd = mkdtempSync(join(temp, "pilite-pi-"))
 const target = join(cwd, "禁止写入.txt")
@@ -35,7 +42,7 @@ async function checkApprovals() {
   delete process.env.PILITE_WINDOWS
   for (const mode of ["ask", "auto", "full", "unknown"]) {
     process.env.PILITE_APPROVAL = mode
-    const { default: approval } = await import("../runtime/approval.mjs?mode=" + mode)
+    const { default: approval } = await import(pathToFileURL(join(runtime, 'approval.mjs')).href + '?mode=' + mode)
     assert.equal(process.env.PILITE_APPROVAL, undefined)
     let call
     approval({ on: (name, handler) => { if (name === "tool_call") call = handler } })

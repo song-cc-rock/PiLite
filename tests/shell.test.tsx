@@ -1,18 +1,18 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { cleanup, render, fireEvent, screen } from '@testing-library/react'
-import { defaultSettings } from '../src/Settings'
-import type { Session } from '../src/types'
-import Sidebar from '../src/Sidebar'
+import { defaultSettings } from '../ui/Settings'
+import type { Session } from '../ui/types'
+import Sidebar from '../ui/Sidebar'
 
-vi.mock('../src/rpc', () => ({
+vi.mock('../ui/rpc', () => ({
   subscribe: () => () => {},
   stop: async () => {},
   rpc: async () => {
     throw Error('offline')
   },
 }))
-vi.mock('../src/Terminal', () => ({ default: () => null }))
+vi.mock('../ui/Terminal', () => ({ default: () => null }))
 vi.mock('@tauri-apps/api/core', async (original) => ({
   ...(await original<object>()),
   isTauri: () => false,
@@ -34,7 +34,7 @@ afterEach(() => {
   localStorage.clear()
 })
 test('welcome, settings theme preview and discard, navigation and search', async () => {
-  const { App } = await import('../src/main')
+  const { App } = await import('../ui/main')
   render(<App initial={defaultSettings} />)
   expect(screen.getByText('选择项目')).toBeTruthy()
   fireEvent.click(screen.getByText('设置'))

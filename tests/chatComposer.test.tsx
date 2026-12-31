@@ -2,10 +2,10 @@
 import type { ComponentProps } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import Chat from '../src/Chat'
-import { Composer, draftFor, DraftSlot, prepare } from '../src/chatComposer'
-import { fileSuggestions } from '../src/chatInput'
-import { parseMessage, userMessage } from '../src/chatMessages'
+import Chat from '../ui/Chat'
+import { Composer, draftFor, DraftSlot, prepare } from '../ui/chatComposer'
+import { fileSuggestions } from '../ui/chatInput'
+import { parseMessage, userMessage } from '../ui/chatMessages'
 
 vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
 const native = vi.hoisted(() => ({ invoke: vi.fn(), open: vi.fn() }))

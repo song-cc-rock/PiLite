@@ -26,7 +26,7 @@ execFileSync(join(nsis, installer), ['/S', '/D=' + join(dir, 'client')], {
   windowsVerbatimArguments: true,
 })
 assert(existsSync(exe), 'Installer did not create the app')
-execFileSync(join(dir, 'client', 'runtime', 'node.exe'), [resolve('scripts/plugin-check.mjs')], {
+execFileSync(join(dir, 'client', 'runtime', 'node.exe'), [join(import.meta.dirname, 'plugin-check.mjs')], {
   timeout: 120000,
   stdio: 'inherit',
 })
@@ -84,7 +84,7 @@ function diagnose() {
       '-NoProfile',
       '-NonInteractive',
       '-File',
-      resolve('scripts/window-evidence.ps1'),
+      join(import.meta.dirname, 'window-evidence.ps1'),
       String(child.pid),
       join(evidence, 'installed.png'),
     ],
@@ -124,7 +124,7 @@ try {
         '-NoProfile',
         '-NonInteractive',
         '-File',
-        resolve('scripts/native-check.ps1'),
+        join(import.meta.dirname, 'native-check.ps1'),
         String(child.pid),
         evidence,
       ],
@@ -281,7 +281,7 @@ execFileSync(join(nsis, installer), ['/S', '/UPDATE', '/R', '/D=' + installDir],
 })
 execFileSync(
   'powershell.exe',
-  ['-NoProfile', '-NonInteractive', '-File', resolve('scripts/restart-check.ps1'), exe, evidence],
+  ['-NoProfile', '-NonInteractive', '-File', join(import.meta.dirname, 'restart-check.ps1'), exe, evidence],
   {
     timeout: 65000,
     stdio: 'inherit',

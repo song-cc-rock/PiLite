@@ -1,13 +1,13 @@
 import { expect, test } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
-import icons from '../src/icons.json'
-import desktop from '../src/desktop-labels.json'
-import labels from '../src/labels.json'
-import palettes from '../src/palettes.json'
+import icons from '../ui/icons.json'
+import desktop from '../ui/desktop-labels.json'
+import labels from '../ui/labels.json'
+import palettes from '../ui/palettes.json'
 
-const sources = readdirSync('src')
+const sources = readdirSync('ui')
   .filter((name) => /\.tsx?$/.test(name))
-  .map((name) => readFileSync('src/' + name, 'utf8'))
+  .map((name) => readFileSync('ui/' + name, 'utf8'))
   .join('\n')
 test('static Chinese labels used by the desktop resolve in both secondary languages', () => {
   const all: Record<string, string[]> = { ...labels, ...desktop }

@@ -4,10 +4,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { invoke } from '@tauri-apps/api/core'
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 import { EditorView } from '@uiw/react-codemirror'
-import { parseLink, resolveLink } from '../src/linkTarget'
-import { LinkBase } from '../src/markdownLinks'
-import { Answer } from '../src/chatMessages'
-import Workspace, { FilePane } from '../src/Workspace'
+import { parseLink, resolveLink } from '../ui/linkTarget'
+import { LinkBase } from '../ui/markdownLinks'
+import { Answer } from '../ui/chatMessages'
+import Workspace, { FilePane } from '../ui/Workspace'
 import { useState } from 'react'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))

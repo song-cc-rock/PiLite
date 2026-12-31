@@ -32,14 +32,17 @@ jobs:
           cache: npm
           cache-dependency-path: |
             package-lock.json
-            runtime/package-lock.json
+            src-tauri/agent/package-lock.json
       - run: node -e "if(process.arch!=='${{ matrix.arch }}')throw Error('wrong Node architecture')"
       - run: rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: src-tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
-      - id: bundle
-        if: runner.os == 'Windows'
+      - if: runner.os == 'Windows'
         run: npm run tauri -- build --bundles nsis --no-sign
       - name: Build macOS DMG (sign only on main with complete Apple credentials)
         if: runner.os == 'macOS'
@@ -52,39 +55,31 @@ jobs:
           APPLE_TEAM_ID: ${{ github.ref == 'refs/heads/main' && secrets.APPLE_TEAM_ID || '' }}
         run: |
           if [[ -n "$APPLE_CERTIFICATE" && -n "$APPLE_SIGNING_IDENTITY" && -n "$APPLE_ID" && -n "$APPLE_PASSWORD" && -n "$APPLE_TEAM_ID" ]]; then
-            npm run tauri -- build --bundles dmg
+            npm run tauri -- build --bundles app
           else
             unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
-            npm run tauri -- build --bundles dmg --no-sign
+            npm run tauri -- build --bundles app --no-sign
           fi
+      - name: Create compressed DMG directly from the app and Applications link
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          cd src-tauri/target/release/bundle
+          version=$(plutil -extract CFBundleShortVersionString raw -o - macos/PiLite.app/Contents/Info.plist)
+          mkdir dmg stage
+          mv macos/PiLite.app stage/
+          ln -s /Applications stage/Applications
+          hdiutil create -volname PiLite -fs HFS+ -format UDZO -srcfolder stage "dmg/PiLite_${version}_aarch64.dmg"
       - name: Windows installed client and offline agent
         if: runner.os == 'Windows'
         run: |
           npm run test:runtime
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node scripts/installed-check.mjs
-      - name: Check out the immutable WPF v0.2.34 visual reference
-        if: '!cancelled() && runner.os == ''Windows'' && steps.bundle.outcome == ''success'''
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: 40ab66f00432777d05d6d420822f0d0143a4e74c
-          path: wpf-reference
-          persist-credentials: false
-      - name: Render original welcome and settings at 96 DPI
-        if: '!cancelled() && runner.os == ''Windows'' && steps.bundle.outcome == ''success'''
-        timeout-minutes: 5
-        run: |
-          $env:PILITE_REFERENCE_DIR = (New-Item -ItemType Directory -Force qa-output).FullName
-          Copy-Item scripts/Baseline.cs ./wpf-reference/src/
-          dotnet build ./wpf-reference/src/PiLite.csproj -c Release -p:Version=0.2.34
+          node tests/installed/installed-check.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $app = Start-Process ./wpf-reference/src/bin/Release/net10.0-windows/PiLite.exe -PassThru
-          if (!$app.WaitForExit(40000)) { $app.Kill(); throw 'WPF capture timed out' }
-          if ($app.ExitCode -ne 0) { throw 'WPF capture failed' }
-          Get-Content qa-output/wpf-layout.json
-          if (Test-Path qa-output/settings.png) {
-            ./scripts/compare-layout.ps1 -Evidence $env:PILITE_REFERENCE_DIR
-          } elseif (Test-Path qa-output/welcome.png) { throw 'Missing settings capture' }
+          if (Test-Path qa-output/welcome.png) {
+            ./tests/installed/compare-layout.ps1 -Evidence (Resolve-Path qa-output).Path
+          }
       - name: Inspect actual macOS DMG contents
         if: runner.os == 'macOS'
         run: |
@@ -123,7 +118,7 @@ jobs:
           test -x "$node_path"
           "$node_path" -e 'if(process.arch!=="arm64")process.exit(1)'
           "$node_path" --check "$app/Resources/runtime/session.mjs"
-          "$node_path" scripts/plugin-check.mjs
+          "$node_path" tests/installed/plugin-check.mjs
           PILITE_CHAT_CHILD=1 PILITE_TEST_RUNTIME="$app/Resources/runtime" npm test -- tests/chatRuntime.test.ts
           # Launch the installed client, not a development binary. Require the
           # WebView to invoke initialize() on first launch and the process to stay up.
@@ -149,6 +144,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: PiLite-test-${{ runner.os }}-${{ matrix.arch }}
+          compression-level: 0
           path: |
             src-tauri/target/release/bundle/nsis/*-setup.exe
             src-tauri/target/release/bundle/dmg/*.dmg

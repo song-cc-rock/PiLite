@@ -65,7 +65,7 @@ server.listen(0,'127.0.0.1'); await once(server,'listening')
 const roles=['explore','custom'].map(Id=>({Id, Name:Id, Description:'test', Prompt:'role instructions', Enabled:true,
   Model:Id==='custom'?'pilite/alternate':'', Tools:Id==='custom'?['read','write','grep','Agent']:['read','write','Agent']}))
 roles.push({Id:'disabled',Enabled:false})
-const pi=spawn(process.execPath,[resolve(process.argv[2] || 'runtime','session.mjs'),'--no-extensions','--no-skills','--tools','read,write'],{cwd,windowsHide:true,stdio:['pipe','pipe','inherit'],env:{
+const pi=spawn(process.execPath,[resolve(process.argv[2] || 'src-tauri/agent','session.mjs'),'--no-extensions','--no-skills','--tools','read,write'],{cwd,windowsHide:true,stdio:['pipe','pipe','inherit'],env:{
   SystemRoot:process.env.SystemRoot, PATH:process.env.PATH, USERPROFILE:cwd,HOME:cwd,TEMP:cwd,TMP:cwd,PI_OFFLINE:'1',
   PI_CODING_AGENT_DIR:join(cwd,'agent'), PILITE_APPROVAL:'ask', PILITE_SUBAGENTS:JSON.stringify({Enabled:true,Limit:2,Roles:roles}),
   PILITE_PROVIDER:JSON.stringify({api:'openai-completions',baseUrl:`http://127.0.0.1:${server.address().port}/v1`,models:['mock','alternate']})
