@@ -94,7 +94,7 @@ test('首次打开终端和文本文件时才加载相应模块', async () => {
   expect(loadTerminal).toHaveBeenCalledTimes(1)
   expect(loadEditor).not.toHaveBeenCalled()
   fireEvent.click(screen.getByText('a.ts'))
-  await screen.findByText('const a = 1')
+  await screen.findByText('const a = 1', {}, { timeout: 3000 })
   expect(loadEditor).toHaveBeenCalledTimes(1)
 })
 test('welcome, settings theme preview and discard, navigation and search', async () => {

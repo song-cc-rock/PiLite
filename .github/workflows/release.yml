@@ -26,9 +26,11 @@ jobs:
     runs-on: >-
       ${{ matrix.platform == 'windows'
           && (matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-2025')
-          || (matrix.arch == 'arm64' && 'macos-15' || 'macos-15-intel') }}
+          || 'macos-15' }}
     env:
       ARCH: ${{ matrix.arch }}
+      MAC_TARGET: ${{ matrix.platform == 'macos' && matrix.arch == 'x64' && 'x86_64-apple-darwin' || '' }}
+      BUNDLE_DIR: client/target/release/bundle
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -58,9 +60,16 @@ jobs:
             agent/package-lock.json
       - run: node -e "if(process.arch!==process.env.ARCH)throw Error('wrong Node architecture')"
       - run: rustup default ${{ matrix.platform == 'windows' && matrix.arch == 'arm64' && 'stable-aarch64-pc-windows-msvc' || 'stable' }}
+      - name: 准备 Intel 目标和 Rosetta 验收环境
+        if: env.MAC_TARGET != ''
+        run: |
+          arch -x86_64 /usr/bin/true
+          rustup target add "$MAC_TARGET"
+          echo "BUNDLE_DIR=client/target/$MAC_TARGET/release/bundle" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           workspaces: client
+          key: ${{ env.MAC_TARGET }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm ci --no-audit --no-fund
       - run: npm test
@@ -68,18 +77,25 @@ jobs:
         run: npm run tauri -- build --bundles nsis --no-sign
       - name: 构建无 Apple 签名的 macOS 测试版
         if: runner.os == 'macOS'
-        run: npm run tauri -- build --bundles app --no-sign
-      - run: cargo test --locked --release --features tauri/custom-protocol --manifest-path client/Cargo.toml
-      - name: Create compressed DMG directly from the app and Applications link
+        run: npm run tauri -- build --bundles app --no-sign ${MAC_TARGET:+--target "$MAC_TARGET"}
+      - if: runner.os == 'Windows'
+        run: cargo test --locked --release --features tauri/custom-protocol --manifest-path client/Cargo.toml
+      - name: 并行制作 DMG 和运行 Rust 测试
         if: runner.os == 'macOS'
         run: |
           set -euo pipefail
-          cd client/target/release/bundle
+          cd "$BUNDLE_DIR"
           version=$(plutil -extract CFBundleShortVersionString raw -o - macos/PiLite.app/Contents/Info.plist)
           mkdir dmg stage
           mv macos/PiLite.app stage/
           ln -s /Applications stage/Applications
-          hdiutil create -volname PiLite -fs HFS+ -format UDZO -srcfolder stage "dmg/PiLite_${version}_${ARCH}-test.dmg"
+          hdiutil create -volname PiLite -fs HFS+ -format UDZO -srcfolder stage "dmg/PiLite_${version}_${ARCH}-test.dmg" &
+          dmg_pid=$!
+          cd "$GITHUB_WORKSPACE"
+          status=0
+          cargo test --locked --release --features tauri/custom-protocol --manifest-path client/Cargo.toml ${MAC_TARGET:+--target "$MAC_TARGET"} || status=$?
+          wait "$dmg_pid" || status=$?
+          exit "$status"
       - name: Windows installed client and offline agent
         if: runner.os == 'Windows'
         run: |
@@ -93,7 +109,7 @@ jobs:
       - name: Inspect actual macOS DMG contents
         if: runner.os == 'macOS'
         run: |
-          image=(client/target/release/bundle/dmg/*.dmg)
+          image=("$BUNDLE_DIR"/dmg/*.dmg)
           hdiutil verify "${image[0]}"
           mountpoint=$(mktemp -d)
           hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "${image[0]}"
@@ -117,15 +133,17 @@ jobs:
           test -x "$binary"
           node_path="$app/Resources/runtime/node"
           test -x "$node_path"
+          lipo "$node_path" -verify_arch "$cpu"
+          "$node_path" -e 'require(process.argv[1])' "$app/Resources/runtime/node_modules/@earendil-works/pi-tui/native/darwin/prebuilds/darwin-$ARCH/darwin-platform.node"
           "$node_path" -e 'if(process.arch!==process.env.ARCH)process.exit(1)'
           "$node_path" --check "$app/Resources/runtime/session.mjs"
           "$node_path" tests/installed/plugin-check.mjs
-          PILITE_CHAT_CHILD=1 PILITE_TEST_RUNTIME="$app/Resources/runtime" npm test -- tests/chatRuntime.test.ts
+          PILITE_CHAT_CHILD=1 PILITE_TEST_RUNTIME="$app/Resources/runtime" ./node_modules/.bin/vitest run tests/chatRuntime.test.ts
           # Launch the installed client, not a development binary. Require the
           # WebView to invoke initialize() on first launch and the process to stay up.
           sessions="$HOME/Library/Application Support/com.songccrock.pilite.desktop/sessions"
           test ! -e "$sessions"
-          PI_OFFLINE=1 "$binary" &
+          PI_OFFLINE=1 arch -"$cpu" "$binary" &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
           for i in {1..30}; do
@@ -147,12 +165,11 @@ jobs:
         run: |
           set -euo pipefail
           version=$(node -p 'require("./package.json").version')
-          bundle=client/target/release/bundle
           mkdir packages
           if [[ "$RUNNER_OS" == Windows ]]; then
-            cp "$bundle/nsis/PiLite_${version}_"*-setup.exe "packages/PiLite-win-$ARCH-setup.exe"
+            cp "$BUNDLE_DIR/nsis/PiLite_${version}_"*-setup.exe "packages/PiLite-win-$ARCH-setup.exe"
           else
-            cp "$bundle/dmg/PiLite_${version}_${ARCH}-test.dmg" "packages/PiLite-macos-$ARCH-test.dmg"
+            cp "$BUNDLE_DIR/dmg/PiLite_${version}_${ARCH}-test.dmg" "packages/PiLite-macos-$ARCH-test.dmg"
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

@@ -18,7 +18,7 @@ npm run tauri -- dev
 
 本地打包可在 Windows 运行 `npm run tauri -- build --bundles nsis`，在 macOS 运行 `npm run tauri -- build --bundles dmg --no-sign`。打包会复制当前平台的 Node 和依赖，请使用目标系统与架构的工具链。
 
-`release.yml` 在 Windows 和 macOS 分别构建 x64、ARM64 安装包。macOS 测试包以 `-test.dmg` 结尾，未使用 Apple 开发者证书签名，未经公证。每个架构独立验收，通过后上传产物，保留 7 天。
+`release.yml` 在 Windows 和 macOS 分别构建 x64、ARM64 安装包。macOS 两个架构均在 Apple Silicon 上构建。Intel 版使用 x64 Node、Rust 交叉编译目标 `x86_64-apple-darwin`，在 Rosetta 下运行 Rust 测试并验收从 DMG 安装的 x64 应用、Node 和原生模块。macOS 测试包以 `-test.dmg` 结尾，未使用 Apple 开发者证书签名，未经公证。每个架构独立验收，通过后上传产物，保留 7 天。
 
 - 普通分支推送不触发打包。手动选择 `windows`、`macos` 或 `both` 只构建和测试。
 - 在 main 选择 `deploy-windows`、`deploy-macos` 或 `deploy-both` 公开发布所选平台通过验收的预览包，不替换 Latest。`website` 只根据 Latest 更新官网下载入口。
