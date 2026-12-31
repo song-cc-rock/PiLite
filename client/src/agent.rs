@@ -109,6 +109,15 @@ fn node(app: &AppHandle, script: &'static str) -> Result<Command> {
     Ok(cmd)
 }
 
+pub fn release_command(app: &AppHandle) -> Result<Command> {
+    let mut cmd = node(app, "release.mjs")?;
+    proxy(&mut cmd, &crate::read_settings(app.clone())?);
+    // Never inherit a shell's development-only TLS bypass for installers.
+    cmd.env_remove("NODE_TLS_REJECT_UNAUTHORIZED")
+        .arg(env!("CARGO_PKG_VERSION"));
+    Ok(cmd)
+}
+
 fn providers(cmd: &mut Command, settings: &Value) {
     let mut providers = Vec::new();
     for (index, p) in array(&settings["providers"]).iter().enumerate() {

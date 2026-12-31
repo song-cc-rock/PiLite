@@ -5,6 +5,7 @@ mod secrets;
 mod storage;
 mod terminal;
 mod tray;
+mod updates;
 mod workspace;
 
 use std::{
@@ -192,6 +193,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .manage(updates::Updates::default())
         .manage(agent::Agents::default())
         .manage(terminal::Terminals::default())
         .setup(|app| {
@@ -221,6 +223,8 @@ fn main() {
             tray::tray_menu,
             tray::enable_exit_guard,
             tray::quit,
+            updates::update_status,
+            updates::update_click,
             terminal::terminal_start,
             terminal::terminal_write,
             terminal::terminal_resize,
@@ -242,6 +246,7 @@ fn main() {
             if matches!(event, tauri::RunEvent::Exit) {
                 app.state::<terminal::Terminals>().stop_all();
                 tauri::async_runtime::block_on(agent::shutdown(app));
+                updates::on_exit(app);
             }
         });
 }

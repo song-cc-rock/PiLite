@@ -20,6 +20,7 @@ import { exitGuard } from './exitGuard'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
 import logo from '../assets/Pi.svg'
 import { version } from '../package.json'
+import { UpdateButton } from './UpdateButton'
 import { dependencies as runtimeDependencies } from '../agent/package.json'
 
 const Terminal = lazy(() => import('./Terminal'))
@@ -528,7 +529,7 @@ export function App({ initial }: { initial: Settings }) {
     exitGuard(
       () => latestExitState.current(),
       ask,
-      () => invoke<void>('quit'),
+      (restartUpdate) => invoke<void>('quit', { restartUpdate }),
     ),
   )
   const trayAction = useRef<(payload: string) => void>(() => {})
@@ -682,6 +683,10 @@ export function App({ initial }: { initial: Settings }) {
               <Icon name="settings" size={16} />
               {t('设置')}
             </button>
+            {native && (
+              <UpdateButton directory={s.chatDirectory || s.defaultChatDirectory || ''}
+                quit={(restart) => void quit(restart).catch(report)} />
+            )}
           </footer>
           <Divider
             value={sideWidth}

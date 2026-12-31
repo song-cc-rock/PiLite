@@ -79,7 +79,8 @@ pub fn tray_menu(app: AppHandle, labels: [String; 3], recent: Vec<Recent>) -> Re
     Ok(())
 }
 #[tauri::command]
-pub fn quit(app: AppHandle) {
+pub fn quit(app: AppHandle, restart_update: Option<bool>) {
+    crate::updates::restart(&app, restart_update.unwrap_or(false));
     EXIT.store(true, Ordering::SeqCst);
     app.exit(0)
 }
