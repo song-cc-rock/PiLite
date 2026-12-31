@@ -728,7 +728,7 @@
 @media (max-width: 850px) {
   .st-panel {
     width: calc(100vw - 24px);
-    height: min(642px, 100vh - 24px);
+    height: min(642px, 100vh - 52px);
   }
   .st-overlay {
     padding: 12px;
