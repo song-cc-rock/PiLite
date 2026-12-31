@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { ShieldAlert } from 'lucide-react'
 import { ask } from '@tauri-apps/plugin-dialog'
 import { Icon } from './Icon'
+import { compareNames, ProviderIcon } from './ProviderIcon'
 import { t } from './i18n'
 import { ChatRuntime, modelId, type Props, type RequestUI } from './chatRuntime'
 import { Composer } from './chatComposer'
@@ -30,6 +31,10 @@ function Models({ chat }: { chat: ChatRuntime }) {
     (m) =>
       (all || !disabled.includes(modelId(m))) &&
       `${m.name} ${modelId(m)} ${vendor(m.provider)}`.toLowerCase().includes(query.trim().toLowerCase()),
+  )
+  matches.sort((a, b) =>
+    compareNames(vendor(a.provider), vendor(b.provider)) ||
+    compareNames(a.name || a.id, b.name || b.id) || compareNames(modelId(a), modelId(b)),
   )
   const multiple = new Set(matches.map((m) => m.provider)).size > 1
   const index = Math.max(
@@ -98,6 +103,7 @@ function Models({ chat }: { chat: ChatRuntime }) {
             <div key={id} aria-selected={i === index} onMouseMove={() => setSelected(id)}>
               <button title={id} onClick={() => chat.choose(m)}>
                 <span>{model === id ? '✓' : ''}</span>
+                <ProviderIcon id={m.provider} size={15} />
                 <span className="ch-truncate">
                   {m.name || m.id}
                   {multiple && <small>{vendor(m.provider)}</small>}
@@ -153,7 +159,7 @@ function Tools({ chat }: { chat: ChatRuntime }) {
         title={v.model || t('切换模型')}
         onClick={() => toggle('model')}
       >
-        <Icon name="chip" size={13} />
+        <ProviderIcon id={v.model.split('/')[0]} size={14} />
         <span className="ch-truncate">
           {v.models.find((m) => modelId(m) === v.model)?.name ||
             v.model.slice(v.model.indexOf('/') + 1) ||

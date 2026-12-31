@@ -57,6 +57,10 @@ Var PiLitePassive
 !macro NSIS_HOOK_POSTUNINSTALL
   ${If} $DeleteAppDataCheckboxState = 1
   ${AndIf} $UpdateMode != 1
+    ; 旧版和安装程序也可能使用此目录，只移除本版本的两个配置文件。
+    Delete "$LOCALAPPDATA\PiLite\settings.json"
+    Delete "$LOCALAPPDATA\PiLite\projects.json"
+    RMDir "$LOCALAPPDATA\PiLite"
     System::Call 'advapi32::CredDeleteW(w "settings-v1.${BUNDLEID}", i 1, i 0)'
   ${EndIf}
 !macroend

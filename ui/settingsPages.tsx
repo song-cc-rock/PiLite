@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { appConfigDir } from '@tauri-apps/api/path'
 import { openPath, openUrl } from '@tauri-apps/plugin-opener'
 import { t } from './i18n'
 import { Segments, Toggle, type Editor } from './settingsGeneral'
@@ -13,13 +12,7 @@ const platform = navigator.userAgent.match(/\(([^)]+)\)/)?.[1] || navigator.plat
 const runtime = 'Tauri 2 · ' + (navigator.userAgent.match(/(?:Edg|Chrome)\/[^ ]+/)?.[0] || 'WebView')
 export const versionInfo = `PiLite ${version} (${build})\n${platform}\n${runtime}`
 export function AboutPage({ notify, s }: Editor) {
-  const [path, setPath] = useState(s.configDirectory || '')
-  useEffect(() => {
-    if (!path)
-      void appConfigDir()
-        .then(setPath)
-        .catch(() => {})
-  }, [path])
+  const path = s.configDirectory || ''
   const link = (label: string, suffix: string) => (
     <button onClick={() => openUrl(repo + suffix).catch(() => notify(t('无法打开链接')))}>{label}</button>
   )

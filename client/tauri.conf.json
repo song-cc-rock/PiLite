@@ -40,7 +40,7 @@
             "notification:default",
             {
               "identifier": "opener:allow-open-path",
-              "allow": [{ "path": "$APPDATA" }, { "path": "$APPDATA/sessions" }, { "path": "$APPCONFIG" }]
+              "allow": [{ "path": "$APPDATA" }, { "path": "$APPDATA/sessions" }, { "path": "$LOCALDATA/PiLite" }]
             }
           ]
         }

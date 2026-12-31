@@ -263,6 +263,9 @@
   box-shadow: 0 6px 24px #0002;
   outline: none;
 }
+.ws-popup:has(> .ws-branches) {
+  width: min(340px, 95vw);
+}
 .ws-popup > button,
 .ws-popup > div,
 .ws-popup > strong {

@@ -64,6 +64,19 @@ function setup(overrides: Partial<Props> = {}) {
   }
 }
 
+test('busy composer keeps a single stop button and preserves the follow-up draft', () => {
+  const { props, type, update, el } = setup({ busy: true })
+  type('继续')
+  const action = () => el.parentElement!.querySelectorAll('button.ch-send')
+  expect(action()).toHaveLength(1)
+  fireEvent.click(action()[0])
+  expect(props.interrupt).toHaveBeenCalledOnce()
+  update({ busy: false })
+  expect(action()).toHaveLength(1)
+  expect(el.value).toBe('继续')
+  expect(action()[0].querySelector('svg')).not.toBeNull()
+})
+
 test('C01 whitespace, IME (including WebKit 229), enter preference, resize, send lock and retry', async () => {
   const { props, slot, submit, el, type, key, update } = setup()
   type('  \n ')

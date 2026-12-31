@@ -26,6 +26,17 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+test('user pictures stay in one ordered gallery above the message text', () => {
+  const pictures = ['AA==', 'AQ==', 'Ag=='].map((data) => ({ data, mimeType: 'image/png' }))
+  const { container } = render(
+    <Transcript start={0} settings={settings} messages={[{ role: 'user', pictures, text: '说明' }]} />,
+  )
+  const gallery = container.querySelector('.ch-bubble > .ch-gallery')!
+  expect([...gallery.querySelectorAll('button > img')].map((img) => img.getAttribute('src')))
+    .toEqual(pictures.map((p) => `data:image/png;base64,${p.data}`))
+  expect(gallery.nextElementSibling?.textContent).toBe('说明')
+})
+
 test('E02: growing Markdown keeps completed scroll containers; settled code and whole answer copy separately', async () => {
   const code = `const html = "<b>&${'x'.repeat(3000)}";`
   const text = [

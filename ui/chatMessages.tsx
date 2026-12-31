@@ -523,9 +523,11 @@ export const Transcript = memo(function Transcript({
       rows.push(
         <div key={i}>
           <div className="ch-bubble">
-            {m.pictures?.map((p, j) => (
-              <PictureView key={j} picture={p} />
-            ))}
+            {!!m.pictures?.length && (
+              <div className="ch-gallery">
+                {m.pictures.map((p, j) => <PictureView key={j} picture={p} />)}
+              </div>
+            )}
             {m.text && <div>{m.text}</div>}
           </div>
           <div className="ch-foot user">

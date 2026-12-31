@@ -439,9 +439,12 @@ function Browser({ root, onOpen, onMention, busy, onWorktree, onBranch, onIndexE
       if (!index) return <strong>{t(index === undefined ? '正在读取…' : '无法读取分支')}</strong>
       const locked = busy || working || gitPending || !index.top
       const occupied = new Map(index.trees.filter((tree) => tree.branch).map((tree) => [tree.branch, tree]))
+      const extraTrees = index.trees.filter((tree) =>
+        !tree.branch || !Object.hasOwn(index.branches, tree.branch) || occupied.get(tree.branch) !== tree,
+      )
       return (
         <>
-          <strong>{t('本地分支')}</strong>
+          <strong className="ws-branches">{t('本地分支和工作树')}</strong>
           {!index.top && <strong>{t('请重新选择项目文件夹')}</strong>}
           {busy && <strong>{t('请等待当前任务结束，或先停止任务。')}</strong>}
           {Object.entries(index.branches)
@@ -465,8 +468,8 @@ function Browser({ root, onOpen, onMention, busy, onWorktree, onBranch, onIndexE
                 </button>
               )
             })}
-          <strong>{t('工作树')}</strong>
-          {index.trees.map((tree) => (
+          {!!extraTrees.length && <hr />}
+          {extraTrees.map((tree) => (
             <button
               key={tree.path}
               title={tree.path}

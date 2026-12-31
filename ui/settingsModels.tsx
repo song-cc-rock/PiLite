@@ -1,6 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { ask } from '@tauri-apps/plugin-dialog'
 import { Icon } from './Icon'
+import { compareNames, ProviderIcon } from './ProviderIcon'
 import { t } from './i18n'
 import { invoke } from '@tauri-apps/api/core'
 import { emit, listen } from '@tauri-apps/api/event'
@@ -253,6 +254,7 @@ function Picker({
   const cards = groups
     .map(([heading, api, choices]) => {
       const buttons = Object.entries(choices)
+        .sort(([, a], [, b]) => compareNames(a, b))
         .map(([id, name]) => {
           const alias = name === 'GLM' ? '智谱 智譜 Zhipu' : name === 'Qwen' ? '千问 千問' : ''
           const info =
@@ -267,11 +269,11 @@ function Picker({
             return null
           return (
             <button key={id} onClick={() => pick({ id, name, api, endpoint: id, models: [] })}>
+              {id ? <ProviderIcon id={id} size={22} /> : <Icon name="plus" size={22} />}
               <div className="st-fill">
                 <b>{t(name)}</b>
                 <small>{info}</small>
               </div>
-              <Icon name={id ? 'chip' : 'plus'} size={24} />
             </button>
           )
         })
@@ -410,9 +412,9 @@ export function ModelsPage({ s, patch, notify, ref }: Editor & { ref: Ref<ModelE
   const all = providers.flatMap(models),
     current = p && !draft ? models(p) : [],
     configured = !!current.length
-  const visible = current.filter((m) =>
-    (m.Id + ' ' + m.Name).toLowerCase().includes(search.trim().toLowerCase()),
-  )
+  const visible = current
+    .filter((m) => (m.Id + ' ' + m.Name).toLowerCase().includes(search.trim().toLowerCase()))
+    .sort((a, b) => compareNames(a.Name || a.Id, b.Name || b.Id) || compareNames(a.Id, b.Id))
   const count = (items: Model[]) => `${items.filter(enabled).length}/${items.length}`
   const oauth = p?.api === 'oauth',
     key = p?.api === 'api_key' || (p?.api === 'pi' && !!keys[p.id])
@@ -647,9 +649,9 @@ export function ModelsPage({ s, patch, notify, ref }: Editor & { ref: Ref<ModelE
       <div className="st-split">
         <div className="st-side">
           <div className="st-choices">
-            {providers.map((v) => (
+            {[...providers].sort((a, b) => compareNames(a.name, b.name)).map((v) => (
               <button key={v.id} onClick={() => select(v.id)} disabled={busy} aria-pressed={v === p}>
-                <Icon name="chip" size={16} />
+                <ProviderIcon id={v.id} size={16} />
                 <span className="st-fill">{custom(v) ? v.name : t(v.name)}</span>
                 <small>{count(models(v))}</small>
               </button>

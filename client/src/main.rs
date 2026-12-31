@@ -28,6 +28,28 @@ fn data(app: &AppHandle) -> Result<PathBuf> {
     fs::create_dir_all(&dir).map_err(err)?;
     Ok(dir)
 }
+// Keep configuration separate from Tauri's chat registry and runtime caches.
+#[cfg(windows)]
+fn config_dir(app: &AppHandle) -> Result<PathBuf> {
+    let local = app.path().local_data_dir().map_err(err)?.join("PiLite");
+    storage::directory(local, true)
+}
+#[cfg(not(windows))]
+fn config_dir(app: &AppHandle) -> Result<PathBuf> {
+    data(app)
+}
+fn config_file(app: &AppHandle, name: &str) -> Result<PathBuf> {
+    let dir = config_dir(app)?;
+    let path = dir.join(name);
+    // Preserve the original encrypted file for rollback. Never replace a local edit.
+    if !path.try_exists().map_err(err)? {
+        let legacy = data(app)?.join(name);
+        if legacy != path && legacy.try_exists().map_err(err)? {
+            replace_file(&dir, name, &fs::read(legacy).map_err(err)?)?;
+        }
+    }
+    Ok(path)
+}
 fn checked_root(root: &str) -> Result<PathBuf> {
     let path = dunce::canonicalize(root).map_err(err)?;
     if !path.is_dir() || !PROJECTS.lock().map_err(err)?.contains(&path) {
@@ -55,7 +77,7 @@ async fn choose_project(app: AppHandle) -> Result<Option<String>> {
 }
 #[tauri::command]
 fn read_settings(app: AppHandle) -> Result<serde_json::Value> {
-    let file = data(&app)?.join("settings.json");
+    let file = config_file(&app, "settings.json")?;
     if !file.try_exists().map_err(err)? {
         return Ok(serde_json::json!({}));
     }
@@ -71,7 +93,8 @@ fn initialize(app: AppHandle) -> Result<serde_json::Value> {
     if !settings.is_object() {
         return Err("Invalid PiLite settings".into());
     }
-    let path = data(&app)?.join("projects.json");
+    settings["configDirectory"] = serde_json::to_value(config_dir(&app)?).map_err(err)?;
+    let path = config_file(&app, "projects.json")?;
     let projects = if path.try_exists().map_err(err)? {
         serde_json::from_slice(&fs::read(path).map_err(err)?).map_err(err)?
     } else {
@@ -86,7 +109,7 @@ fn initialize(app: AppHandle) -> Result<serde_json::Value> {
 }
 fn save_projects(app: &AppHandle, projects: &HashSet<PathBuf>) -> Result<()> {
     replace_file(
-        &data(app)?,
+        &config_dir(app)?,
         "projects.json",
         &serde_json::to_vec(projects).map_err(err)?,
     )
@@ -95,7 +118,7 @@ fn save_projects(app: &AppHandle, projects: &HashSet<PathBuf>) -> Result<()> {
 fn save_settings(app: AppHandle, settings: serde_json::Value) -> Result<()> {
     storage::validate(&app, settings["chatDirectory"].as_str().unwrap_or_default())?;
     let encrypted = secrets::seal(&serde_json::to_vec(&settings).map_err(err)?)?;
-    replace_file(&data(&app)?, "settings.json", &encrypted)
+    replace_file(&config_dir(&app)?, "settings.json", &encrypted)
 }
 fn replace_file(dir: &std::path::Path, name: &str, bytes: &[u8]) -> Result<()> {
     use std::io::Write;

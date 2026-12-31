@@ -650,7 +650,7 @@ export function Composer(p: Props) {
         {!!attachments.length && (
           <div className="ch-attachments">
             {attachments.map((a, i) => (
-              <div key={i}>
+              <div key={i} className={a.picture ? 'ch-image-tile' : undefined}>
                 {a.picture ? (
                   <PictureView picture={a.picture} />
                 ) : (
@@ -727,7 +727,7 @@ export function Composer(p: Props) {
               }
             }}
           />
-          {p.busy && (
+          {p.busy ? (
             <button
               className="ch-send"
               disabled={p.stopping}
@@ -737,8 +737,7 @@ export function Composer(p: Props) {
             >
               <i />
             </button>
-          )}
-          {(!p.busy || !disabled) && (
+          ) : (
             <button
               className="ch-send"
               disabled={disabled}

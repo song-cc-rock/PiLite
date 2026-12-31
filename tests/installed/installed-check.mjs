@@ -70,7 +70,9 @@ const server = createServer((req, res) => {
 })
 server.listen(0, '127.0.0.1')
 await once(server, 'listening')
-const config = join(process.env.APPDATA, 'com.songccrock.pilite.desktop', 'settings.json')
+const legacy = join(process.env.APPDATA, 'com.songccrock.pilite.desktop')
+const config = join(process.env.LOCALAPPDATA, 'PiLite', 'settings.json')
+assert(!existsSync(config), '安装测试需要空配置目录')
 execFileSync(
   'cargo',
   [
@@ -92,7 +94,7 @@ execFileSync(
     timeout: 180000,
   },
 )
-const seeded = readFileSync(config)
+const seeded = readFileSync(join(legacy, 'settings.json'))
 // Use the disposable runner's default WebView profile: NSIS /R can relaunch
 // via Explorer, which need not inherit the invoking process's environment.
 // WebView2 does not reliably write DevToolsActivePort when launched by a host.
@@ -343,7 +345,7 @@ assert(readFileSync(history).equals(before) && readFileSync(config).equals(saved
 // 模拟另一个已登记的存储位置，验证卸载时不会删除同级项目和非会话文件。
 const custom = join(dir, '项目', 'PiLite-Data')
 const id = crypto.randomUUID()
-const index = join(config, '..', 'chat-roots.json')
+const index = join(legacy, 'chat-roots.json')
 const roots = JSON.parse(readFileSync(index, 'utf8'))
 mkdirSync(join(custom, 'sessions'), { recursive: true })
 mkdirSync(join(custom, 'workspaces', id), { recursive: true })
@@ -356,6 +358,6 @@ for (const file of [...records, ...other]) writeFileSync(join(custom, file), 'fi
 uninstall(false)
 for (const file of records) assert(!existsSync(join(custom, file)), file)
 for (const file of other) assert.equal(readFileSync(join(custom, file), 'utf8'), 'fixture')
-assert(!existsSync(data) && !existsSync(join(config, '..')), '清理后仍有默认数据或配置')
+assert(!existsSync(data) && !existsSync(legacy) && !existsSync(config), '清理后仍有默认数据或配置')
 assert(!existsSync(join(process.env.LOCALAPPDATA, 'com.songccrock.pilite.desktop')), '缓存未清理')
 console.log('默认卸载已移除程序、对话目录、配置与缓存')
