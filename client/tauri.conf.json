@@ -22,13 +22,36 @@
       }
     ],
     "security": {
+      "capabilities": [
+        {
+          "identifier": "desktop-main",
+          "windows": ["main"],
+          "permissions": [
+            "core:default",
+            "core:window:allow-start-dragging",
+            "core:window:allow-minimize",
+            "core:window:allow-toggle-maximize",
+            "core:window:allow-close",
+            "dialog:allow-open",
+            "dialog:allow-ask",
+            "dialog:allow-confirm",
+            "opener:allow-reveal-item-in-dir",
+            "opener:allow-default-urls",
+            "notification:default",
+            {
+              "identifier": "opener:allow-open-path",
+              "allow": [{ "path": "$APPDATA" }, { "path": "$APPDATA/sessions" }, { "path": "$APPCONFIG" }]
+            }
+          ]
+        }
+      ],
       "csp": "default-src 'self' ipc: http://ipc.localhost; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-src 'none'"
     }
   },
   "bundle": {
     "active": true,
     "targets": ["nsis", "dmg"],
-    "icon": ["icons/icon.png", "icons/icon.icns", "icons/icon.ico"],
-    "resources": { "runtime/": "runtime/" }
+    "icon": ["../assets/icon.png", "../assets/icon.icns", "../assets/icon.ico"],
+    "resources": { "../dist/runtime/": "runtime/" }
   }
 }

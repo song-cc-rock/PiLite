@@ -1,7 +1,6 @@
 import { expect, test } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
 import icons from '../ui/icons.json'
-import desktop from '../ui/desktop-labels.json'
 import labels from '../ui/labels.json'
 import palettes from '../ui/palettes.json'
 
@@ -10,7 +9,7 @@ const sources = readdirSync('ui')
   .map((name) => readFileSync('ui/' + name, 'utf8'))
   .join('\n')
 test('static Chinese labels used by the desktop resolve in both secondary languages', () => {
-  const all: Record<string, string[]> = { ...labels, ...desktop }
+  const all: Record<string, string[]> = labels
   const missing = new Set<string>()
   for (const [, text] of sources.matchAll(/\bt\('([^']+)'/g)) {
     if (!/[\u4e00-\u9fff]/.test(text)) continue

@@ -1,6 +1,4 @@
-import original from './labels.json'
-import desktop from './desktop-labels.json'
-const labels = { ...original, ...desktop }
+import labels from './labels.json'
 export function t(label: string) {
   const pair = Object.hasOwn(labels, label) ? labels[label as keyof typeof labels] : undefined
   return pair && document.documentElement.lang === 'en'

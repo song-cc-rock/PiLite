@@ -12,8 +12,8 @@ import { fileURLToPath } from 'node:url'
 import { basename, dirname, join } from 'node:path'
 
 // Always package the target runner's Node and native modules, never the developer's node_modules.
-const source = fileURLToPath(new URL('./agent/', import.meta.url))
-const dest = fileURLToPath(new URL('./runtime/', import.meta.url))
+const source = fileURLToPath(new URL('../agent/', import.meta.url))
+const dest = fileURLToPath(new URL('../dist/runtime/', import.meta.url))
 const assets = fileURLToPath(new URL('../assets/', import.meta.url))
 const node = process.execPath,
   npm = process.env.npm_execpath
@@ -26,7 +26,7 @@ const license = [
 ].find((f) => existsSync(f))
 if (!license) throw Error('Node.js LICENSE not found')
 rmSync(dest, { recursive: true, force: true })
-mkdirSync(dest)
+mkdirSync(dest, { recursive: true })
 for (const name of ['package.json', 'package-lock.json']) cpSync(join(source, name), join(dest, name))
 execFileSync(
   node,
@@ -42,6 +42,11 @@ execFileSync(
   ],
   { cwd: dest, stdio: 'inherit' },
 )
+// 仅移除运行时依赖的类型声明、源码映射和编译缓存，保留插件可加载的 TypeScript 源码。
+for (const file of readdirSync(join(dest, 'node_modules'), { recursive: true, withFileTypes: true })) {
+  if (file.isFile() && /\.(?:d\.[cm]?ts|[cm]?[jt]s\.map|tsbuildinfo)$/.test(file.name))
+    rmSync(join(file.parentPath, file.name))
+}
 for (const name of readdirSync(source).filter((n) => n.endsWith('.mjs')))
   cpSync(join(source, name), join(dest, name))
 for (const name of ['OFL.txt', 'Pi-LICENSE.txt']) cpSync(join(assets, name), join(dest, name))

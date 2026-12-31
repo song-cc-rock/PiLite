@@ -17,15 +17,17 @@ if (
   throw Error('Requires a disposable hosted Windows runner')
 const dir = mkdtempSync(join(process.env.RUNNER_TEMP, 'PiLite QA ')),
   exe = join(dir, 'client', 'pilite.exe')
-const nsis = resolve('src-tauri/target/release/bundle/nsis'),
+const nsis = resolve('dist/target/release/bundle/nsis'),
   installer = readdirSync(nsis).find((f) => f.endsWith('-setup.exe'))
 const evidence = resolve('qa-output')
 mkdirSync(evidence, { recursive: true })
+console.time('安装耗时')
 execFileSync(join(nsis, installer), ['/S', '/D=' + join(dir, 'client')], {
   timeout: 120000,
   windowsVerbatimArguments: true,
 })
 assert(existsSync(exe), 'Installer did not create the app')
+console.timeEnd('安装耗时')
 for (const path of [exe, join(dir, 'client', 'runtime', 'node.exe')]) {
   const pe = readFileSync(path)
   assert.equal(pe.readUInt16LE(pe.readUInt32LE(0x3c) + 4), process.arch === 'arm64' ? 0xaa64 : 0x8664, path)
@@ -58,8 +60,11 @@ execFileSync(
   [
     'test',
     '--locked',
+    '--release',
+    '--features',
+    'tauri/custom-protocol',
     '--manifest-path',
-    'src-tauri/Cargo.toml',
+    'client/Cargo.toml',
     'secrets::provision_mock_provider',
     '--',
     '--exact',

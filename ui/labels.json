@@ -2522,5 +2522,121 @@
   "没有服务器": [
     "沒有伺服器",
     "No servers"
+  ],
+  "正在加载历史记录…": [
+    "正在載入歷史記錄…",
+    "Loading history…"
+  ],
+  "模型未返回结果": [
+    "模型未傳回結果",
+    "The model returned no result"
+  ],
+  "已停止。": [
+    "已停止。",
+    "Stopped."
+  ],
+  "请求超时": [
+    "請求逾時",
+    "Request timed out"
+  ],
+  "Pi 工具审批未启用。": [
+    "Pi 工具審批未啟用。",
+    "Pi tool approval is not enabled."
+  ],
+  "正在连接 Pi…": [
+    "正在連線至 Pi…",
+    "Connecting to Pi…"
+  ],
+  "Pi 工具审批扩展未加载，已阻止运行。": [
+    "Pi 工具審批擴充功能未載入，已阻止執行。",
+    "Cannot run without the Pi tool approval extension."
+  ],
+  "请选择有效的 Pi 模型。": [
+    "請選擇有效的 Pi 模型。",
+    "Select an available Pi model."
+  ],
+  "Pi 进程已退出。": [
+    "Pi 程序已結束。",
+    "The Pi process exited."
+  ],
+  "正在思考…": [
+    "正在思考…",
+    "Thinking…"
+  ],
+  "已预热上下文缓存。": [
+    "已預熱上下文快取。",
+    "Context cache warmed."
+  ],
+  "正在重试": [
+    "正在重試",
+    "Retrying"
+  ],
+  "新对话": [
+    "新對話",
+    "New chat"
+  ],
+  "有文件尚未保存，放弃更改并退出？": [
+    "有檔案尚未儲存，捨棄變更並退出？",
+    "Discard unsaved file changes and quit?"
+  ],
+  "无法加载本地配置或会话目录，请检查文件和访问权限。": [
+    "無法載入本機設定或對話目錄，請檢查檔案與存取權限。",
+    "Could not load settings or sessions. Check the files and access permissions."
+  ],
+  "退出": [
+    "退出",
+    "Quit"
+  ],
+  "至少需要启用一个模型。": [
+    "至少需要啟用一個模型。",
+    "Enable at least one model."
+  ],
+  "上下文窗口须为正整数或留空。": [
+    "上下文視窗須為正整數或留空。",
+    "Enter a positive context window size or leave it blank."
+  ],
+  "请选择带有描述的有效技能文件，并检查名称是否重复。": [
+    "請選擇有描述的有效技能檔案，並檢查名稱是否重複。",
+    "Choose a valid skill file with a description and a unique name."
+  ],
+  "命令": [
+    "命令",
+    "Command"
+  ],
+  "草稿": [
+    "草稿",
+    "Draft"
+  ],
+  "文件过大": [
+    "檔案過大",
+    "File too large"
+  ],
+  "请重新选择项目文件夹": [
+    "請重新選擇專案資料夾",
+    "Please select the project folder again"
+  ],
+  "工作树": [
+    "工作樹",
+    "Worktree"
+  ],
+  "正在上传…": [
+    "正在上傳…",
+    "Uploading…"
+  ],
+  "正在搜索…": [
+    "正在搜尋…",
+    "Searching…"
+  ],
+  "没有匹配的文件": [
+    "沒有相符的檔案",
+    "No matching files"
+  ],
+  "变更": [
+    "變更",
+    "Changes"
+  ],
+  "基于 Pi 的开源编程助手": [
+    "以 Pi 為基礎的開源程式設計助手",
+    "An open-source coding assistant powered by Pi"
   ]
 }

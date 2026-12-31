@@ -283,13 +283,14 @@ function Prompt({ chat, request: r }: { chat: ChatRuntime; request: RequestUI })
 }
 function Progress({ chat }: { chat: ChatRuntime }) {
   const { tools, status, error, stopping } = chat.view
+  const { active } = chat.props
   const [, tick] = useState(0)
   useEffect(() => {
-    if (tools.length) {
+    if (active && tools.length) {
       const timer = setInterval(() => tick((n) => n + 1), 1000)
       return () => clearInterval(timer)
     }
-  }, [tools.length])
+  }, [active, tools.length])
   const tool = tools.find((x) => x.name === 'bash' || x.name === 'powershell') || tools[0]
   if (!tool || stopping || error)
     return status ? (

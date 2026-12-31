@@ -53,6 +53,8 @@ export function FilePane(props: ComponentProps<typeof DocumentPane>) {
 type Props = {
   root: string
   busy?: boolean
+  onBranch?: (branch: string) => void
+  onIndexError?: (error: unknown) => void
   onWorktree?: (path: string) => void
   onOpen: (path: string) => void
   onTerminal: () => void
@@ -148,7 +150,7 @@ function readData(file: File) {
 export default function Workspace(props: Props) {
   return props.root ? <Browser key={props.root} {...props} /> : null
 }
-function Browser({ root, onOpen, onMention, busy, onWorktree }: Props) {
+function Browser({ root, onOpen, onMention, busy, onWorktree, onBranch, onIndexError }: Props) {
   const [creating, setCreating] = useState(false)
   const [branchName, setBranchName] = useState('')
   const [gitPending, setGitPending] = useState(false)
@@ -161,6 +163,10 @@ function Browser({ root, onOpen, onMention, busy, onWorktree }: Props) {
   }, [busy])
   const [revision, refresh] = useState(0)
   const [index, setIndex] = useState<Index | null>()
+  useLayoutEffect(() => {
+    onBranch?.(index?.current ?? '')
+    return () => onBranch?.('')
+  }, [index?.current, onBranch])
   const [hidden, setHidden] = useState(false)
   const [changes, setChanges] = useState(false)
   const [flat, setFlat] = useState(false)
@@ -258,6 +264,7 @@ function Browser({ root, onOpen, onMention, busy, onWorktree }: Props) {
       (e) => {
         if (alive) {
           problem(e)
+          onIndexError?.(e)
           setIndex(null)
         }
       },

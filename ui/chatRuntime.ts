@@ -160,13 +160,13 @@ export class ChatRuntime {
       this.listener = undefined
     }
   }
-  update = (patch: Partial<View>) => {
+  update = (patch: Partial<View>, render = true) => {
     const { busy, requests } = this.view
     this.view = { ...this.view, ...patch }
     if (patch.queue) this.slot.update({}, patch.queue)
     if (this.mounted && requests.length !== this.view.requests.length)
       this.reportPending(this.view.requests.length)
-    this.listener?.()
+    if (render) this.listener?.()
     if (this.mounted && busy !== this.view.busy) this.props.onBusy(this.view.busy)
   }
   notify = (status: string, error = false) => this.update({ status, error })
@@ -492,11 +492,12 @@ export class ChatRuntime {
         if (event?.type === 'thinking_start') this.notify(t('正在思考…'))
         if (event?.type !== 'text_delta') break
         this.buffer += event.delta
-        if (!this.view.stream) this.update({ stream: this.buffer, status: '', error: false })
+        // 后台只更新快照，切换回前台时 React 会重新读取完整文本。
+        if (!this.view.stream) this.update({ stream: this.buffer, status: '', error: false }, this.props.active)
         else
           this.timer ??= window.setTimeout(() => {
             this.timer = undefined
-            this.update({ stream: this.buffer })
+            this.update({ stream: this.buffer }, this.props.active)
           }, 60)
         break
       }

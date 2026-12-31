@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 
 const ids = ['openai', 'anthropic', 'github-copilot', 'kimi-coding']
-const runtime = process.env.PILITE_TEST_RUNTIME || join(import.meta.dirname, '../src-tauri/runtime')
+const runtime = process.env.PILITE_TEST_RUNTIME || join(import.meta.dirname, '../dist/runtime')
 const executable = join(runtime, process.platform === 'win32' ? 'node.exe' : 'node')
 
 function run(dir, script, arg, onLine) {

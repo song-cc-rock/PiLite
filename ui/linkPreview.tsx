@@ -1,21 +1,10 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { createPortal } from 'react-dom'
-import CodeMirror, { EditorView } from '@uiw/react-codemirror'
 import { t } from './i18n'
 import type { Position } from './linkTarget'
 import { base } from './workspaceShared'
 
-export function locateEditor(editor: EditorView, { line, column }: Position) {
-  if (!line) return ''
-  const doc = editor.state.doc
-  const row = doc.line(Math.min(doc.lines, line))
-  const anchor = Math.min(row.to, row.from + Math.max(0, column - 1))
-  editor.dispatch({
-    selection: { anchor },
-    effects: EditorView.scrollIntoView(anchor, { y: 'center' }),
-  })
-  return `${row.number}:${anchor - row.from + 1}`
-}
+export const CodeEditor = lazy(() => import('./codeEditor'))
 
 // The native workspace can only read approved projects. Outside it, require
 // a user-selected File; never send an external path as an IPC root, execute
@@ -79,13 +68,9 @@ export function LinkPreview({ path, position, close }: {
       ) : (
         <>
           <strong>{t('预览')} · {base(path)}</strong>
-          <CodeMirror
-            height="55vh"
-            value={text}
-            readOnly
-            editable={false}
-            onCreateEditor={(editor) => locateEditor(editor, position)}
-          />
+          <Suspense fallback={t('正在读取…')}>
+            <CodeEditor height="55vh" value={text} readOnly editable={false} position={position} />
+          </Suspense>
         </>
       )}
       <button type="button" onClick={close}>{t(text === undefined ? '取消' : '关闭')}</button>

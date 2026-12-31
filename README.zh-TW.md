@@ -2,9 +2,9 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-PiLite 是一款極簡的 Windows AI 程式設計助手，採用 [pi-agent-core](https://github.com/earendil-works/pi/tree/main/packages/agent) 和 [pi-ai](https://github.com/earendil-works/pi/tree/main/packages/ai) 開發。
+PiLite 是一款極簡的 AI 程式設計助手，採用 [pi-agent-core](https://github.com/earendil-works/pi/tree/main/packages/agent) 和 [pi-ai](https://github.com/earendil-works/pi/tree/main/packages/ai) 開發。
 
-[下載 Windows x64 安裝程式](https://github.com/song-cc-rock/PiLite/releases/latest)
+[下載 Windows 正式版與 macOS 測試版](https://github.com/song-cc-rock/PiLite/releases/latest)
 
 [![PiLite 官網](assets/website.svg)](https://song-cc-rock.github.io/PiLite/?lang=zh)
 
@@ -29,17 +29,18 @@ PiLite 是一款極簡的 Windows AI 程式設計助手，採用 [pi-agent-core]
 
 ## 快速開始
 
-1. 在 Windows 10 或 11（x64）上安裝 PiLite。安裝程式已包含 .NET、Node.js 和 Pi。
+1. 依處理器架構選擇 Windows x64 或 ARM64 安裝程式。macOS 兩個版本僅供測試，未使用 Apple 開發者憑證簽署，未經公證。新版不會自動移轉舊版對話。
 2. 首次安裝後，開啟「設定 → 模型 → 新增供應商」。選擇 ChatGPT（Codex）等訂閱服務並在瀏覽器中完成授權，或填入 API 金鑰、設定自訂端點，然後儲存。
 3. 直接傳送訊息，或開啟信任的專案，試著問「這個分支改了什麼？」輸入 `@` 引用檔案，輸入 `/` 查看指令。
 
 ## 從原始碼建置
 
-在 Windows x64 上安裝 .NET 10 SDK 和 Node.js 24 x64（含 npm），然後在儲存庫根目錄執行以下指令。
+[Node.js 24 · Rust stable · Tauri 2](tests/README.md)
 
-```powershell
-.\build.ps1
-.\dist\PiLite\PiLite.exe
+```sh
+npm ci
+npm run resources
+npm run tauri -- dev
 ```
 
 [回報問題](https://github.com/song-cc-rock/PiLite/issues) · [MIT 授權條款](LICENSE) · 設計參考 [Pi Web](https://github.com/agegr/pi-web)。

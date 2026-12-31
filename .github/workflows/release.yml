@@ -47,7 +47,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
           version=$(node -p 'require("./package.json").version')
           test "$GITHUB_REF_NAME" = "v$version"
-          cargo metadata --no-deps --locked --format-version 1 --manifest-path src-tauri/Cargo.toml | jq -e --arg v "$version" 'any(.packages[]; .name=="pilite" and .version==$v)'
+          cargo metadata --no-deps --locked --format-version 1 --manifest-path client/Cargo.toml | jq -e --arg v "$version" 'any(.packages[]; .name=="pilite" and .version==$v)'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
@@ -55,26 +55,26 @@ jobs:
           cache: npm
           cache-dependency-path: |
             package-lock.json
-            src-tauri/agent/package-lock.json
+            agent/package-lock.json
       - run: node -e "if(process.arch!==process.env.ARCH)throw Error('wrong Node architecture')"
       - run: rustup default ${{ matrix.platform == 'windows' && matrix.arch == 'arm64' && 'stable-aarch64-pc-windows-msvc' || 'stable' }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
-          workspaces: src-tauri
+          workspaces: client -> ../dist/target
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm ci --no-audit --no-fund
       - run: npm test
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - if: runner.os == 'Windows'
         run: npm run tauri -- build --bundles nsis --no-sign
       - name: 构建无 Apple 签名的 macOS 测试版
         if: runner.os == 'macOS'
         run: npm run tauri -- build --bundles app --no-sign
+      - run: cargo test --locked --release --features tauri/custom-protocol --manifest-path client/Cargo.toml
       - name: Create compressed DMG directly from the app and Applications link
         if: runner.os == 'macOS'
         run: |
           set -euo pipefail
-          cd src-tauri/target/release/bundle
+          cd dist/target/release/bundle
           version=$(plutil -extract CFBundleShortVersionString raw -o - macos/PiLite.app/Contents/Info.plist)
           mkdir dmg stage
           mv macos/PiLite.app stage/
@@ -93,7 +93,7 @@ jobs:
       - name: Inspect actual macOS DMG contents
         if: runner.os == 'macOS'
         run: |
-          image=(src-tauri/target/release/bundle/dmg/*.dmg)
+          image=(dist/target/release/bundle/dmg/*.dmg)
           hdiutil verify "${image[0]}"
           mountpoint=$(mktemp -d)
           hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "${image[0]}"
@@ -147,7 +147,7 @@ jobs:
         run: |
           set -euo pipefail
           version=$(node -p 'require("./package.json").version')
-          bundle=src-tauri/target/release/bundle
+          bundle=dist/target/release/bundle
           mkdir packages
           if [[ "$RUNNER_OS" == Windows ]]; then
             cp "$bundle/nsis/PiLite_${version}_"*-setup.exe "packages/PiLite-win-$ARCH-setup.exe"
@@ -166,7 +166,7 @@ jobs:
     needs: build
     if: >-
       !cancelled() &&
-      ((github.event_name == 'push' && github.ref_type == 'tag') ||
+      ((github.event_name == 'push' && github.ref_type == 'tag' && needs.build.result == 'success') ||
        (startsWith(inputs.platform, 'deploy-') && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     env:
@@ -191,6 +191,7 @@ jobs:
           for arch in x64 arm64; do
             for file in "PiLite-win-$arch-setup.exe" "PiLite-macos-$arch-test.dmg"; do
               path=$(find packages -type f -name "$file")
+              if [[ "$GITHUB_EVENT_NAME" == push ]]; then test -n "$path"; fi
               if [[ -n "$path" ]]; then
                 test -s "$path"
                 cp "$path" release/

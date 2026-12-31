@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { appDataDir } from '@tauri-apps/api/path'
@@ -13,17 +13,17 @@ import { Icon } from './Icon'
 import type { Session, Settings } from './types'
 import Sidebar, { type Project, byPin, insert, projectName } from './Sidebar'
 import Workspace, { WorkspaceActions, FilePane } from './Workspace'
-import Terminal from './Terminal'
 import Chat from './Chat'
 import SettingsPanel, { defaultSettings } from './Settings'
-import { notify, request } from './workspaceShared'
+import { notify } from './workspaceShared'
 import { hasPendingFiles } from './workspaceDocument'
 import { exitGuard } from './exitGuard'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
 import logo from '../assets/Pi.svg'
 import { version } from '../package.json'
-import { dependencies as runtimeDependencies } from '../src-tauri/agent/package.json'
+import { dependencies as runtimeDependencies } from '../agent/package.json'
 
+const Terminal = lazy(() => import('./Terminal'))
 const native = isTauri() ? getCurrentWindow() : undefined
 async function alertUser(settings: Settings, title: string, kind: 'notifyComplete' | 'notifyInput') {
   if (!native || !settings.notifications || !settings[kind] || (await native.isFocused())) return
@@ -123,11 +123,13 @@ function Divider({
 function Welcome({
   projects,
   root,
+  branch,
   select,
   report,
 }: {
   projects: Project[]
   root: string
+  branch: string
   select: (root: string) => void
   report: (error: unknown) => void
 }) {
@@ -138,19 +140,6 @@ function Welcome({
     .sort(byPin)
     .filter((p) => (projectName(p) + ' ' + p.root).toLowerCase().includes(query.trim().toLowerCase()))
   const current = projects.find((x) => x.root === root)
-  const [branch, setBranch] = useState('')
-  useEffect(() => {
-    if (!root) return
-    let live = true
-    void request<{ current: string } | null>(root, { op: 'index' })
-      .then((x) => {
-        if (live) setBranch(x?.current || '')
-      })
-      .catch(report)
-    return () => {
-      live = false
-    }
-  }, [root])
   function choose(path: string) {
     show(false)
     search('')
@@ -255,6 +244,7 @@ export function App({ initial }: { initial: Settings }) {
     [busy, mark] = useState(new Set<string>())
   const current = sessions.find((x) => x.id === id) ?? draft,
     root = current.root
+  const [branch, setBranch] = useState('')
   const [visible, side] = stored('sidebar', true),
     [sideWidth, width] = stored('sideWidth', 286),
     [fileWidth, resize] = stored('fileWidth', 480),
@@ -382,6 +372,7 @@ export function App({ initial }: { initial: Settings }) {
     showFiles(false)
   }
   function start(root = '') {
+    if (root && root === current.root) notify(root, { action: 'refresh' })
     if (root && !projects.some((x) => x.root === root)) setProjects((old) => [...old, { root }])
     const next = fresh(root)
     setDraft(next)
@@ -638,7 +629,11 @@ export function App({ initial }: { initial: Settings }) {
                   <WorkspaceActions {...workspace} />
                 </header>
                 <div hidden={!tree && !s.filesTab} className="file-body">
-                  <Workspace {...workspace} />
+                  <Workspace
+                    {...workspace}
+                    onBranch={setBranch}
+                    onIndexError={current === draft && (!visible || !showTree || (!tree && !s.filesTab)) ? report : undefined}
+                  />
                 </div>
               </div>
             )}
@@ -679,7 +674,13 @@ export function App({ initial }: { initial: Settings }) {
                   onTitle={(title) => update(x, { title })}
                   welcome={
                     !sessions.includes(x) ? (
-                      <Welcome projects={projects} root={x.root} select={start} report={report} />
+                      <Welcome
+                        projects={projects}
+                        root={x.root}
+                        branch={x.root === root ? branch : ''}
+                        select={start}
+                        report={report}
+                      />
                     ) : null
                   }
                   onComplete={() => {
@@ -708,17 +709,19 @@ export function App({ initial }: { initial: Settings }) {
                 reset={250}
                 onChange={(n) => setTerm(Math.max(110, Math.min(innerHeight - 240, n)))}
               />
-              <Terminal
-                active={root === project}
-                root={project}
-                onClose={() =>
-                  storeTerms((old) => {
-                    const next = new Set(old)
-                    next.delete(project)
-                    return next
-                  })
-                }
-              />
+              <Suspense fallback={t('终端正在启动')}>
+                <Terminal
+                  active={root === project}
+                  root={project}
+                  onClose={() =>
+                    storeTerms((old) => {
+                      const next = new Set(old)
+                      next.delete(project)
+                      return next
+                    })
+                  }
+                />
+              </Suspense>
             </div>
           ))}
         </main>

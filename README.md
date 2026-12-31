@@ -2,9 +2,9 @@
 
 [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
-A minimalist AI coding client for Windows, built on [pi-agent-core](https://github.com/earendil-works/pi/tree/main/packages/agent) and [pi-ai](https://github.com/earendil-works/pi/tree/main/packages/ai).
+A minimalist AI coding client, built on [pi-agent-core](https://github.com/earendil-works/pi/tree/main/packages/agent) and [pi-ai](https://github.com/earendil-works/pi/tree/main/packages/ai).
 
-[Download for Windows x64](https://github.com/song-cc-rock/PiLite/releases/latest)
+[Download for Windows and macOS (test)](https://github.com/song-cc-rock/PiLite/releases/latest)
 
 [![PiLite website](assets/website.svg)](https://song-cc-rock.github.io/PiLite/?lang=en)
 
@@ -29,17 +29,18 @@ Each client ran once with GPT-6.3 Astra (medium reasoning), the same [build.ps1]
 
 ## Get started
 
-1. Run the installer on Windows 10 or 11 (x64). It includes .NET, Node.js, and Pi.
+1. Windows x64 / ARM64 · [macOS x64 / ARM64](https://github.com/song-cc-rock/PiLite/releases/latest) (test builds, unsigned and unnotarized)
 2. Open **Settings → Models**. Choose an existing model, sign in to OpenAI, or select **Add provider**.
 3. Open a project you trust and ask “What changed on this branch?” Type `@` to reference a file or `/` to browse commands.
 
 ## Build from source
 
-Install the .NET 10 SDK and Node.js 24 x64 with npm on Windows x64. Run these commands from the repository root.
+[Node.js 24 · Rust stable · Tauri 2](tests/README.md)
 
-```powershell
-.\build.ps1
-.\dist\PiLite\PiLite.exe
+```sh
+npm ci
+npm run resources
+npm run tauri -- dev
 ```
 
 [Report an issue](https://github.com/song-cc-rock/PiLite/issues) · [MIT License](LICENSE) · Inspired by [Pi Web](https://github.com/agegr/pi-web).

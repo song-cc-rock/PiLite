@@ -9,9 +9,9 @@ import { createInterface } from "node:readline"
 
 import { pathToFileURL } from 'node:url'
 
-const runtime = process.argv.includes('--installed') ? dirname(process.execPath) : resolve(import.meta.dirname, '../src-tauri/agent')
+const runtime = process.argv.includes('--installed') ? dirname(process.execPath) : resolve(import.meta.dirname, '../agent')
 if (process.argv.includes('--packaged')) {
-  const node = resolve(import.meta.dirname, '../src-tauri/runtime', process.platform === 'win32' ? 'node.exe' : 'node')
+  const node = resolve(import.meta.dirname, '../dist/runtime', process.platform === 'win32' ? 'node.exe' : 'node')
   execFileSync(node, [import.meta.filename, '--installed'], { stdio: 'inherit', timeout: 120000 })
   process.exit(0)
 }

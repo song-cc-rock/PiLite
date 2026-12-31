@@ -8,6 +8,8 @@ import { pathToFileURL } from "node:url"
 const runtime = resolve(process.execPath, "..")
 assert(existsSync(join(runtime, "session.mjs")), "请使用安装包内的 Node 运行")
 const modules = join(runtime, "node_modules")
+const devFiles = globSync("**/*.{d.ts,d.mts,d.cts,js.map,mjs.map,cjs.map,ts.map,mts.map,cts.map,tsbuildinfo}", { cwd: modules })
+assert.deepEqual(devFiles, [], "安装包中不应包含类型声明、源码映射或编译缓存")
 const require = createRequire(join(runtime, "session.mjs"))
 // Tauri 保留上游发布的 Pi 包，旧 WPF 安装器的目录裁剪规则不再适用。
 assert(existsSync(join(runtime, "npm-cli/bin/npm-cli.js")))

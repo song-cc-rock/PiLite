@@ -53,7 +53,7 @@ fn node(app: &AppHandle, script: &'static str) -> Result<Command> {
     let runtime = if runtime.join(resource).is_file() {
         runtime
     } else {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("agent")
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../agent")
     };
     let name = if cfg!(windows) { "node.exe" } else { "node" };
     let exe = runtime.join(name);

@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from 'vitest'
+import { act, renderHook } from '@testing-library/react'
+import { useSyncExternalStore } from 'react'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
@@ -227,6 +229,33 @@ test('no approval status: fail closed before prompt', async () => {
   await expect(chat.submit(draft('blocked'))).rejects.toThrow()
   expect(writes.map((c) => c.type)).toEqual(['get_state'])
   expect(chat.view.busy).toBe(false)
+})
+
+test('后台流式文本保留最新快照，审批仍立即通知，切回后继续刷新', async () => {
+  vi.useFakeTimers()
+  const { chat, props, emit } = setup()
+  await chat.submit(draft('first'))
+  emit({ type: 'agent_start' })
+  props.active = false
+  const view = renderHook(() => useSyncExternalStore(chat.listen, chat.snapshot))
+  await act(async () => {
+    emit(delta('a'))
+    emit(delta('b'))
+    await vi.advanceTimersByTimeAsync(60)
+  })
+  expect(view.result.current.stream).toBe('')
+  props.active = true
+  view.rerender()
+  expect(view.result.current.stream).toBe('ab')
+  await act(async () => {
+    emit(delta('c'))
+    await vi.advanceTimersByTimeAsync(60)
+  })
+  expect(view.result.current.stream).toBe('abc')
+  props.active = false
+  act(() => emit(confirm))
+  expect(view.result.current.requests).toEqual([confirm])
+  view.unmount()
 })
 
 test('background streaming: authoritative final text, retry boundary and one continuous busy interval', async () => {
@@ -465,7 +494,7 @@ test.each([true, false])('D08 sync both queue modes (all=%s), stop one Agent wit
   expect(writes.some((c) => c.type === 'abort')).toBe(false)
 })
 
-// Opt in after installing src-tauri/agent/ dependencies. No user config, external providers or real tool execution.
+// Opt in after installing agent/ dependencies. No user config, external providers or real tool execution.
 test.runIf(process.env.PILITE_CHAT_CHILD === '1')(
   'isolated Node Pi child with loopback SSE and a denied write',
   async () => {
@@ -513,7 +542,7 @@ test.runIf(process.env.PILITE_CHAT_CHILD === '1')(
     await once(server, 'listening')
     const address = server.address()
     if (!address || typeof address === 'string') throw Error('missing port')
-    const runtime = process.env.PILITE_TEST_RUNTIME || resolve('src-tauri/agent')
+    const runtime = process.env.PILITE_TEST_RUNTIME || resolve('agent')
     const node = process.env.PILITE_TEST_RUNTIME
       ? join(runtime, process.platform === 'win32' ? 'node.exe' : 'node')
       : process.execPath

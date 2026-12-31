@@ -1,11 +1,7 @@
-import { locateEditor } from './linkPreview'
+import { CodeEditor } from './linkPreview'
 import { LinkBase, linkComponents, linkTransform } from './markdownLinks'
 import type { Position } from './linkTarget'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import CodeMirror, { EditorView } from '@uiw/react-codemirror'
-import { javascript } from '@codemirror/lang-javascript'
-import { json } from '@codemirror/lang-json'
-import { markdown } from '@codemirror/lang-markdown'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import gfm from 'remark-gfm'
 import { Icon } from './Icon'
@@ -57,17 +53,6 @@ function fileType(path: string) {
   }
   return base(path).includes('.') ? (Object.hasOwn(aliases, ext) ? aliases[ext] : ext) : 'text'
 }
-function extensions(path: string, wrap: boolean) {
-  const type = kind(path)
-  const language = ['typescript', 'javascript', 'tsx', 'jsx'].includes(type)
-    ? javascript({ typescript: type === 'tsx' || type === 'typescript', jsx: type.endsWith('x') })
-    : type === 'json'
-      ? json()
-      : type === 'markdown'
-        ? markdown()
-        : null
-  return [...(language ? [language] : []), ...(wrap ? [EditorView.lineWrapping] : [])]
-}
 function bytes(size: number) {
   return size < 1024
     ? `${size} B`
@@ -83,7 +68,6 @@ function Document({ root, path, onClose }: Props) {
   const id = keyOf(root, path)
   const [position, setPosition] = useState(jump?.id === id ? jump.position : undefined)
   const [location, setLocation] = useState('')
-  const [editor, setEditor] = useState<EditorView>()
   const [doc, setDoc] = useState<Snapshot>()
   const [value, setValue] = useState('')
   const [editing, setEditing] = useState(false)
@@ -100,7 +84,6 @@ function Document({ root, path, onClose }: Props) {
   const dirty = value !== source
   const isText = doc?.text !== undefined
   const preview = doc?.text !== undefined && markdownPreview(path, doc.size)
-  const plugins = useMemo(() => extensions(path, wrap), [path, wrap])
   const lines = useMemo(() => value.split('\n').length, [value])
   useNotices(root, (n) => {
     if (n.action === 'removed' && n.path && (n.path === path || path.startsWith(n.path + '/'))) onClose()
@@ -165,12 +148,6 @@ function Document({ root, path, onClose }: Props) {
       live = false
     }
   }, [root, path, id])
-  useEffect(() => {
-    if (!position || !editor || mode !== 'source') return
-    setLocation(locateEditor(editor, position))
-    if (jump?.id === id) jump = undefined
-    setPosition(undefined)
-  }, [position, editor, mode, id])
   useEffect(() => {
     let live = true
     setPatch(undefined)
@@ -350,17 +327,25 @@ function Document({ root, path, onClose }: Props) {
       )}
       {isText && (
         <div className="ws-code" hidden={mode !== 'source'}>
-          <CodeMirror
-            onCreateEditor={setEditor}
-            autoFocus={editing}
-            height="100%"
-            value={value}
-            extensions={plugins}
-            editable={editing && !busy}
-            readOnly={!editing || busy}
-            basicSetup={{ highlightActiveLine: editing || !!location, foldGutter: false }}
-            onChange={change}
-          />
+          <Suspense fallback={<div className="ws-info">{t('正在读取…')}</div>}>
+            <CodeEditor
+              path={path}
+              wrap={wrap}
+              position={mode === 'source' ? position : undefined}
+              onLocate={(location) => {
+                setLocation(location)
+                if (jump?.id === id) jump = undefined
+                setPosition(undefined)
+              }}
+              autoFocus={editing}
+              height="100%"
+              value={value}
+              editable={editing && !busy}
+              readOnly={!editing || busy}
+              basicSetup={{ highlightActiveLine: editing || !!location, foldGutter: false }}
+              onChange={change}
+            />
+          </Suspense>
         </div>
       )}
       {mode === 'patch' &&

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
-import { cleanup, render, fireEvent, screen } from '@testing-library/react'
+import { cleanup, render, fireEvent, screen, within } from '@testing-library/react'
+import { invoke } from '@tauri-apps/api/core'
 import { defaultSettings } from '../ui/Settings'
 import type { Session } from '../ui/types'
 import Sidebar from '../ui/Sidebar'
@@ -12,7 +13,16 @@ vi.mock('../ui/rpc', () => ({
     throw Error('offline')
   },
 }))
-vi.mock('../ui/Terminal', () => ({ default: () => null }))
+const loadTerminal = vi.hoisted(() => vi.fn())
+const loadEditor = vi.hoisted(() => vi.fn())
+vi.mock('@uiw/react-codemirror', () => {
+  loadEditor()
+  return { default: ({ value }: { value: string }) => <span>{value}</span> }
+})
+vi.mock('../ui/Terminal', () => {
+  loadTerminal()
+  return { default: ({ root }: { root: string }) => <span>终端 {root}</span> }
+})
 vi.mock('@tauri-apps/api/core', async (original) => ({
   ...(await original<object>()),
   isTauri: () => false,
@@ -32,6 +42,60 @@ beforeAll(() => {
 afterEach(() => {
   cleanup()
   localStorage.clear()
+  vi.mocked(invoke).mockReset()
+})
+test('欢迎页复用工作区索引，更新当前分支，切换到非 Git 项目时清空分支', async () => {
+  const { App } = await import('../ui/main')
+  localStorage.setItem('projects', JSON.stringify([{ root: 'A' }, { root: 'B' }]))
+  let branch = 'main'
+  const scans: string[] = []
+  vi.mocked(invoke).mockImplementation(async (_, { root, request }: any) => {
+    if (request.op === 'list') return []
+    if (request.op === 'index') {
+      scans.push(root)
+      return root === 'A' ? { current: branch, changes: {}, branches: {}, trees: [], ignored: [] } : null
+    }
+  })
+  const { container } = render(<App initial={defaultSettings} />)
+  const welcome = () => within(container.querySelector<HTMLElement>('.welcome')!)
+  function choose(root: string) {
+    fireEvent.click(container.querySelector('.welcome .pill')!)
+    fireEvent.click(within(container.querySelector<HTMLElement>('.picker')!).getByTitle(root))
+  }
+  choose('A')
+  await welcome().findByText('main')
+  expect(scans).toEqual(['A'])
+  branch = 'next'
+  fireEvent.focus(window)
+  await welcome().findByText('next')
+  expect(scans).toEqual(['A', 'A'])
+  branch = 'local'
+  choose('A')
+  await welcome().findByText('local')
+  choose('B')
+  expect(welcome().queryByText('local')).toBeNull()
+  expect(scans).toEqual(['A', 'A', 'A', 'B'])
+})
+test('首次打开终端和文本文件时才加载相应模块', async () => {
+  const { App } = await import('../ui/main')
+  vi.mocked(invoke).mockImplementation(async (cmd, args: any) => {
+    if (cmd === 'choose_project') return 'A'
+    if (args?.request.op === 'list') return [{ path: 'a.ts', dir: false }]
+    if (args?.request.op === 'read') return { text: 'const a = 1', size: 11 }
+    return null
+  })
+  render(<App initial={defaultSettings} />)
+  fireEvent.click(screen.getByText('选择项目'))
+  fireEvent.click(screen.getByText('打开项目…'))
+  const open = await screen.findByTitle('打开终端')
+  expect(loadTerminal).not.toHaveBeenCalled()
+  fireEvent.click(open)
+  await screen.findByText('终端 A')
+  expect(loadTerminal).toHaveBeenCalledTimes(1)
+  expect(loadEditor).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText('a.ts'))
+  await screen.findByText('const a = 1')
+  expect(loadEditor).toHaveBeenCalledTimes(1)
 })
 test('welcome, settings theme preview and discard, navigation and search', async () => {
   const { App } = await import('../ui/main')
