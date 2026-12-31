@@ -214,6 +214,7 @@ fn main() {
             agent::agent_rpc,
             agent::agent_stop,
             agent::runtime_task,
+            agent::link_preview,
             cache::cache_info,
             workspace::workspace,
             history::session_reference,

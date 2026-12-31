@@ -1,6 +1,7 @@
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react'
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 import { LinkPreview } from './linkPreview'
+import { WebLink } from './webLink'
 import { t } from './i18n'
 import { absolute, parent, request } from './workspaceShared'
 import { Popup } from './workspacePopup'
@@ -68,21 +69,27 @@ function MarkdownLink({ raw, inline, children }: { raw: string; inline?: boolean
     void Promise.resolve().then(action).catch((e) => setError(String(e)))
   }
   const copy = (value: string) => run(() => navigator.clipboard.writeText(value))
+  const open = () => run(() => follow())
+  function context(e: React.MouseEvent) {
+    e.preventDefault()
+    setMenu({ x: e.clientX, y: e.clientY })
+  }
   return (
     <>
-      <a
-        ref={anchor}
-        href="#"
-        title={url ?? file?.full ?? raw}
-        onClick={(e) => {
-          e.preventDefault()
-          if (!e.detail || !window.getSelection()?.toString()) run(() => follow())
-        }}
-        onContextMenu={(e) => {
-          e.preventDefault()
-          setMenu({ x: e.clientX, y: e.clientY })
-        }}
-      >{children}</a>
+      {url ? (
+        <WebLink url={url} anchor={anchor} open={open} onContextMenu={context}>{children}</WebLink>
+      ) : (
+        <a
+          ref={anchor}
+          href="#"
+          title={file?.full ?? raw}
+          onClick={(e) => {
+            e.preventDefault()
+            if (!e.detail || !window.getSelection()?.toString()) open()
+          }}
+          onContextMenu={context}
+        >{children}</a>
+      )}
       {error && <span role="alert" className="ws-danger"> {t('无法打开链接')} · {error}</span>}
       {external && file && 'path' in target && (
         <LinkPreview path={file.full} position={target} close={() => setExternal(false)} />

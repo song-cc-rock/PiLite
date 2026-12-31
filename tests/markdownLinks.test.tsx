@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { invoke } from '@tauri-apps/api/core'
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 import { EditorView } from '@uiw/react-codemirror'
@@ -38,6 +38,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.resetAllMocks()
   vi.unstubAllGlobals()
 })
@@ -107,6 +108,57 @@ test('HTTP(S) uses the opener, no image requests or nested links, unsafe targets
   fireEvent.click(screen.getByText('safe'))
   await waitFor(() => expect(openUrl).toHaveBeenCalledWith('https://example.com/a#L12'))
   expect(invoke).not.toHaveBeenCalled()
+})
+
+test('deliberate hover shows a navigable card, not a title tooltip; moving to Open keeps it alive', async () => {
+  vi.useFakeTimers()
+  const url = 'https://github.com/demo/test/blob/main/docs.md#L2'
+  vi.mocked(invoke).mockResolvedValue({ title: 'Preview title', description: 'Preview text', image: 'data:image/png;base64,AAAA' })
+  render(<Answer text={`[docs](${url})`} />)
+  const link = screen.getByRole('link')
+  expect(link.hasAttribute('title')).toBe(false)
+  fireEvent.mouseEnter(link)
+  await act(() => vi.advanceTimersByTimeAsync(150))
+  fireEvent.mouseLeave(link)
+  await act(() => vi.advanceTimersByTimeAsync(500))
+  expect(invoke).not.toHaveBeenCalled()
+  fireEvent.mouseEnter(link)
+  await act(() => vi.advanceTimersByTimeAsync(400))
+  expect(invoke).toHaveBeenCalledWith('link_preview', { url: url.split('#')[0] })
+  const card = screen.getByRole('dialog', { name: '链接预览' })
+  expect(card.textContent).toContain('github.com')
+  expect(screen.getByText('Preview title')).toBeTruthy()
+  expect(screen.getByText('Preview text')).toBeTruthy()
+  expect(card.querySelector('img')?.src).toBe('data:image/png;base64,AAAA')
+  fireEvent.mouseLeave(link)
+  fireEvent.mouseEnter(card)
+  await act(() => vi.advanceTimersByTimeAsync(300))
+  await act(async () => fireEvent.click(screen.getByText('打开')))
+  expect(openUrl).toHaveBeenCalledWith(url)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.focus(link)
+  await act(() => vi.advanceTimersByTimeAsync(400))
+  expect(screen.getByText('Preview title')).toBeTruthy()
+  expect(invoke).toHaveBeenCalledTimes(1)
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('queries do not leave the app on hover, and an offline preview still has a working opener', async () => {
+  vi.useFakeTimers()
+  vi.mocked(invoke).mockRejectedValue(Error('offline'))
+  render(<Answer text={'[token](https://example.org/download?key=sample) [site](https://example.org/offline)'} />)
+  fireEvent.mouseEnter(screen.getByText('token'))
+  await act(() => vi.advanceTimersByTimeAsync(400))
+  expect(screen.getByRole('dialog').textContent).toContain('example.org')
+  expect(invoke).not.toHaveBeenCalled()
+  fireEvent.pointerDown(document.body)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.mouseEnter(screen.getByText('site'))
+  await act(() => vi.advanceTimersByTimeAsync(400))
+  expect(screen.getByRole('dialog').textContent).toContain('https://example.org/offline')
+  await act(async () => fireEvent.click(screen.getByText('打开')))
+  expect(openUrl).toHaveBeenCalledWith('https://example.org/offline')
 })
 
 test('directory opens in tree; chat and document links reuse source and move the actual read-only editor', async () => {

@@ -695,6 +695,31 @@ async fn login(app: &AppHandle, provider: &str, options: &Value, token: &str) ->
     result.map_err(err)?
 }
 
+// Preview only public pages, using the saved proxy settings. Do not start
+// an Agent or pass its credentials, workspace or conversation to the helper.
+#[tauri::command]
+pub async fn link_preview(app: AppHandle, url: String) -> Result<Value> {
+    static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+    let _permit = SLOTS.try_acquire().map_err(err)?;
+    let url = url.split('#').next().unwrap_or_default();
+    if url.len() > 4096
+        || url.contains('?')
+        || !["https://", "http://"].iter().any(|p| url.starts_with(p))
+    {
+        return Err("Invalid preview URL".into());
+    }
+    let mut cmd = node(&app, "link-preview.mjs")?;
+    proxy(&mut cmd, &crate::read_settings(app.clone())?);
+    let output = timeout(Duration::from_secs(9), cmd.arg(url).output())
+        .await
+        .map_err(err)?
+        .map_err(err)?;
+    if !output.status.success() {
+        return Err("Preview unavailable".into());
+    }
+    serde_json::from_slice(&output.stdout).map_err(err)
+}
+
 #[tauri::command]
 pub async fn runtime_task(
     app: AppHandle,

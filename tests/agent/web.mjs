@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import dns from "node:dns/promises"
-import { registerHooks } from "node:module"
+import { createRequire, registerHooks } from "node:module"
 import { isIP } from "node:net"
 
 // 注册工具、搜索和读取纯文本都不应加载 HTML 解析器。
@@ -16,12 +16,13 @@ const { webTools } = await import("../../agent/web.mjs")
 const search = query => webTools[0].execute("test", { query })
 const read = (url, signal) => webTools[1].execute("test", { url }, signal)
 const page = "https://example.org/docs"
-const lookup = dns.lookup, request = globalThis.fetch
+const undici = createRequire(new URL('../../agent/package.json', import.meta.url))('undici')
+const lookup = dns.lookup, request = undici.fetch
 try {
   // 离线验证每一跳的目标地址和正文处理，杜绝测试访问用户网络。
   dns.lookup = async host => [{ address: isIP(host) ? host : host === "lan.example.org" ? "10.0.0.1" : "1.1.1.1" }]
   let hits = 0
-  globalThis.fetch = async (url, { redirect, headers }) => {
+  undici.fetch = async (url, { redirect, headers }) => {
     hits++
     assert.equal(redirect, "manual")
     assert.equal(headers.Authorization, undefined)
@@ -58,9 +59,39 @@ try {
   await assert.rejects(read("https://example.org/error"), /HTTP 403/)
   await assert.rejects(read("https://example.org/binary"), /文本/)
   await assert.rejects(read("https://example.org/large"), /3 MB/)
-  console.log("网页工具离线验证通过。")
+  const { preview } = await import('../../agent/link-preview.mjs')
+  const requested = []
+  undici.fetch = async (url, { redirect, headers }) => {
+    assert.equal(redirect, 'manual')
+    assert.equal(headers.Cookie, undefined)
+    requested.push(url.href)
+    if (url.pathname === '/jump') return Response.redirect('https://lan.example.org/')
+    if (url.pathname === '/card.png') return new Response('photo', { headers: { 'content-type': 'image/png' } })
+    if (url.pathname === '/redirect.png') return Response.redirect('https://elsewhere.example.org/bad.png')
+    if (url.pathname === '/big.png') return new Response(new Uint8Array(800 * 1024), { headers: { 'content-type': 'image/png' } })
+    if (url.pathname === '/active.svg') return new Response('<svg/>', { headers: { 'content-type': 'image/svg+xml' } })
+    const image = url.pathname === '/docs' ? './card.png' : url.pathname.slice('/og/'.length)
+    return new Response(`<html><head><title>Fallback</title><meta content="A &amp; B" property="og:title">
+      <meta name="description" content="Details"><meta property="og:image" content="${image}">
+      <script>throw Error()</script></head><body>${'x'.repeat(500000)}</body></html>`, { headers: { 'content-type': 'text/html' } })
+  }
+  await assert.rejects(preview(page + '?secret=demo'))
+  await assert.rejects(preview('http://127.0.0.1/'))
+  assert.equal(requested.length, 0)
+  await assert.rejects(preview('https://example.org/jump'), /内网/)
+  assert.deepEqual(await preview(page + '#fragment'), {
+    title: 'A & B', description: 'Details', image: 'data:image/png;base64,cGhvdG8=',
+  })
+  assert.deepEqual(requested, ['https://example.org/jump', page, 'https://example.org/card.png'])
+  for (const image of ['/redirect.png', '/big.png', '/active.svg', 'https://elsewhere.example.org/image.jpg']) {
+    const result = await preview('https://example.org/og/' + image)
+    assert.equal(result.image, undefined)
+    assert.equal(result.title, 'A & B')
+  }
+  assert(requested.every(value => new URL(value).hostname === 'example.org'))
+  console.log("网页工具与链接预览离线验证通过。")
 } finally {
   hook.deregister()
   dns.lookup = lookup
-  globalThis.fetch = request
+  undici.fetch = request
 }

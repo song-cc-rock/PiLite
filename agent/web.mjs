@@ -1,6 +1,6 @@
 import dns from "node:dns/promises"
 import { aborted } from "node:util"
-import { EnvHttpProxyAgent } from "undici"
+import undici from "undici"
 import ipaddr from "ipaddr.js"
 
 // 首次读取 HTML 时才加载并编译正文提取器，同一会话后续复用。
@@ -18,7 +18,7 @@ async function htmlText(html) {
   return extract(html)
 }
 
-function publicUrl(value, base) {
+export function publicUrl(value, base) {
   const url = new URL(value, base)
   if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.port ||
       /(^|\.)(localhost|local|internal)\.?$/i.test(url.hostname))
@@ -26,9 +26,12 @@ function publicUrl(value, base) {
   return url
 }
 
-async function download(url, signal, search = false) {
+export async function download(url, signal, kind = 'page', allowed = () => true) {
+  const search = kind === 'search', image = kind === 'image', head = kind === 'head'
+  const limit = image ? 768 * 1024 : head ? 384 * 1024 : 3 * 1024 * 1024
   for (let hop = 0; hop <= 4; hop++) {
     signal.throwIfAborted()
+    if (!allowed(url)) throw Error('Preview target not allowed')
     const hostname = url.hostname.replace(/^\[|\]$/g, "")
     const addresses = await Promise.race([dns.lookup(hostname, { all: true }), aborted(signal, url)])
     signal.throwIfAborted()
@@ -39,16 +42,17 @@ async function download(url, signal, search = false) {
       throw Error("不允许访问本机、内网或保留地址。")
 
     // 直连只用本次检查过的地址，避免再次解析。使用代理时由已配置的代理建立隧道。
-    const dispatcher = new EnvHttpProxyAgent({ proxyTunnel: true, connect: {
+    // Node 24's built-in fetch speaks a different dispatcher API than Undici 8.
+    const dispatcher = new undici.EnvHttpProxyAgent({ proxyTunnel: true, connect: {
       lookup(_, options, done) {
         if (options.all) done(null, addresses)
         else done(null, addresses[0].address, addresses[0].family)
       }
     } })
     try {
-      const response = await fetch(url, {
+      const response = await undici.fetch(url, {
         dispatcher, signal, redirect: "manual",
-        headers: { "User-Agent": "PiLite", Accept: search ? "application/json" : "text/html,text/plain,application/json,*/*;q=0.1" }
+        headers: { "User-Agent": "PiLite", Accept: image ? 'image/png,image/jpeg,image/webp' : search ? "application/json" : "text/html,text/plain,application/json,*/*;q=0.1" }
       })
       const location = response.headers.get("location")
       if (!search && location && [301, 302, 303, 307, 308].includes(response.status)) {
@@ -57,17 +61,26 @@ async function download(url, signal, search = false) {
       }
       if (!response.ok) throw Error("网页请求失败，HTTP " + response.status)
       const type = response.headers.get("content-type")?.toLowerCase() ?? ""
-      if (!/^(text\/|application\/(json|xml|xhtml\+xml)(;|$))/.test(type) || !response.body)
-        throw Error("网页没有可读取的文本内容。")
+      const mime = type.split(';')[0].trim()
+      const readable = image ? /^image\/(png|jpeg|webp)$/.test(mime)
+        : head ? /^(text\/html|application\/xhtml\+xml)$/.test(mime)
+        : /^(text\/|application\/(json|xml|xhtml\+xml)(;|$))/.test(type)
+      if (!readable || !response.body) throw Error("网页没有可读取的文本内容。")
       const chunks = []
       let size = 0
       for await (const chunk of response.body) {
+        if (head && size + chunk.length >= limit) {
+          chunks.push(chunk.subarray(0, limit - size))
+          break
+        }
         size += chunk.length
-        if (size > 3 * 1024 * 1024) throw Error("网页内容超过 3 MB，请换用更小的页面。")
+        if (size > limit) throw Error(image ? 'Preview image too large' : '网页内容超过 3 MB，请换用更小的页面。')
         chunks.push(chunk)
       }
+      const data = Buffer.concat(chunks)
+      if (image) return `data:${mime};base64,${data.toString('base64')}`
       const charset = type.match(/charset\s*=\s*["']?([\w.-]+)/)?.[1]
-      return { url, type, text: new TextDecoder(charset).decode(Buffer.concat(chunks)) }
+      return { url, type, text: new TextDecoder(charset).decode(data) }
     } finally {
       await dispatcher.destroy()
     }
@@ -97,7 +110,7 @@ export const webTools = [
       if (!query.trim()) throw Error("请输入搜索词。")
       const url = new URL("https://freeserp.ai/api.php")
       url.search = new URLSearchParams({ index: "web", q: query.trim(), size: "5" })
-      const { text } = await download(url, timeout(signal), true)
+      const { text } = await download(url, timeout(signal), 'search')
       const data = JSON.parse(text)
       if (!data.ok || !Array.isArray(data.results)) throw Error("FreeSerp 搜索失败，请稍后重试。")
       const items = []
