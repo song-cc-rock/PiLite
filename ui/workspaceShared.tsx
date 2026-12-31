@@ -97,7 +97,6 @@ export function Tool({
   return (
     <button
       type="button"
-      title={t(label)}
       aria-label={t(label)}
       disabled={disabled}
       aria-pressed={active}

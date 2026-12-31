@@ -456,7 +456,7 @@ function Browser({ root, onOpen, onMention, busy, onWorktree, onBranch, onIndexE
               return (
                 <button
                   key={name}
-                  title={tree ? `${name}\n${tree.path}` : name}
+                  data-tip={tree ? `${name}\n${tree.path}` : name}
                   className={current ? 'current' : ''}
                   disabled={locked || current || (!!tree && !onWorktree)}
                   onClick={() =>
@@ -473,7 +473,7 @@ function Browser({ root, onOpen, onMention, busy, onWorktree, onBranch, onIndexE
           {extraTrees.map((tree) => (
             <button
               key={tree.path}
-              title={tree.path}
+              data-tip={tree.path}
               className={tree.current ? 'current' : ''}
               disabled={locked || tree.current || !onWorktree}
               onClick={() => void gitAction('openWorktree', tree.path)}
@@ -568,7 +568,7 @@ function Browser({ root, onOpen, onMention, busy, onWorktree, onBranch, onIndexE
           }}
           className={'ws-row' + (selected === path ? ' selected' : '') + (row.ignored ? ' ignored' : '')}
           style={{ paddingLeft: indent(depth) + 4 }}
-          title={path}
+          data-tip={path}
           onContextMenu={(e) => {
             e.preventDefault()
             setMenu({ row, x: e.clientX, y: e.clientY })
@@ -607,10 +607,10 @@ function Browser({ root, onOpen, onMention, busy, onWorktree, onBranch, onIndexE
   return (
     <div className="ws-browser">
       <div className="ws-location">
-        <span title={root}>{root}</span>
+        <span data-tip={root}>{root}</span>
         {index && (
           <button
-            title={t('本地分支和工作树')}
+            data-tip={t('本地分支和工作树')}
             onClick={(e) => {
               setMenu({ ...position(e), branches: true })
               reload()

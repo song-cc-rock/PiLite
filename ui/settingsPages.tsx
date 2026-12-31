@@ -17,7 +17,7 @@ export const versionInfo = `PiLite ${version} (${buildInfo})\n${platform}\n${run
 export function AboutPage({ notify, s }: Editor) {
   const path = s.configDirectory || ''
   const link = (label: string, suffix: string, title?: string) => (
-    <button title={title} onClick={() => openUrl(repo + suffix).catch(() => notify(t('无法打开链接')))}>
+    <button data-tip={title} onClick={() => openUrl(repo + suffix).catch(() => notify(t('无法打开链接')))}>
       {label}
     </button>
   )
@@ -47,7 +47,7 @@ export function AboutPage({ notify, s }: Editor) {
           <span>{t('配置目录')}</span>
           <button
             disabled={!path}
-            title={path}
+            data-tip={path}
             onClick={() => openPath(path).catch(() => notify(t('无法打开该目录，请检查路径和访问权限。')))}
           >
             {path}
@@ -237,9 +237,9 @@ export function UsagePage({ s, patch, notify }: Editor) {
                   height={11}
                   rx={3.5}
                   fill={shades[Math.ceil(4 * Math.sqrt(v / peak))]}
-                >
-                  {i >= 0 && i < count && <title>{tip(date(i), v)}</title>}
-                </rect>
+                  role="img"
+                  aria-label={i >= 0 && i < count ? tip(date(i), v) : undefined}
+                />
               )
             })}
           {mode === 1 &&
@@ -247,13 +247,14 @@ export function UsagePage({ s, patch, notify }: Editor) {
               const from = w * 7 - offset,
                 h = Math.max(3, (96 * v) / maxWeek)
               return (
-                <g key={w}>
-                  <title>
-                    {tip(
-                      `${date(Math.max(0, from)).slice(5)} – ${date(Math.min(count - 1, from + 6)).slice(5)}`,
-                      v,
-                    )}
-                  </title>
+                <g
+                  key={w}
+                  role="img"
+                  aria-label={tip(
+                    `${date(Math.max(0, from)).slice(5)} – ${date(Math.min(count - 1, from + 6)).slice(5)}`,
+                    v,
+                  )}
+                >
                   <rect x={w * width} width={width - 3} height={98} fill="transparent" />
                   <rect
                     x={w * width}
@@ -280,9 +281,8 @@ export function UsagePage({ s, patch, notify }: Editor) {
                 strokeWidth={2}
               />
               {running.map((n, i) => (
-                <rect key={i} x={(i * 742) / count} width={742 / count} height={98} fill="transparent">
-                  <title>{tip(date(i), n)}</title>
-                </rect>
+                <rect key={i} x={(i * 742) / count} width={742 / count} height={98} fill="transparent"
+                  role="img" aria-label={tip(date(i), n)} />
               ))}
             </>
           )}

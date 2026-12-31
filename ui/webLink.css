@@ -7,8 +7,8 @@
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 14px;
-  box-shadow: 0 8px 26px #0002, 0 2px 6px #0001;
-  background: var(--surface);
+  box-shadow: var(--popover-shadow);
+  background: var(--popover-bg);
   color: var(--ink);
   font: 13px/1.5 var(--ui-font, sans-serif);
   user-select: text;

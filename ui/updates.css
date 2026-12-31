@@ -1,5 +1,4 @@
 .side footer > button.update-button {
-  position: relative;
   flex: 0 0 32px;
   justify-content: center;
   margin-left: 4px;
@@ -9,26 +8,6 @@
 .side footer button.update-button svg { width: 20px; height: 20px; }
 .side footer .update-button[data-phase='ready'] { color: var(--accent); }
 .side footer .update-button[data-phase='failed'] { color: var(--danger); }
-.update-button span {
-  display: none;
-  position: absolute;
-  z-index: 15;
-  right: 0;
-  bottom: calc(100% + 5px);
-  pointer-events: none;
-  width: max-content;
-  max-width: min(270px, calc(100vw - 30px));
-  padding: 6px 9px;
-  font-size: var(--caption-size);
-  white-space: pre-line;
-  text-align: left;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  color: var(--ink);
-  box-shadow: 0 2px 10px #0002;
-}
-.update-button:is(:hover, :focus-visible) span { display: block; }
 @media (prefers-reduced-motion: no-preference) {
   .update-spin { transform-origin: center; animation: update-turn 1s linear infinite; }
   @keyframes update-turn { from { transform: rotate(-90deg) } to { transform: rotate(270deg) } }
@@ -61,9 +40,9 @@
   bottom: calc(100% + 5px);
   min-width: 100%;
   padding: 4px;
-  background: var(--paper);
+  background: var(--popover-bg);
   border: 1px solid var(--line);
-  border-radius: 8px;
-  box-shadow: 0 4px 16px #0002;
+  border-radius: var(--popover-radius);
+  box-shadow: var(--popover-shadow);
 }
 .update-actions section button { width: 100%; justify-content: flex-start; }

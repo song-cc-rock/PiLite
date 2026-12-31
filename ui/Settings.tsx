@@ -216,7 +216,7 @@ export default function SettingsPanel({ settings, initialTab, onSave, onClose, o
               </button>
             ))}
           </div>
-          <button title={t('关闭设置')} aria-label={t('关闭设置')} onClick={close}>
+          <button aria-label={t('关闭设置')} onClick={close}>
             <Icon name="close" size={14} />
           </button>
         </div>

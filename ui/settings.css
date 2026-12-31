@@ -131,10 +131,10 @@
     margin-block: 4px;
     padding: 4px;
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--popover-radius);
     color: var(--ink);
-    background: var(--surface);
-    box-shadow: 0 6px 22px #0002;
+    background: var(--popover-bg);
+    box-shadow: var(--popover-shadow);
     overscroll-behavior: contain;
   }
   .st-panel select option {

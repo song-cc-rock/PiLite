@@ -100,6 +100,7 @@ export function WebLink({ url, anchor, children, open, onContextMenu }: {
     <>
       <a
         href="#"
+        data-web-link
         ref={anchor}
         onMouseEnter={enter}
         onMouseLeave={leave}

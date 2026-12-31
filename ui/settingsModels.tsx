@@ -209,7 +209,7 @@ function CustomForm({
             }
           />
           <button
-            title={t('删除')}
+            aria-label={t('删除')}
             onClick={() => change({ headers: form.headers.filter((_, j) => j !== i) })}
           >
             <Icon name="close" size={14} />
@@ -301,7 +301,7 @@ function Picker({
               dialog.current?.querySelector<HTMLButtonElement>('.st-cards button')?.click()
           }}
         />
-        <button title={t('关闭')} onClick={close}>
+        <button aria-label={t('关闭')} onClick={close}>
           <Icon name="close" size={14} />
         </button>
       </div>
@@ -373,7 +373,7 @@ function Quota({ s, provider, disabled }: { s: Settings; provider: Provider; dis
     <>
       <div className="st-row">
         <h3>{t('用量')}</h3>
-        <button title={t('查询账户用量')} onClick={refresh} disabled={busy || disabled}>
+        <button aria-label={t('查询账户用量')} onClick={refresh} disabled={busy || disabled}>
           <Icon name="refresh" size={13} />
         </button>
         <small>{status}</small>
@@ -682,7 +682,7 @@ export function ModelsPage({ s, patch, notify, ref }: Editor & { ref: Ref<ModelE
             <div className="st-row st-provider-head">
               <ProviderIcon id={p.id} size={22} />
               <div className="st-fill">
-                <h2 title={p.name}>{custom(p) ? p.name : t(p.name)}</h2>
+                <h2 data-tip={p.name}>{custom(p) ? p.name : t(p.name)}</h2>
                 <small>{oauth ? t('订阅') : key ? 'API KEY' : custom(p) ? 'PROVIDER' : 'Pi'}</small>
               </div>
               <small style={{ color: configured ? 'var(--success)' : undefined }}>
@@ -829,7 +829,7 @@ export function ModelsPage({ s, patch, notify, ref }: Editor & { ref: Ref<ModelE
                   <div className="st-model-columns">
                     <span>{t('模型')}</span>
                     <span>{t('启用')}</span>
-                    <span title={t('上下文窗口（tokens），留空使用默认值。')}>{t('上下文窗口')}</span>
+                    <span data-tip={t('上下文窗口（tokens），留空使用默认值。')}>{t('上下文窗口')}</span>
                   </div>
                   {visible.length ? (
                     visible.map((m) => {

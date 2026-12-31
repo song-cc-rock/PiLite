@@ -101,7 +101,7 @@ function Models({ chat }: { chat: ChatRuntime }) {
           const id = modelId(m)
           return (
             <div key={id} aria-selected={i === index} onMouseMove={() => setSelected(id)}>
-              <button title={id} onClick={() => chat.choose(m)}>
+              <button data-tip={id} onClick={() => chat.choose(m)}>
                 <span>{model === id ? '✓' : ''}</span>
                 <ProviderIcon id={m.provider} size={15} />
                 <span className="ch-truncate">
@@ -110,7 +110,7 @@ function Models({ chat }: { chat: ChatRuntime }) {
                 </span>
               </button>
               {!disabled.includes(id) && (
-                <button title={t('设为默认')} onClick={() => chat.choose(m, true)}>
+                <button aria-label={t('设为默认')} onClick={() => chat.choose(m, true)}>
                   {(localStorage.getItem('pilite.chat.defaultModel') || s.defaultModel) === id ? '★' : '☆'}
                 </button>
               )}
@@ -146,7 +146,7 @@ function Tools({ chat }: { chat: ChatRuntime }) {
         data-ch-menu
         disabled={disable}
         className={full ? 'ch-warning' : ''}
-        title={t('工具权限')}
+        data-tip={t('工具权限')}
         onClick={() => toggle('permission')}
       >
         {full && <ShieldAlert size={14} />}
@@ -156,7 +156,7 @@ function Tools({ chat }: { chat: ChatRuntime }) {
         data-ch-menu
         disabled={disable}
         className="ch-model"
-        title={v.model || t('切换模型')}
+        data-tip={v.model || t('切换模型')}
         onClick={() => toggle('model')}
       >
         <ProviderIcon id={v.model.split('/')[0]} size={14} />
@@ -167,13 +167,13 @@ function Tools({ chat }: { chat: ChatRuntime }) {
         </span>
       </button>
       {v.model && !v.model.startsWith('pilite') && (
-        <button data-ch-menu disabled={disable} onClick={() => toggle('level')}>
+        <button data-ch-menu disabled={disable} data-tip={t('思考强度')} onClick={() => toggle('level')}>
           <Icon name="lightbulb" size={12} />
           {v.effort || t('默认')}
         </button>
       )}
       {chat.props.settings.manualCompaction && !!v.messages.length && (
-        <button disabled={disable} title={t('压缩上下文')} onClick={() => void chat.compact().catch(chat.error)}>
+        <button disabled={disable} data-tip={t('压缩上下文')} onClick={() => void chat.compact().catch(chat.error)}>
           <Icon name="compress" size={11} />
           {t(v.compacting ? '压缩中…' : '压缩')}
         </button>
@@ -300,7 +300,7 @@ function Progress({ chat }: { chat: ChatRuntime }) {
   const tool = tools.find((x) => x.name === 'bash' || x.name === 'powershell') || tools[0]
   if (!tool || stopping || error)
     return status ? (
-      <div role="status" title={status} className={'ch-status ch-truncate' + (error ? ' ch-error' : '')}>
+      <div role="status" data-tip={status} className={'ch-status ch-truncate' + (error ? ' ch-error' : '')}>
         {status}
       </div>
     ) : null
@@ -322,7 +322,7 @@ function Progress({ chat }: { chat: ChatRuntime }) {
             </div>
           ))}
       </div>
-      <div className="ch-status ch-truncate" title={tool.input}>
+      <div className="ch-status ch-truncate" data-tip={tool.input}>
         {fmt('正在执行 {0}', tool.name)} · {elapsed}
         {tools.length > 1 ? ' · ' + fmt('{0} 个工具并行', tools.length) : ''}{' '}
         {tool.name !== 'Agent' && tool.input.slice(0, 96)}
@@ -347,10 +347,10 @@ function Queue({ chat }: { chat: ChatRuntime }) {
           const label = [d.text, ...d.files.map((a) => a.label)].filter(Boolean).join(' · ')
           return (
             <div key={i}>
-              <span className="ch-truncate" title={label}>
+              <span className="ch-truncate" data-tip={label}>
                 {label}
               </span>
-              <button title={t('移除')} onClick={() => chat.remove(d)}>
+              <button aria-label={t('移除')} onClick={() => chat.remove(d)}>
                 <Icon name="close" size={12} />
               </button>
             </div>
@@ -445,7 +445,7 @@ function SessionChat(props: Props) {
       {v.stats && (
         <div className="ch-usage">
           <button
-            title={t('会话统计')}
+            aria-label={t('会话统计')}
             data-ch-menu
             onClick={() => chat.menu(v.menu === 'stats' ? '' : 'stats')}
           >
@@ -502,7 +502,7 @@ function SessionChat(props: Props) {
         {jump && (
           <button
             className="ch-jump"
-            title={t('回到最新消息')}
+            aria-label={t('回到最新消息')}
             onClick={() => {
               chat.follow = true
               scroll.current!.scrollTop = scroll.current!.scrollHeight
@@ -517,10 +517,10 @@ function SessionChat(props: Props) {
       <div className="ch-bottom">
         {v.notice && (
           <div className={'ch-notice' + (v.notice.error ? ' failed' : '')}>
-            <span title={v.notice.text} className="ch-truncate">
+            <span data-tip={v.notice.text} className="ch-truncate">
               {v.notice.text}
             </span>
-            <button title={t('关闭')} onClick={() => chat.update({ notice: undefined })}>
+            <button aria-label={t('关闭')} onClick={() => chat.update({ notice: undefined })}>
               <Icon name="close" size={12} />
             </button>
           </div>

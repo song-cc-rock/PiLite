@@ -21,6 +21,7 @@ import { isPermissionGranted, requestPermission, sendNotification } from '@tauri
 import logo from '../assets/Pi.svg'
 import { version } from '../package.json'
 import { UpdateButton } from './UpdateButton'
+import { TooltipLayer } from './Tooltip'
 import { dependencies as runtimeDependencies } from '../agent/package.json'
 
 const Terminal = lazy(() => import('./Terminal'))
@@ -174,7 +175,7 @@ function Welcome({
           </small>
         </div>
       </div>
-      <button className="pill" onClick={() => show(!open)}>
+      <button className="pill" data-tip={current?.root} onClick={() => show(!open)}>
         <Icon name="folder" />
         {current ? projectName(current) : t('选择项目')}
         <Icon name="chevDown" size={10} />
@@ -224,7 +225,7 @@ function Welcome({
             </label>
             <hr />
             {rows.map((p) => (
-              <button key={p.root} title={p.root} onClick={() => choose(p.root)}>
+              <button key={p.root} data-tip={p.root} onClick={() => choose(p.root)}>
                 <Icon name="folder" />
                 {projectName(p)}
                 {root === p.root && ' ✓'}
@@ -301,7 +302,6 @@ export function App({ initial }: { initial: Settings }) {
   const paneToggle = (
     <button
       className="pane-toggle"
-      title={t('切换文件面板')}
       aria-label={t('切换文件面板')}
       aria-expanded={!collapsed}
       onClick={() => updateDock({ mode: collapsed ? 'split' : 'hidden' })}
@@ -320,14 +320,13 @@ export function App({ initial }: { initial: Settings }) {
           const modified = active ? dirty : !shell && hasFileDraft(root, file)
           return (
             <div className="file-tab" key={file} data-active={active} ref={active ? revealTab : undefined}>
-              <button title={shell ? root : file} aria-pressed={active} onClick={() => open(file)}>
+              <button data-tip={shell ? root : file} aria-pressed={active} onClick={() => open(file)}>
                 <Icon name={shell ? 'terminal' : kind(file)} />
                 <span>{label}</span>
-                {modified && <b title={t('有未保存的修改')}>●</b>}
+                {modified && <b data-tip={t('有未保存的修改')}>●</b>}
               </button>
               <button
                 className="tab-close"
-                title={t('关闭')}
                 aria-label={`${t('关闭')} ${label}`}
                 disabled={active && saving}
                 onClick={active ? close : () => closeFile(file)}
@@ -343,7 +342,6 @@ export function App({ initial }: { initial: Settings }) {
       <div className="file-bar">
         {list}
         <button
-          title={t('切换放大')}
           aria-label={t('切换放大')}
           aria-pressed={expanded}
           onClick={() => updateDock({ mode: expanded ? 'split' : 'expanded' })}
@@ -629,13 +627,16 @@ export function App({ initial }: { initial: Settings }) {
         if (!(e.target as Element).closest('textarea,input,[contenteditable]')) e.preventDefault()
       }}
     >
+      <TooltipLayer />
       <div className="titlebar" data-tauri-drag-region>
         <img width={16} height={16} src={logo} />
-        <button onClick={() => void native?.minimize()}>
+        <button aria-label={t('最小化')} onClick={() => void native?.minimize()}>
           <Minus />
         </button>
-        <button onClick={() => void native?.toggleMaximize()}>{maximized ? <Copy /> : <Square />}</button>
-        <button onClick={() => void native?.close()}>
+        <button aria-label={t(maximized ? '还原' : '最大化')} onClick={() => void native?.toggleMaximize()}>
+          {maximized ? <Copy /> : <Square />}
+        </button>
+        <button aria-label={t('关闭')} onClick={() => void native?.close()}>
           <X />
         </button>
       </div>
@@ -654,14 +655,14 @@ export function App({ initial }: { initial: Settings }) {
                 onChange={(e) => search(e.target.value)}
               />
             )}
-            <button title={t('新建任务 (Ctrl+N)')} onClick={() => start()}>
+            <button data-tip={t('新建任务 (Ctrl+N)')} onClick={() => start()}>
               <Icon name="plus" size={13} />
               {t('新建')}
             </button>
             <button
               data-session-search
               aria-expanded={filter !== undefined}
-              title={t('搜索会话 (Ctrl+K)')}
+              aria-label={t('搜索会话 (Ctrl+K)')}
               onClick={() => {
                 search(filter === undefined ? '' : undefined)
                 showFiles(false)
@@ -669,7 +670,7 @@ export function App({ initial }: { initial: Settings }) {
             >
               <Icon name="search" />
             </button>
-            <button title={t('显示或隐藏侧栏 (Ctrl+B)')} onClick={() => side(false)}>
+            <button aria-label={t('显示或隐藏侧栏 (Ctrl+B)')} onClick={() => side(false)}>
               <Icon name="panel" />
             </button>
           </div>
@@ -739,7 +740,7 @@ export function App({ initial }: { initial: Settings }) {
             )}
           </div>
           <footer>
-            <button onClick={() => settings('general')}>
+            <button data-tip={t('设置 (Ctrl+,)')} onClick={() => settings('general')}>
               <Icon name="settings" size={16} />
               {t('设置')}
             </button>
@@ -757,7 +758,7 @@ export function App({ initial }: { initial: Settings }) {
         <main className="center" hidden={expanded}>
           <header className="crumbs">
             {!visible && (
-              <button title={t('显示或隐藏侧栏 (Ctrl+B)')} onClick={() => side(true)}>
+              <button aria-label={t('显示或隐藏侧栏 (Ctrl+B)')} onClick={() => side(true)}>
                 <Icon name="panel" />
               </button>
             )}

@@ -71,7 +71,6 @@ export function UpdateButton(props: Props) {
         {ring && <circle className={amount == null ? 'update-spin' : ''} cx="10" cy="10" r="9.2" stroke="var(--accent)" pathLength={100} strokeDasharray={`${amount ?? 25} 100`} transform="rotate(-90 10 10)" />}
         <path d={path} strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" />
       </svg>
-      <span role="tooltip">{label}</span>
     </button>
     {prompt && phase === 'ready' && createPortal(<Ready {...props} latest={status.version} close={() => show(false)} />, document.body)}
   </>
@@ -97,7 +96,7 @@ function Ready({ directory, quit, latest, close }: Props & { latest: string; clo
     <p>{t('更新会停止正在运行的任务并关闭终端，请先保存工作区。')}</p>
     <div className="update-folder"><Icon name="folder" />{directory}</div>
     <div className="update-actions">
-      <button title={t('下次退出 PiLite 时将自动安装，不会重启。')} onClick={close}>{t('稍后更新')}</button>
+      <button data-tip={t('下次退出 PiLite 时将自动安装，不会重启。')} onClick={close}>{t('稍后更新')}</button>
       <div>
         <button onClick={() => { close(); quit(restart) }}>{action(restart)}</button>
         <button aria-label={t('更新方式')} aria-expanded={menu} onClick={e => { e.stopPropagation(); toggle(!menu) }}><Icon name="chevDown" /></button>

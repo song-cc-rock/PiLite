@@ -366,7 +366,7 @@ test('C06 command groups, prefix sort, columns, click, escape and complete comma
   type('/')
   update({ settings: { ...props.settings, manualCompaction: true } })
   const options = screen.getAllByRole('option')
-  expect(options.map((o) => o.title).slice(-4)).toEqual(['custom', 'extension', 'prompt', 'skill'])
+  expect(options.map((o) => o.dataset.tip).slice(-4)).toEqual(['custom', 'extension', 'prompt', 'skill'])
   expect(options).toHaveLength(12)
   Object.defineProperty(options[0].closest('.ch-suggestions'), 'clientWidth', { value: 720 })
   key('ArrowDown')
@@ -382,7 +382,7 @@ test('C06 command groups, prefix sort, columns, click, escape and complete comma
     '/code',
     '/xco',
   ])
-  fireEvent.click(screen.getByTitle('custom'))
+  fireEvent.click(screen.getByRole('option', { name: /^\/code\s*custom$/ }))
   expect(el.value).toBe('/code ')
   type('/')
   key('Escape')

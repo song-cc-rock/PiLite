@@ -393,7 +393,7 @@ export default function Sidebar(p: Props) {
         }}
       >
         {!s && (
-          <button title={t('展开或收起会话')} aria-expanded={!hidden} onClick={toggle}>
+          <button aria-label={t('展开或收起会话')} aria-expanded={!hidden} onClick={toggle}>
             <Icon name={hidden ? 'chevRight' : 'chevDown'} size={12} />
           </button>
         )}
@@ -421,7 +421,7 @@ export default function Sidebar(p: Props) {
             aria-description={signal}
             aria-current={s && s.id === p.active ? 'true' : undefined}
             style={s?.unread ? { fontWeight: 600 } : undefined}
-            title={s ? name : root}
+            data-tip={s ? name : root}
             onClick={select}
           >
             <span>{name}</span>
@@ -430,9 +430,9 @@ export default function Sidebar(p: Props) {
         {s && p.pending.has(s.id) ? (
           <small style={{ color: 'var(--warning)' }}>{t('需要输入')}</small>
         ) : busy ? (
-          <i className="spin" title={signal} />
+          <i className="spin" role="img" aria-label={signal} />
         ) : unread ? (
-          <i className="unread-dot" title={signal} />
+          <i className="unread-dot" role="img" aria-label={signal} />
         ) : s && (
           <small>{p.drafts.has(s.id) ? t('草稿') : age(s.updated)}</small>
         )}
@@ -440,14 +440,14 @@ export default function Sidebar(p: Props) {
           {s ? (
             <button
               disabled={busy}
-              title={t(s.archived ? '取消归档' : '归档')}
+              aria-label={t(s.archived ? '取消归档' : '归档')}
               onClick={() => archiveRows([s], !s.archived)}
             >
               <Icon name={s.archived ? 'restore' : 'archive'} />
             </button>
           ) : (
             root && (
-              <button title={t('新建对话')} onClick={() => p.start(root)}>
+              <button aria-label={t('新建对话')} onClick={() => p.start(root)}>
                 <Icon name="plus" />
               </button>
             )
@@ -455,7 +455,7 @@ export default function Sidebar(p: Props) {
           <button
             aria-haspopup="menu"
             aria-expanded={popup?.root === root && popup.id === s?.id}
-            title={t('更多操作')}
+            aria-label={t('更多操作')}
             onClick={(e) => actions(e, pj, s)}
           >
             <Icon name="more" />
@@ -468,7 +468,7 @@ export default function Sidebar(p: Props) {
   return (
     <div className="side-list">
       {archive !== undefined && (
-        <button title={t('返回会话')} onClick={() => view(undefined)}>
+        <button aria-label={t('返回会话')} onClick={() => view(undefined)}>
           ‹ {t('已归档')} · {projectName(groups.find((x) => x.root === archive) ?? { root: archive })}
         </button>
       )}

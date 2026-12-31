@@ -63,7 +63,7 @@ test('package-lock.json highlights keys and values in preview and edit mode', as
     return EditorView.findFromDOM(content)!.state.readOnly
   }
   await waitFor(() => expect(checkTokens()).toBe(true), { timeout: 5000 })
-  fireEvent.click(screen.getByTitle('编辑'))
+  fireEvent.click(screen.getByLabelText('编辑'))
   await waitFor(() => expect(checkTokens()).toBe(false))
 })
 
@@ -136,7 +136,7 @@ test('Markdown file previews resolve local images relative to the document and p
   expect(badge.getAttribute('src')).toBe('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg))
   expect(document.querySelector('.ws-article svg')).toBeNull()
   expect(screen.getByAltText('设置').getAttribute('src')).toBe(png)
-  expect(screen.getByAltText('设置').title).toBe('PiLite')
+  expect(screen.getByAltText('设置').dataset.tip).toBe('PiLite')
   expect(screen.getByAltText('again').getAttribute('src')).toBe(png)
   expect(reads).toEqual(['assets/website.svg', 'assets/设置 页.PNG'])
   fireEvent.click(badge)
@@ -244,7 +244,7 @@ test('directory opens in tree; chat and document links reuse source and move the
   await waitFor(() => expect(first.state.selection.main.head).toBe(13))
   fireEvent.click(screen.getByText('space'))
   await waitFor(() => expect(first.state.selection.main.head).toBe(0))
-  expect(document.querySelector('.ws-row.selected')?.getAttribute('title')).toBe('src/a b.md')
+  expect(document.querySelector('.ws-row.selected')?.getAttribute('data-tip')).toBe('src/a b.md')
 })
 
 test('right-click copies clean paths, reveal first checks existence; cancellation and missing files cannot open', async () => {

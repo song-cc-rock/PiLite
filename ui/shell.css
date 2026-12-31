@@ -11,6 +11,9 @@
 :root {
   --hover: color-mix(in srgb, var(--ink) 5%, var(--paper));
   --selected: color-mix(in srgb, var(--ink) 10%, var(--paper));
+  --popover-bg: light-dark(var(--surface), color-mix(in srgb, var(--ink) 6%, var(--surface)));
+  --popover-radius: 11px;
+  --popover-shadow: 0 6px 22px light-dark(#1722381a, #0005), 0 2px 5px light-dark(#1722380d, #0003);
   --success-bg: color-mix(in srgb, var(--success) 6%, var(--surface));
   --danger-bg: color-mix(in srgb, var(--danger) 8%, var(--surface));
   --col: ew-resize;
@@ -501,10 +504,10 @@ svg {
 }
 .shell-menu {
   position: fixed;
-  background: var(--surface);
+  background: var(--popover-bg);
   border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: 0 3px 18px #0002;
+  border-radius: var(--popover-radius);
+  box-shadow: var(--popover-shadow);
   z-index: 21;
   padding: 5px;
   max-height: calc(100vh - 14px);
@@ -512,6 +515,7 @@ svg {
 }
 .shell-menu button,
 .pilite-chat .shell-menu button {
+  border-radius: 6px;
   height: 30px;
   display: flex;
   gap: 9px;
@@ -556,9 +560,11 @@ svg {
   position: fixed;
   top: 44px;
   align-self: center;
-  background: var(--paper);
-  padding: 12px;
-  box-shadow: 0 3px 18px #0002;
+  background: var(--popover-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--popover-radius);
+  padding: 10px 14px;
+  box-shadow: var(--popover-shadow);
   color: var(--danger);
   z-index: 1000;
   max-width: 80vw;

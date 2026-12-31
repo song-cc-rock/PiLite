@@ -284,10 +284,10 @@
   padding: 4px;
   font-size: 12px;
   color: var(--ink);
-  background: var(--surface);
+  background: var(--popover-bg);
   border: 1px solid var(--line);
-  border-radius: 8px;
-  box-shadow: 0 6px 24px #0002;
+  border-radius: var(--popover-radius);
+  box-shadow: var(--popover-shadow);
   outline: none;
 }
 .ws-popup:has(> .ws-branches) {
@@ -382,6 +382,16 @@
 .ws-code .cm-editor .cm-activeLine,
 .ws-code .cm-editor .cm-activeLineGutter {
   background: var(--hover);
+}
+.cm-editor .cm-tooltip {
+  background: var(--popover-bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--popover-radius);
+  box-shadow: var(--popover-shadow);
+}
+.cm-editor .cm-tooltip-autocomplete > ul {
+  border-radius: inherit;
 }
 .ws-code .cm-editor .cm-cursor {
   border-color: var(--ink);

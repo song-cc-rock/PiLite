@@ -283,7 +283,7 @@ export function PictureView({ picture }: { picture: Picture }) {
   const src = `data:${picture.mimeType};base64,${picture.data}`
   return (
     <>
-      <button onClick={() => set(true)} title={t('预览')}>
+      <button onClick={() => set(true)} data-tip={t('预览')}>
         <img alt={t('图片')} src={src} />
       </button>
       {zoom && (
@@ -316,7 +316,7 @@ function Time({ ms }: { ms?: number }) {
           year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric',
         }) + ' '
   return (
-    <time dateTime={d.toISOString()} title={d.toLocaleString()}>
+    <time dateTime={d.toISOString()} data-tip={d.toLocaleString()}>
       {date}
       {d.toTimeString().slice(0, 5)}
     </time>
@@ -352,25 +352,25 @@ export function Metrics({
     ctx = stats?.contextUsage
   return (
     <>
-      {s.showInput && <span title={`${t('输入')} ${u.input}`}>↑{count(u.input)}</span>}
-      {s.showOutput && <span title={`${t('输出')} ${u.output}`}>↓{count(u.output)}</span>}
+      {s.showInput && <span data-tip={`${t('输入')} ${u.input}`}>↑{count(u.input)}</span>}
+      {s.showOutput && <span data-tip={`${t('输出')} ${u.output}`}>↓{count(u.output)}</span>}
       {s.showCache && u.cacheRead > 0 && (
-        <span title={`${t('缓存读取')} ${u.cacheRead}`}>
+        <span data-tip={`${t('缓存读取')} ${u.cacheRead}`}>
           {stats ? '↻' : 'R'}
           {count(u.cacheRead)}
         </span>
       )}
       {s.showCache && u.cacheWrite > 0 && (
-        <span title={`${t('缓存写入')} ${u.cacheWrite}`}>W{count(u.cacheWrite)}</span>
+        <span data-tip={`${t('缓存写入')} ${u.cacheWrite}`}>W{count(u.cacheWrite)}</span>
       )}
       {s.showCost && cost > 0 && (
-        <span title={`${t('估算费用')} $${cost}`}>
+        <span data-tip={`${t('估算费用')} $${cost}`}>
           {stats ? (cost < 0.01 ? '<$0.01' : '$' + cost.toFixed(2)) : messageCost(cost)}
         </span>
       )}
       {s.showContext && ctx?.tokens != null && ctx.percent != null && (
         <span
-          title={`${t('上下文')} ${ctx.tokens} / ${ctx.contextWindow}`}
+          data-tip={`${t('上下文')} ${ctx.tokens} / ${ctx.contextWindow}`}
           style={{
             color: ctx.percent > 90 ? 'var(--danger)' : ctx.percent > 70 ? 'var(--warning)' : undefined,
           }}

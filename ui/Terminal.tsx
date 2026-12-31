@@ -185,18 +185,17 @@ export default function Terminal({ root, active, add }: Props) {
     <section className={`pt-pane${night ? ' night' : ''}`}>
       <span ref={probe} className="pt-probe" />
       <div className="pt-head">
-        <span className="pt-path" title={root}>
+        <span className="pt-path" data-tip={root}>
           <bdi>{root}</bdi>
         </span>
         <span
           className="pt-status"
-          title={t(status)}
+          data-tip={t(status)}
           role="status"
           aria-label={t(status)}
           style={{ background: starting ? '#facc15' : running ? '#4ade80' : '#f87171' }}
         />
         <button
-          title={tip}
           aria-label={tip}
           onClick={() => {
             setMode((mode + 1) % 3)
@@ -205,11 +204,10 @@ export default function Terminal({ root, active, add }: Props) {
         >
           <Icon name={modes[mode]!} size={14} />
         </button>
-        <button title={t('新建终端')} aria-label={t('新建终端')} onClick={add}>
+        <button aria-label={t('新建终端')} onClick={add}>
           <Icon name="plus" size={14} />
         </button>
         <button
-          title={t('重启终端')}
           aria-label={t('重启终端')}
           disabled={starting}
           onClick={() => restart(revision + 1)}

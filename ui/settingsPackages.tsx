@@ -146,7 +146,7 @@ export function SkillsPage({ s, patch, notify, root }: Props) {
                 change={() => toggle([current], !enabled(current))}
               />
             </div>
-            <div className="st-skill-path" title={current.file}>{current.file}</div>
+            <div className="st-skill-path" data-tip={current.file}>{current.file}</div>
             <p className="st-description">{current.description}</p>
             <article className="st-guide">
               <Markdown
@@ -154,7 +154,7 @@ export function SkillsPage({ s, patch, notify, root }: Props) {
                 skipHtml
                 components={{
                   img: ({ alt }) => <span>{alt}</span>,
-                  a: ({ children, href }) => <span title={href}>{children}</span>,
+                  a: ({ children, href }) => <span data-tip={href}>{children}</span>,
                 }}
               >
                 {current.body.replace(/^\s*#\s+([^\n]+)\n/, (line, name: string) =>
@@ -385,7 +385,7 @@ export function PluginsPage({ s, root, patch, notify }: Props) {
     return (
       <div className="st-plugin" key={item.Name + index}>
         <div className="st-row">
-          <button disabled={busy} className="st-fill" title={item.Name} onClick={() => setDetail(item)}>
+          <button disabled={busy} className="st-fill" data-tip={item.Name} onClick={() => setDetail(item)}>
             <b>{item.Name}</b>
             <small>{upgrade ? `${p.Version} → ${latest[p.Name]}` : item.Version}</small>
           </button>
@@ -424,7 +424,7 @@ export function PluginsPage({ s, root, patch, notify }: Props) {
             </>
           )}
         </div>
-        <div className="st-plugin-summary" title={item.Description}>{item.Description}</div>
+        <div className="st-plugin-summary" data-tip={item.Description}>{item.Description}</div>
         <small>
           {[
             item.Author,
@@ -480,7 +480,7 @@ export function PluginsPage({ s, root, patch, notify }: Props) {
               <button
                 key={label}
                 disabled={busy || (!!i && !root)}
-                title={i ? root : undefined}
+                data-tip={i ? root : undefined}
                 aria-pressed={project === !!i}
                 onClick={() => {
                   reset()
@@ -552,7 +552,7 @@ export function PluginsPage({ s, root, patch, notify }: Props) {
               />
               <button
                 className="st-quiet"
-                title={t('刷新')}
+                aria-label={t('刷新')}
                 onClick={() => {
                   setPage(0)
                   setReload(reload + 1)

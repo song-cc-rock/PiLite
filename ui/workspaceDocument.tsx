@@ -99,7 +99,7 @@ function articleLinks(root: string, document: string) {
         else load()
         return () => { live = false; observer?.disconnect() }
       }, [src])
-      return <span ref={ref}>{image ? <img src={image} alt={alt} title={title} /> : alt}</span>
+      return <span ref={ref}>{image ? <img src={image} alt={alt} data-tip={title} /> : alt}</span>
     },
   }
   return { urlTransform, components }
@@ -312,7 +312,7 @@ function Document({ root, path, onClose, renderTabs, confirmOnOpen }: Props) {
     >
       {renderTabs?.(close, dirty, busy)}
       <div className="ws-docbar">
-        <span title={path}>{path}</span>
+        <span data-tip={path}>{path}</span>
         {doc && (patch || preview || mode === 'patch') && (
           <button aria-pressed={mode === 'source'} onClick={() => setMode('source')}>
             {t(isText ? '源码' : '预览')}

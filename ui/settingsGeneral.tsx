@@ -56,7 +56,7 @@ export function Toggle({
       className="st-switch"
       onClick={change}
       disabled={disabled}
-      title={title}
+      data-tip={title}
     >
       {label}
       <span />
@@ -77,7 +77,7 @@ export function Segments({
   return (
     <div className="st-segments">
       {labels.map((label, i) => (
-        <button key={label} aria-pressed={active === i} title={tips && t(tips[i])} onClick={() => select(i)}>
+        <button key={label} aria-pressed={active === i} data-tip={tips && t(tips[i])} onClick={() => select(i)}>
           {label}
         </button>
       ))}
@@ -164,7 +164,6 @@ function Appearance({ s, patch }: Editor) {
                   : value + 'px'}
               </small>
               <button
-                title={t(reset)}
                 aria-label={t(reset)}
                 onClick={() => patch({ [key]: initial, ...(font ? { [font]: '' } : {}) })}
               >
@@ -218,7 +217,7 @@ function Cache() {
       <hr />
       <div className="st-row">
         <h3>{t('缓存占用')}</h3>
-        <button title={t('刷新')} disabled={busy} onClick={() => void scan(false)}>
+        <button aria-label={t('刷新')} disabled={busy} onClick={() => void scan(false)}>
           <Icon name="refresh" size={13} />
         </button>
         <small className="st-fill" aria-live="polite">{message}</small>
@@ -270,7 +269,7 @@ function Storage({ s, patch, notify }: Editor) {
           className="st-fill st-mono"
           readOnly
           value={path}
-          title={path}
+          data-tip={path}
           aria-label={t('对话工作目录')}
         />
         <button className="st-quiet" onClick={choose}>

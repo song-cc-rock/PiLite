@@ -624,7 +624,7 @@ export function Composer(p: Props) {
                         role="option"
                         aria-selected={index === i}
                         onMouseMove={() => select(i)}
-                        title={item.description || item.label}
+                        data-tip={item.description || item.label}
                         onClick={() => void insert(item)}
                       >
                         {!slash && (
@@ -659,14 +659,14 @@ export function Composer(p: Props) {
                 {a.picture ? (
                   <PictureView picture={a.picture} />
                 ) : (
-                  <span className="ch-truncate" title={a.path || a.label}>
+                  <span className="ch-truncate" data-tip={a.path || a.label}>
                     {a.reference ? t('引用') + ' · ' : a.path ? '@ ' : ''}
                     {a.label}
                   </span>
                 )}
                 <button
                   disabled={sending}
-                  title={t('移除')}
+                  aria-label={t('移除')}
                   onClick={() => slot.update({ files: attachments.filter((x) => x !== a) })}
                 >
                   <Icon name="close" size={12} />
@@ -737,7 +737,6 @@ export function Composer(p: Props) {
               className="ch-send"
               disabled={p.stopping}
               onClick={p.interrupt}
-              title={t('停止')}
               aria-label={t('停止')}
             >
               <i />
@@ -747,7 +746,6 @@ export function Composer(p: Props) {
               className="ch-send"
               disabled={disabled}
               onClick={() => void send()}
-              title={t('发送')}
               aria-label={t('发送')}
             >
               <ArrowUp size={18} strokeWidth={2.5} />
@@ -768,7 +766,6 @@ export function Composer(p: Props) {
         />
         <button
           disabled={sending}
-          title={t('添加图片或文件')}
           aria-label={t('添加图片或文件')}
           onClick={() => picker.current?.click()}
         >

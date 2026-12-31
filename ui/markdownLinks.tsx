@@ -36,7 +36,7 @@ function MarkdownLink({ raw, inline, children }: { raw: string; inline?: boolean
   const [external, setExternal] = useState(false)
   const [error, setError] = useState('')
   const target = parseLink(raw, inline)
-  if (!target) return inline ? children : <span title={t('无法打开链接')}>{children} ⚠</span>
+  if (!target) return inline ? children : <span data-tip={t('无法打开链接')}>{children} ⚠</span>
   const url = 'url' in target ? target.url : undefined
   const file = 'path' in target ? resolveLink(root, document, target.path) : undefined
   const current = () => anchor.current?.isConnected && !anchor.current.closest('[hidden]')
@@ -82,7 +82,7 @@ function MarkdownLink({ raw, inline, children }: { raw: string; inline?: boolean
         <a
           ref={anchor}
           href="#"
-          title={file?.full ?? raw}
+          data-tip={file?.full ?? raw}
           onClick={(e) => {
             e.preventDefault()
             if (!e.detail || !window.getSelection()?.toString()) open()

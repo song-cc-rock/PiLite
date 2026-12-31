@@ -1,0 +1,43 @@
+.ui-tooltip {
+  position: fixed;
+  z-index: 6000;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: max-content;
+  max-width: min(380px, 100vw - 16px);
+  max-height: min(230px, 40vh);
+  overflow: hidden;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--popover-bg);
+  box-shadow: var(--popover-shadow);
+  color: var(--ink);
+  font: 12px/1.5 var(--ui-font, sans-serif);
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  user-select: none;
+}
+.ui-tooltip span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 10;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.ui-tooltip kbd {
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 0 5px;
+  font: 11px/16px var(--ui-font, sans-serif);
+  background: var(--paper);
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ui-tooltip { animation: tip-in 110ms ease-out; }
+  @keyframes tip-in { from { opacity: 0; transform: translateY(2px); } }
+}

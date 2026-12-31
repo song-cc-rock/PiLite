@@ -20,7 +20,9 @@ test.each(['f19adee01adc5f507c5d43f3a968e045180f39ba', ''])('关于页显示并�
   expect(row.textContent).toBe(expected)
   expect(versionInfo).toContain(`(${expected})`)
   if (commit) {
-    fireEvent.click(screen.getByTitle(commit))
+    const link = screen.getByRole('button', { name: commit.slice(0, 7) })
+    expect(link.dataset.tip).toBe(commit)
+    fireEvent.click(link)
     expect(openUrl).toHaveBeenCalledWith(`https://github.com/song-cc-rock/PiLite/commit/${commit}`)
   } else {
     expect(row.querySelector('button')).toBeNull()
