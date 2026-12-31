@@ -37,7 +37,8 @@ fn checked_root(root: &str) -> Result<PathBuf> {
 }
 fn session_dir(app: &AppHandle, id: &str) -> Result<PathBuf> {
     uuid::Uuid::parse_str(id).map_err(err)?;
-    Ok(storage::root(app)?.join("workspaces").join(id))
+    let dir = storage::directory(storage::root(app)?.join("workspaces"), true)?;
+    storage::directory(dir.join(id), true)
 }
 #[tauri::command]
 async fn choose_project(app: AppHandle) -> Result<Option<String>> {
@@ -76,7 +77,8 @@ fn initialize(app: AppHandle) -> Result<serde_json::Value> {
     } else {
         HashSet::new()
     };
-    storage::init(&app, settings["chatDirectory"].as_str().unwrap_or_default())?;
+    let default = storage::init(&app, settings["chatDirectory"].as_str().unwrap_or_default())?;
+    settings["defaultChatDirectory"] = serde_json::to_value(default).map_err(err)?;
     *PROJECTS.lock().map_err(err)? = projects;
     settings["sessionDirectory"] =
         serde_json::to_value(storage::root(&app)?.join("sessions")).map_err(err)?;

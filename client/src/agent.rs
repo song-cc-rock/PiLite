@@ -324,12 +324,14 @@ fn approval(settings: &Value) -> &'static str {
 }
 async fn session(app: &AppHandle, id: &str, root: &str, settings: &Value) -> Result<Child> {
     let cwd = if root.is_empty() {
-        directory(crate::session_dir(app, id)?)?
+        crate::session_dir(app, id)?
     } else {
         crate::checked_root(root)?
     };
     let base = data(app)?;
-    let dir = directory(crate::storage::root(app)?.join("sessions"))?;
+    let chat = crate::storage::root(app)?;
+    let dir = crate::storage::directory(chat.join("sessions"), false)?;
+    let temp = crate::storage::directory(chat.join("temp"), true)?;
     // SessionManager.open preserves an explicit path even on the first prompt.
     // Keep transcripts outside the workspace, and never accept a path via IPC.
     let file = dir.join(format!("pi-{id}.jsonl"));
@@ -343,6 +345,9 @@ async fn session(app: &AppHandle, id: &str, root: &str, settings: &Value) -> Res
         .arg("--session")
         .arg(file)
         .env("PI_CODING_AGENT_SESSION_DIR", dir)
+        .env("TEMP", &temp)
+        .env("TMP", &temp)
+        .env("TMPDIR", &temp)
         .env("PILITE_APPROVAL", approval(settings));
     providers(&mut cmd, settings);
     tools(&mut cmd, settings, root);

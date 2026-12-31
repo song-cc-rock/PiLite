@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { appDataDir } from '@tauri-apps/api/path'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { ask } from '@tauri-apps/plugin-dialog'
@@ -771,10 +770,7 @@ export function App({ initial }: { initial: Settings }) {
 }
 async function boot() {
   const settings = { ...defaultSettings }
-  if (native) {
-    Object.assign(settings, await invoke('initialize'))
-    settings.defaultChatDirectory = await appDataDir()
-  }
+  if (native) Object.assign(settings, await invoke('initialize'))
   apply(settings)
   createRoot(document.getElementById('root')!).render(<App initial={settings} />)
 }

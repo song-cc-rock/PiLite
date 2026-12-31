@@ -63,14 +63,13 @@ fn selected(path: &Path, program: &Path) -> Result<PathBuf> {
     Ok(path)
 }
 
-fn sessions(base: &Path, create: bool) -> Result<PathBuf> {
-    let path = base.join("sessions");
+pub fn directory(path: PathBuf, create: bool) -> Result<PathBuf> {
     if create && !path.try_exists().map_err(err)? {
         fs::create_dir(&path).map_err(err)?;
     }
     let meta = path.symlink_metadata().map_err(err)?;
     if !meta.is_dir() || linked(&meta) || dunce::canonicalize(&path).map_err(err)? != path {
-        return Err("Invalid session directory".into());
+        return Err(format!("无效的对话数据目录：{}", path.display()));
     }
     Ok(path)
 }
@@ -165,19 +164,44 @@ fn copy_sessions(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
-// The app-data default deliberately stays separate from WPF's D:\PiLite.
-// Never recreate a missing source as empty, or publish a partially copied root.
-fn switch_root(base: &Path, requested: &str, program: &Path) -> Result<PathBuf> {
+fn sessions(base: &Path, create: bool) -> Result<PathBuf> {
+    directory(base.join("sessions"), create)
+}
+
+// 卸载时逐一核对登记和本地标记，避免误删改名、换盘或被替换的目录。
+fn remember_root(base: &Path, root: &Path) -> Result<()> {
+    let name = "chat-roots.json";
+    let index = base.join(name);
+    let mut roots: std::collections::BTreeMap<PathBuf, String> = if index.try_exists().map_err(err)? {
+        serde_json::from_slice(&fs::read(index).map_err(err)?).map_err(err)?
+    } else {
+        Default::default()
+    };
+    let marker = root.join(".pilite-id");
+    if marker.try_exists().map_err(err)? {
+        if !linked(&marker.symlink_metadata().map_err(err)?)
+            && roots.get(root) == Some(&fs::read_to_string(marker).map_err(err)?)
+        {
+            return Ok(());
+        }
+        return Err("此目录已由其他 PiLite 配置使用".into());
+    }
+    if fs::read_dir(root).map_err(err)?.next().is_some() {
+        return Err(format!("请选择空的数据目录：{}", root.display()));
+    }
+    let id = Uuid::new_v4().to_string();
+    roots.insert(root.to_owned(), id.clone());
+    crate::replace_file(base, name, &serde_json::to_vec(&roots).map_err(err)?)?;
+    crate::replace_file(root, ".pilite-id", id.as_bytes())
+}
+
+// 只有程序指定的默认 data 可以放在安装目录内。自选目录仍须通过路径检查。
+fn switch_root(base: &Path, requested: &str, program: &Path, default: &Path) -> Result<PathBuf> {
     let marker = base.join("chat-root.json");
     let saved = marker.try_exists().map_err(err)?;
-    let old: PathBuf = if saved {
-        serde_json::from_slice(&fs::read(&marker).map_err(err)?).map_err(err)?
-    } else {
-        base.to_owned()
-    };
-    check_local(&old)?;
     let next = if requested.is_empty() {
-        base.to_owned()
+        check_local(default)?;
+        directory(default.to_owned(), true)?
     } else {
         // The picker persists a canonical path. Do not follow a replacement
         // junction into another directory when reopening a saved selection.
@@ -187,6 +211,18 @@ fn switch_root(base: &Path, requested: &str, program: &Path) -> Result<PathBuf> 
         }
         checked
     };
+    // 首次使用直接在目标目录创建会话。已登记的旧目录离线时不能当成空目录。
+    let old: PathBuf = if saved {
+        serde_json::from_slice(&fs::read(&marker).map_err(err)?).map_err(err)?
+    } else if base.join("sessions").try_exists().map_err(err)? {
+        base.to_owned()
+    } else {
+        next.clone()
+    };
+    check_local(&old)?;
+    if default != base && (next == default || next.ends_with("PiLite-Data")) {
+        remember_root(base, &next)?;
+    }
     let source = sessions(&old, !saved)?;
     if old != next {
         let target = sessions(&next, true)?;
@@ -202,14 +238,20 @@ fn switch_root(base: &Path, requested: &str, program: &Path) -> Result<PathBuf> 
     Ok(next)
 }
 
-pub fn init(app: &AppHandle, requested: &str) -> Result<()> {
-    if CHAT.get().is_some() {
-        return Ok(());
-    }
+pub fn init(app: &AppHandle, requested: &str) -> Result<PathBuf> {
     let base = dunce::canonicalize(data(app)?).map_err(err)?;
-    let next = switch_root(&base, requested, &app.path().resource_dir().map_err(err)?)?;
-    CHAT.set(next)
-        .map_err(|_| "Storage already initialized".to_string())
+    let program = dunce::canonicalize(app.path().resource_dir().map_err(err)?).map_err(err)?;
+    let default = if cfg!(all(windows, not(debug_assertions))) {
+        program.join("data")
+    } else {
+        base.clone()
+    };
+    if CHAT.get().is_none() {
+        let next = switch_root(&base, requested, &program, &default)?;
+        CHAT.set(next)
+            .map_err(|_| "Storage already initialized".to_string())?;
+    }
+    Ok(default)
 }
 pub fn validate(app: &AppHandle, next: &str) -> Result<()> {
     if next.is_empty() {
@@ -230,6 +272,13 @@ pub async fn choose_storage(app: AppHandle) -> Result<Option<PathBuf>> {
         &dir.into_path().map_err(err)?,
         &app.path().resource_dir().map_err(err)?,
     )?;
+    // 为自选位置划出专属子目录，不接管已有的项目文件。
+    #[cfg(all(windows, not(debug_assertions)))]
+    let path = if path.ends_with("PiLite-Data") {
+        path
+    } else {
+        directory(path.join("PiLite-Data"), true)?
+    };
     *PICKED.lock().map_err(err)? = Some(path.clone());
     Ok(Some(path))
 }
@@ -312,12 +361,35 @@ mod tests {
     }
 
     #[test]
+    fn installed_data_is_separate_and_respects_a_custom_root() {
+        let tmp = Sandbox::new();
+        let base = tmp.folder("app-data");
+        let program = tmp.folder("program");
+        let data = program.join("data");
+        let custom = tmp.folder("PiLite-Data");
+        let boot = |path| switch_root(&base, path, &program, &data).unwrap();
+        assert_eq!(boot(""), data);
+        assert!(!base.join("sessions").exists());
+        let file = format!("sessions/pi-{}.jsonl", Uuid::new_v4());
+        fs::write(data.join(&file), "history\n").unwrap();
+        assert_eq!(boot(custom.to_str().unwrap()), custom);
+        assert_eq!(fs::read(custom.join(&file)).unwrap(), b"history\n");
+        assert_eq!(boot(""), data);
+        assert!(base.join("chat-root.json").is_file());
+        assert!(selected(&data, &program).is_err());
+        assert!(custom.join(".pilite-id").is_file());
+        assert!(base.join("chat-roots.json").is_file());
+        fs::write(custom.join(".pilite-id"), "other").unwrap();
+        assert!(remember_root(&base, &custom).is_err());
+    }
+
+    #[test]
     fn restart_and_reset_keep_workspaces_and_last_activity() {
         let tmp = Sandbox::new();
         let base = tmp.folder("app-data");
         let program = tmp.folder("program");
         let next = tmp.folder("selected");
-        assert_eq!(switch_root(&base, "", &program).unwrap(), base);
+        assert_eq!(switch_root(&base, "", &program, &base).unwrap(), base);
         let id = Uuid::new_v4().to_string();
         let file = format!("pi-{id}.jsonl");
         let source = base.join("sessions").join(&file);
@@ -331,7 +403,7 @@ mod tests {
             .unwrap();
         fs::create_dir(base.join("workspaces")).unwrap();
         fs::write(base.join("workspaces/keep"), "project").unwrap();
-        let switched = switch_root(&base, next.to_str().unwrap(), &program).unwrap();
+        let switched = switch_root(&base, next.to_str().unwrap(), &program, &base).unwrap();
         let dir = sessions(&switched, false).unwrap();
         assert_eq!(dir, next.join("sessions"));
         assert_eq!(modified_ms(&dir, &id).unwrap(), Some(stamp));
@@ -343,7 +415,7 @@ mod tests {
         assert!(!next.join("workspaces").exists());
         fs::write(dir.join(&file), "header\nentry\n").unwrap();
         assert_eq!(fs::read_to_string(&source).unwrap(), "header\n");
-        assert_eq!(switch_root(&base, "", &program).unwrap(), base);
+        assert_eq!(switch_root(&base, "", &program, &base).unwrap(), base);
         assert_eq!(fs::read_to_string(source).unwrap(), "header\nentry\n");
         assert_eq!(
             fs::read_to_string(dir.join(file)).unwrap(),
@@ -362,7 +434,7 @@ mod tests {
         let program = tmp.folder("program");
         let from = tmp.folder("from");
         let to = tmp.folder("to");
-        let boot = |path: &Path| switch_root(&base, path.to_str().unwrap(), &program);
+        let boot = |path: &Path| switch_root(&base, path.to_str().unwrap(), &program, &base);
         let marker = || {
             serde_json::from_slice::<PathBuf>(&fs::read(base.join("chat-root.json")).unwrap())
                 .unwrap()
@@ -406,7 +478,7 @@ mod tests {
             assert!(check_local(Path::new(path)).is_err());
         }
         for path in [&program, &sub] {
-            assert!(switch_root(&base, path.to_str().unwrap(), &program).is_err());
+            assert!(switch_root(&base, path.to_str().unwrap(), &program, &base).is_err());
             assert!(!path.join("sessions").exists());
         }
         assert!(!base.join("chat-root.json").exists());

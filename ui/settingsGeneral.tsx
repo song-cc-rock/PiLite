@@ -1,6 +1,4 @@
 import { invoke } from '@tauri-apps/api/core'
-import { documentDir, join, resourceDir } from '@tauri-apps/api/path'
-import { useEffect, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { Icon } from './Icon'
 import { t } from './i18n'
@@ -188,23 +186,12 @@ function Appearance({ s, patch }: Editor) {
   )
 }
 function Storage({ s, patch, notify, original }: Editor & { original: Settings }) {
-  const [base, setBase] = useState(s.defaultChatDirectory || '')
-  useEffect(() => {
-    if (!base)
-      void documentDir()
-        .then((p) => join(p, 'PiLite'))
-        .then(setBase)
-        .catch(() => {})
-  }, [base])
+  const base = s.defaultChatDirectory || ''
   const path = s.chatDirectory || base
   async function choose() {
     try {
       const selected = await invoke<string | null>('choose_storage')
       if (!selected) return
-      if (selected.startsWith('\\\\')) return notify(t('只支持本地路径'))
-      const normalize = (p: string) => p.replaceAll('\\', '/').replace(/\/*$/, '/').toLowerCase()
-      if (normalize(selected).startsWith(normalize(await resourceDir())))
-        return notify(t('请勿将数据放在程序文件夹内，卸载时该文件夹会被删除。'))
       patch({ chatDirectory: selected })
       notify('')
     } catch (err) {
@@ -242,7 +229,7 @@ function Storage({ s, patch, notify, original }: Editor & { original: Settings }
       </div>
       <small>
         {t(
-          '历史与图片保存在 sessions，独立工作区在 workspaces，临时截图在 temp。更改目录后重启迁移历史，原记录保留，已有项目路径不变。',
+          '历史与图片保存在 sessions，独立工作区在 workspaces，工具临时文件在 temp。更改后重启，仅复制历史，原记录和工作区文件留在原处。',
         )}
       </small>
       <hr />

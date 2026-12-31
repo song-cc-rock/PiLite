@@ -262,20 +262,25 @@ try {
   server.close()
 }
 
-// Exercise the ordinary silent uninstall, without /DELETEAPPDATA, on the disposable runner.
+// 分别验证覆盖更新、取消清理和默认清理。
 const saved = readFileSync(config)
 assert(
   saved.subarray(0, 7).equals(Buffer.from('PiLite\x01')) && !saved.includes('qa-provider'),
   'Expected encrypted settings',
 )
-const sessions = join(process.env.APPDATA, 'com.songccrock.pilite.desktop', 'sessions')
+const installDir = join(dir, 'client')
+const data = join(installDir, 'data')
+const sessions = join(data, 'sessions')
+assert(!existsSync(join(config, '..', 'sessions')), '配置目录不应写入对话')
+assert(readdirSync(join(data, 'workspaces')).length > 0, '缺少独立工作区')
+const temp = join(data, 'temp', 'pi-bash-test.log')
+writeFileSync(temp, 'offline')
 const history = readdirSync(sessions)
   .filter((name) => /^pi-.*\.jsonl$/.test(name))
   .map((name) => join(sessions, name))
   .find((path) => readFileSync(path, 'utf8').includes('PiLite QA response'))
 assert(history, 'Missing recorded assistant response')
 const before = readFileSync(history)
-const installDir = join(dir, 'client')
 // Same-version maintenance exercises installer restart and preservation, not update discovery.
 await delay(1500)
 execFileSync(join(nsis, installer), ['/S', '/UPDATE', '/R', '/D=' + installDir], {
@@ -300,14 +305,26 @@ assert(readFileSync(config).equals(saved), 'Maintenance changed encrypted settin
 assert(readFileSync(history).equals(before), 'Maintenance changed chat history')
 console.log('Same-version reinstall with /UPDATE /R preserved encrypted settings and history')
 await delay(1500)
-execFileSync(join(installDir, 'uninstall.exe'), ['/S', '_?=' + installDir], {
-  timeout: 120000,
-  windowsVerbatimArguments: true,
-})
+function uninstall(keep) {
+  execFileSync('pwsh.exe', [
+    '-NoProfile', '-NonInteractive', '-File', join(import.meta.dirname, 'uninstall-check.ps1'),
+    '-InstallDir', installDir, ...(keep ? ['-KeepData'] : []),
+  ], { timeout: 160000, stdio: 'inherit' })
+}
+uninstall(true)
 assert(
   !existsSync(exe) && !existsSync(join(installDir, 'runtime', 'session.mjs')),
   'Installed binaries were not removed',
 )
 assert(readFileSync(config).equals(saved), 'Uninstall changed encrypted settings')
 assert(readFileSync(history).equals(before), 'Uninstall changed chat history')
-console.log('Uninstall removed binaries and preserved encrypted settings and recorded history')
+assert.equal(readFileSync(temp, 'utf8'), 'offline')
+console.log('取消勾选后仅移除程序，保留配置、对话和临时文件')
+execFileSync(join(nsis, installer), ['/S', '/D=' + installDir], {
+  timeout: 120000, windowsVerbatimArguments: true,
+})
+assert(readFileSync(history).equals(before) && readFileSync(config).equals(saved))
+uninstall(false)
+assert(!existsSync(data) && !existsSync(join(config, '..')), '清理后仍有默认数据或配置')
+assert(!existsSync(join(process.env.LOCALAPPDATA, 'com.songccrock.pilite.desktop')), '缓存未清理')
+console.log('默认卸载已移除程序、对话目录、配置与缓存')
