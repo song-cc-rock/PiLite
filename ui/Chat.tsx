@@ -395,6 +395,7 @@ function SessionChat(props: Props) {
   const v = useSyncExternalStore(chat.listen, chat.snapshot),
     s = props.settings
   const scroll = useRef<HTMLDivElement>(null),
+    lastTop = useRef(0),
     content = useRef<HTMLDivElement>(null),
     root = useRef<HTMLDivElement>(null)
   const [jump, setJump] = useState(false),
@@ -438,11 +439,17 @@ function SessionChat(props: Props) {
       document.removeEventListener('keydown', key)
     }
   }, [v.menu, selection, chat])
+  function syncScroll(el: HTMLDivElement, pin: boolean) {
+    if (pin) el.scrollTop = el.scrollHeight
+    lastTop.current = el.scrollTop
+    chat.follow = pin || el.scrollHeight - el.clientHeight - el.scrollTop < 32
+    setJump(!chat.follow)
+  }
   useLayoutEffect(() => {
     if (!props.active) return
     const el = scroll.current!
     function resize() {
-      if (chat.follow) el.scrollTop = el.scrollHeight
+      if (el.clientHeight) syncScroll(el, chat.follow)
     }
     const observer = new ResizeObserver(resize)
     observer.observe(el)
@@ -485,8 +492,10 @@ function SessionChat(props: Props) {
           onScroll={(e) => {
             const el = e.currentTarget
             if (!props.active || !el.clientHeight) return
-            chat.follow = el.scrollHeight - el.clientHeight - el.scrollTop < 32
-            setJump(!chat.follow)
+            // A scroll event from our last pin can arrive after more output, before ResizeObserver.
+            // An unchanged offset isn't a user scrolling away from the bottom.
+            if (chat.follow && el.scrollTop === lastTop.current) return
+            syncScroll(el, false)
             if (start > 0 && el.scrollTop < 16 && !v.busy) {
               const previous = el.scrollHeight
               setPage(Math.max(0, start - 64))
@@ -522,11 +531,7 @@ function SessionChat(props: Props) {
           <button
             className="ch-jump"
             aria-label={t('回到最新消息')}
-            onClick={() => {
-              chat.follow = true
-              scroll.current!.scrollTop = scroll.current!.scrollHeight
-              setJump(false)
-            }}
+            onClick={() => syncScroll(scroll.current!, true)}
           >
             <Icon name="arrowRight" size={16} />
           </button>

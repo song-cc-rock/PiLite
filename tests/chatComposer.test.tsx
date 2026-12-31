@@ -402,6 +402,66 @@ test('C06 command groups, prefix sort, columns, click, escape and complete comma
   expect(submit).toHaveBeenCalledTimes(2)
 })
 
+test('jump to latest keeps following when content grows before the pending scroll event', () => {
+  vi.useFakeTimers()
+  native.invoke.mockResolvedValue(undefined)
+  native.listen.mockResolvedValue(() => {})
+  let resize!: () => void
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback: () => void) { resize = callback }
+    observe() {}
+    disconnect() {}
+  })
+  const { container } = render(
+    <Chat
+      session={{ id: crypto.randomUUID(), title: '', root: '', created: 1, updated: 1 }}
+      active
+      settings={{ size: 14, width: 600, face: '', mono: '', theme: '', language: '', tools: [], webTools: [] }}
+      onTitle={vi.fn()} onBusy={vi.fn()} onSettings={vi.fn()} onOpenFile={vi.fn()}
+    />,
+  )
+  const el = container.querySelector<HTMLDivElement>('.ch-scroll')!
+  const jump = () => screen.queryByRole('button', { name: '回到最新消息' })
+  let height = 900, viewport = 400, top = 0
+  Object.defineProperties(el, {
+    scrollHeight: { get: () => height },
+    clientHeight: { get: () => viewport },
+    scrollTop: { get: () => top, set: (y: number) => { top = Math.min(y, height - viewport) } },
+  })
+  act(resize)
+  expect(top).toBe(500)
+  el.scrollTop = 300
+  fireEvent.scroll(el)
+  height += 100
+  act(resize)
+  expect(top).toBe(300)
+  fireEvent.click(jump()!)
+  expect(top).toBe(600)
+
+  // Another tool result or a taller composer can precede the browser's scroll event.
+  for (const [contentGrowth, composerGrowth] of [[100, 0], [80, 0], [0, 60]]) {
+    height += contentGrowth
+    viewport -= composerGrowth
+    fireEvent.scroll(el)
+    act(resize)
+    expect(top).toBe(height - viewport)
+    expect(jump()).toBeNull()
+  }
+  const reading = top - 150
+  el.scrollTop = reading
+  fireEvent.scroll(el)
+  height += 100
+  act(resize)
+  expect(top).toBe(reading)
+  expect(jump()).toBeTruthy()
+  el.scrollTop = height - viewport
+  fireEvent.scroll(el)
+  height += 100
+  act(resize)
+  expect(top).toBe(height - viewport)
+  expect(jump()).toBeNull()
+})
+
 test('loop icons accompany live status text only, keeping errors, streams and paused queues still', async () => {
   vi.useFakeTimers()
   native.invoke.mockResolvedValue(undefined)
