@@ -10,7 +10,9 @@ import { apply } from './theme'
 import { t } from './i18n'
 import { Icon } from './Icon'
 import type { Session, Settings } from './types'
-import Sidebar, { type Project, byPin, insert, projectName } from './Sidebar'
+import { MacToolbar } from './MacToolbar'
+import { ProjectPicker, type ProjectPickerProps } from './ProjectPicker'
+import Sidebar, { type Project, insert, projectName } from './Sidebar'
 import Workspace, { WorkspaceActions, FilePane } from './Workspace'
 import Chat from './Chat'
 import SettingsPanel, { defaultSettings } from './Settings'
@@ -135,35 +137,7 @@ function Divider({
     />
   )
 }
-function Welcome({
-  projects,
-  root,
-  branch,
-  select,
-  report,
-}: {
-  projects: Project[]
-  root: string
-  branch: string
-  select: (root: string) => void
-  report: (error: unknown) => void
-}) {
-  const [open, show] = useState(false),
-    [query, search] = useState('')
-  const rows = projects
-    .slice()
-    .sort(byPin)
-    .filter((p) => (projectName(p) + ' ' + p.root).toLowerCase().includes(query.trim().toLowerCase()))
-  const current = projects.find((x) => x.root === root)
-  function choose(path: string) {
-    show(false)
-    search('')
-    select(path)
-  }
-  async function browse() {
-    const path = await invoke<string | null>('choose_project')
-    if (path) choose(path)
-  }
+function Welcome({ branch, ...picker }: ProjectPickerProps & { branch: string }) {
   return (
     <div className="welcome">
       <div>
@@ -175,18 +149,14 @@ function Welcome({
           </small>
         </div>
       </div>
-      <button className="pill" data-tip={current?.root} onClick={() => show(!open)}>
-        <Icon name="folder" />
-        {current ? projectName(current) : t('选择项目')}
-        <Icon name="chevDown" size={10} />
-      </button>
+      <ProjectPicker {...picker} />
       {branch && (
         <button
           className="pill"
           style={{ marginLeft: 6 }}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect()
-            notify(root, { action: 'branches', x: r.left, y: r.bottom })
+            notify(picker.root, { action: 'branches', x: r.left, y: r.bottom })
           }}
         >
           <Icon name="branch" size={12} />
@@ -194,59 +164,10 @@ function Welcome({
           <Icon name="chevDown" size={10} />
         </button>
       )}
-      {open && (
-        <>
-          <div className="dismiss" onPointerDown={() => show(false)} />
-          <div
-            className="shell-menu picker"
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') show(false)
-              if (e.nativeEvent.isComposing) return
-              const options = [...e.currentTarget.querySelectorAll<HTMLElement>('input,button')]
-              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                e.preventDefault()
-                const index = options.indexOf(e.target as HTMLElement)
-                options[(index + (e.key === 'ArrowUp' ? -1 : 1) + options.length) % options.length]?.focus()
-              }
-              if (e.key === 'Enter' && e.target === options[0]) {
-                e.preventDefault()
-                options[1]?.click()
-              }
-            }}
-          >
-            <label>
-              <Icon name="search" />
-              <input
-                autoFocus
-                value={query}
-                placeholder={t('搜索项目')}
-                onChange={(e) => search(e.target.value)}
-              />
-            </label>
-            <hr />
-            {rows.map((p) => (
-              <button key={p.root} data-tip={p.root} onClick={() => choose(p.root)}>
-                <Icon name="folder" />
-                {projectName(p)}
-                {root === p.root && ' ✓'}
-              </button>
-            ))}
-            {!!rows.length && <hr />}
-            <button onClick={() => void browse().catch(report)}>
-              <Icon name="plus" />
-              {t('打开项目…')}
-            </button>
-            <button onClick={() => choose('')}>
-              <Icon name="close" />
-              {t('不在项目中工作')}
-            </button>
-          </div>
-        </>
-      )}
     </div>
   )
 }
-export function App({ initial }: { initial: Settings }) {
+export function App({ initial, systemControls = false }: { initial: Settings; systemControls?: boolean }) {
   const [s, set] = useState(initial),
     [tab, settings] = useState<string>()
   const drafts = flags('pilite:draft', 'draft'),
@@ -348,7 +269,7 @@ export function App({ initial }: { initial: Settings }) {
         >
           <Icon name={expanded ? 'compress' : 'expand'} />
         </button>
-        {!collapsed && paneToggle}
+        {!systemControls && !collapsed && paneToggle}
       </div>
     )
   }
@@ -356,6 +277,17 @@ export function App({ initial }: { initial: Settings }) {
     [message, notice] = useState(''),
     [maximized, max] = useState(false)
   const report = (e: unknown) => notice(String(e))
+  function toggleSidebar() {
+    if (expanded) updateDock({ mode: 'split' })
+    if (visible && !expanded) search(undefined)
+    side(expanded || !visible)
+  }
+  function openSearch() {
+    if (expanded) updateDock({ mode: 'split' })
+    side(true)
+    showFiles(false)
+    search('')
+  }
   useLayoutEffect(() => apply(s), [s])
   const previousPending = useRef(new Set<string>())
   useEffect(() => {
@@ -383,12 +315,12 @@ export function App({ initial }: { initial: Settings }) {
     }
   }, [id, tab, expanded, current.completedUnread])
   useEffect(() => {
-    if (!native) return
+    if (!native || systemControls) return
     const resize = native.onResized(() => void native.isMaximized().then(max))
     return () => {
       void resize.then((off) => off())
     }
-  }, [])
+  }, [systemControls])
   // Invalidate pending file checks as soon as the active chat or its guards change.
   useLayoutEffect(() => {
     const days = s.retentionDays
@@ -507,14 +439,10 @@ export function App({ initial }: { initial: Settings }) {
           start()
           break
         case 'b':
-          if (expanded) updateDock({ mode: 'split' })
-          side(expanded || !visible)
+          toggleSidebar()
           break
         case 'k':
-          if (expanded) updateDock({ mode: 'split' })
-          side(true)
-          showFiles(false)
-          search('')
+          openSearch()
           break
         case ',':
           settings('general')
@@ -567,6 +495,16 @@ export function App({ initial }: { initial: Settings }) {
       insert(p.includes(' ') ? `@"${p}" ` : `@${p} `)
     },
   }
+  const searchInput = filter !== undefined && (
+    <input
+      autoFocus
+      data-session-search
+      aria-label={t('搜索会话')}
+      placeholder={t('搜索会话')}
+      value={filter}
+      onChange={(e) => search(e.target.value)}
+    />
+  )
   const showTree = !!root && (!s.filesTab || files)
   const name = projectName(projects.find((p) => p.root === root) ?? { root })
   const exitState = () => ({
@@ -628,52 +566,71 @@ export function App({ initial }: { initial: Settings }) {
       }}
     >
       <TooltipLayer />
-      <div className="titlebar" data-tauri-drag-region>
-        <img width={16} height={16} src={logo} />
-        <button aria-label={t('最小化')} onClick={() => void native?.minimize()}>
-          <Minus />
-        </button>
-        <button aria-label={t(maximized ? '还原' : '最大化')} onClick={() => void native?.toggleMaximize()}>
-          {maximized ? <Copy /> : <Square />}
-        </button>
-        <button aria-label={t('关闭')} onClick={() => void native?.close()}>
-          <X />
-        </button>
-      </div>
+      {systemControls ? (
+        <MacToolbar
+          sideWidth={visible && !expanded ? sideWidth : undefined}
+          toggleSidebar={toggleSidebar}
+          sessions={rows}
+          current={current}
+          select={select}
+          searching={filter !== undefined}
+          toggleSearch={() => (filter === undefined ? openSearch() : search(undefined))}
+          newTask={() => start()}
+          terminalVisible={terminal && !collapsed}
+          toggleTerminal={() => (terminal && !collapsed ? updateDock({ mode: 'hidden' }) : showTerminal())}
+          paneToggle={path && paneToggle}
+        >
+          <ProjectPicker
+            toolbar
+            projects={projects}
+            root={root}
+            select={(next) => {
+              if (root !== next) start(next)
+            }}
+            report={report}
+          />
+        </MacToolbar>
+      ) : (
+        <div className="titlebar" data-tauri-drag-region>
+          <img width={16} height={16} src={logo} />
+          <button aria-label={t('最小化')} onClick={() => void native?.minimize()}>
+            <Minus />
+          </button>
+          <button aria-label={t(maximized ? '还原' : '最大化')} onClick={() => void native?.toggleMaximize()}>
+            {maximized ? <Copy /> : <Square />}
+          </button>
+          <button aria-label={t('关闭')} onClick={() => void native?.close()}>
+            <X />
+          </button>
+        </div>
+      )}
       <div className="columns">
         <aside className="side" hidden={!visible || expanded} style={{ width: sideWidth }}>
-          <div className="side-head">
-            {filter === undefined ? (
-              <b>PiLite</b>
-            ) : (
-              <input
-                autoFocus
+          {systemControls ? (
+            searchInput && <div className="mac-search">{searchInput}</div>
+          ) : (
+            <div className="side-head">
+              {searchInput || <b>PiLite</b>}
+              <button data-tip={t('新建任务 (Ctrl+N)')} onClick={() => start()}>
+                <Icon name="plus" size={13} />
+                {t('新建')}
+              </button>
+              <button
                 data-session-search
-                aria-label={t('搜索会话')}
-                placeholder={t('搜索会话')}
-                value={filter}
-                onChange={(e) => search(e.target.value)}
-              />
-            )}
-            <button data-tip={t('新建任务 (Ctrl+N)')} onClick={() => start()}>
-              <Icon name="plus" size={13} />
-              {t('新建')}
-            </button>
-            <button
-              data-session-search
-              aria-expanded={filter !== undefined}
-              aria-label={t('搜索会话 (Ctrl+K)')}
-              onClick={() => {
-                search(filter === undefined ? '' : undefined)
-                showFiles(false)
-              }}
-            >
-              <Icon name="search" />
-            </button>
-            <button aria-label={t('显示或隐藏侧栏 (Ctrl+B)')} onClick={() => side(false)}>
-              <Icon name="panel" />
-            </button>
-          </div>
+                aria-expanded={filter !== undefined}
+                aria-label={t('搜索会话 (Ctrl+K)')}
+                onClick={() => {
+                  search(filter === undefined ? '' : undefined)
+                  showFiles(false)
+                }}
+              >
+                <Icon name="search" />
+              </button>
+              <button aria-label={t('显示或隐藏侧栏 (Ctrl+B)')} onClick={() => side(false)}>
+                <Icon name="panel" />
+              </button>
+            </div>
+          )}
           {s.filesTab && root && (
             <div className="side-tabs">
               {['会话', '文件'].map((title, i) => (
@@ -740,7 +697,10 @@ export function App({ initial }: { initial: Settings }) {
             )}
           </div>
           <footer>
-            <button data-tip={t('设置 (Ctrl+,)')} onClick={() => settings('general')}>
+            <button
+              data-tip={t('设置 (Ctrl+,)').replace('Ctrl+', systemControls ? 'Cmd+' : 'Ctrl+')}
+              onClick={() => settings('general')}
+            >
               <Icon name="settings" size={16} />
               {t('设置')}
             </button>
@@ -756,17 +716,19 @@ export function App({ initial }: { initial: Settings }) {
           />
         </aside>
         <main className="center" hidden={expanded}>
-          <header className="crumbs">
-            {!visible && (
-              <button aria-label={t('显示或隐藏侧栏 (Ctrl+B)')} onClick={() => side(true)}>
-                <Icon name="panel" />
-              </button>
-            )}
-            <span>
-              {sessions.includes(current) && `${root ? name + '  /  ' : ''}${current.title || t('新任务')}`}
-            </span>
-            {collapsed && paneToggle}
-          </header>
+          {!systemControls && (
+            <header className="crumbs">
+              {!visible && (
+                <button aria-label={t('显示或隐藏侧栏 (Ctrl+B)')} onClick={() => side(true)}>
+                  <Icon name="panel" />
+                </button>
+              )}
+              <span>
+                {sessions.includes(current) && `${root ? name + '  /  ' : ''}${current.title || t('新任务')}`}
+              </span>
+              {collapsed && paneToggle}
+            </header>
+          )}
           {rows
             .filter((x) => x.id === id || busy.has(x.id) || pending.has(x.id))
             .map((x) => (
@@ -867,10 +829,14 @@ export function App({ initial }: { initial: Settings }) {
   )
 }
 async function boot() {
-  const settings = { ...defaultSettings }
-  if (native) Object.assign(settings, await invoke('initialize'))
+  // Read the actual frame before first paint so the custom buttons never overlap AppKit's.
+  const [saved, systemControls] = await Promise.all([
+    native ? invoke<Partial<Settings>>('initialize') : undefined,
+    native?.isDecorated().catch(() => navigator.platform.startsWith('Mac')),
+  ])
+  const settings = { ...defaultSettings, ...saved }
   apply(settings)
-  createRoot(document.getElementById('root')!).render(<App initial={settings} />)
+  createRoot(document.getElementById('root')!).render(<App initial={settings} systemControls={systemControls} />)
 }
 const target = document.getElementById('root')
 if (target)

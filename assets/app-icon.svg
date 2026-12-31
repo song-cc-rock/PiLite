@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="PiLite">
+  <defs>
+    <linearGradient id="porcelain" x2="0" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".48" stop-color="#fafafb"/>
+      <stop offset="1" stop-color="#e7e8eb"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".55" stop-color="#f2f2f4"/>
+      <stop offset="1" stop-color="#cacbd0"/>
+    </linearGradient>
+    <linearGradient id="ink" x2=".26" y2="1">
+      <stop stop-color="#50525b"/>
+      <stop offset="1" stop-color="#252630"/>
+    </linearGradient>
+    <path id="tile" d="M360 4H664C794 4 853 17 915 68Q937 86 956 109C1007 171 1020 230 1020 360V664C1020 794 1007 853 956 915Q937 938 915 956C853 1007 794 1020 664 1020H360C230 1020 171 1007 109 956Q86 938 68 915C17 853 4 794 4 664V360C4 230 17 171 68 109Q86 86 109 68C171 17 230 4 360 4Z"/>
+  </defs>
+  <use href="#tile" fill="url(#porcelain)" stroke="url(#rim)" stroke-width="8"/>
+  <use href="#tile" transform="translate(9 9) scale(.9824)" fill="none" stroke="#fff" stroke-opacity=".68" stroke-width="4"/>
+  <!-- Same 16-unit pixel grid as Pi.svg. The desktop mark occupies 10/16 of the tile. -->
+  <g transform="translate(192 192) scale(40)">
+    <path fill="url(#ink)" fill-rule="evenodd" d="M0 1H9V2H10V3H11V9H10V10H9V11H3V15H0ZM3 4H7V5H8V7H7V8H3ZM13 6H16V15H13Z"/>
+    <path fill="#f55a38" d="M13 1H16V4H13Z"/>
+  </g>
+</svg>

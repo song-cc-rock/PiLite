@@ -148,6 +148,108 @@ svg {
   height: 12px;
   stroke-width: 1.7;
 }
+/* macOS places its real window buttons over the leading 84 pt of this row. */
+.mac-toolbar,
+.mac-leading,
+.mac-context,
+.mac-actions {
+  display: flex;
+  align-items: center;
+}
+.mac-toolbar {
+  flex: none;
+  height: 44px;
+  background: var(--surface);
+  padding-right: 10px;
+}
+.mac-leading {
+  flex: none;
+  height: 100%;
+  max-width: calc(100vw - 400px);
+  padding: 0 9px 0 84px;
+}
+.mac-leading[data-sidebar='true'] {
+  background: var(--paper);
+  border-right: 1px solid var(--line);
+}
+.mac-leading > button:first-child {
+  margin-right: auto;
+}
+.mac-leading[data-sidebar='false'] > button:first-child {
+  margin-right: 12px;
+}
+.mac-actions {
+  gap: 3px;
+}
+.mac-toolbar :is(.mac-leading, .mac-context, .mac-actions) > button {
+  height: 30px;
+  min-width: 30px;
+  border-radius: 8px;
+}
+.mac-toolbar :is(.mac-leading, .mac-actions) > button svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.75;
+}
+.mac-toolbar button:disabled {
+  opacity: .3;
+}
+.mac-toolbar .mac-actions button:is([aria-expanded='true'], [aria-pressed='true']) {
+  color: var(--ink);
+  background: var(--selected);
+}
+.mac-context {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  margin: 0 18px 0 8px;
+  gap: 4px;
+  font-size: max(13px, var(--ui-size));
+}
+.mac-project {
+  flex: none;
+  padding: 0 7px;
+  gap: 6px;
+  max-width: 48%;
+  font-weight: 550;
+  color: var(--ink);
+}
+.mac-project svg {
+  stroke-width: 1.75;
+  color: var(--muted);
+}
+.mac-session,
+.mac-project span,
+.pill span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mac-session {
+  color: var(--muted);
+}
+.mac-context .shell-menu.picker {
+  top: calc(100% - 3px);
+  bottom: auto;
+}
+.mac-context .picker input {
+  flex: 1;
+  background: none;
+  border: 0;
+}
+.mac-search {
+  padding: 2px 10px 6px;
+}
+.mac-search input {
+  width: 100%;
+  height: 28px;
+  border-radius: 8px;
+}
+.mac-toolbar ~ .st-overlay {
+  inset: 0;
+  padding-top: 44px;
+}
 .columns {
   display: flex;
   flex: 1;

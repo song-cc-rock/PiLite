@@ -16,7 +16,9 @@ npm run tauri -- dev
 
 `tests/agent/` 放离线 Agent 检查，直接运行源码测试前需执行 `npm ci --prefix agent`。`tests/installed/` 验收安装包，截图写到 `dist/qa/`。`tests/live/` 的联网测试需手动启用。
 
-本地打包可在 Windows 运行 `npm run tauri -- build --bundles nsis`，在 macOS 运行 `npm run tauri -- build --bundles dmg --no-sign`。打包会复制当前平台的 Node 和依赖，请使用目标系统与架构的工具链。
+本地打包可在 Windows 运行 `npm run tauri -- build --bundles nsis`，在 macOS 运行 `npm run tauri -- build --bundles dmg`。打包会复制当前平台的 Node 和依赖，请使用目标系统与架构的工具链。
+
+Tauri 配置中的 `bundle.macOS.signingIdentity` 已设为 `-`，用于给整个 `.app` 做 ad hoc 签名。不要传 `--no-sign`，否则链接器留下的签名可能只覆盖主程序。CI 在制作 DMG 前和从 DMG 安装后都运行 `codesign --verify --deep --strict --verbose=2`。这两次验签检查应用包的完整性。要验证 Gatekeeper 的首次启动提示，还需用浏览器下载 DMG，安装后在访达中双击应用。
 
 `release.yml` 在 Windows 和 macOS 分别构建 x64、ARM64 安装包。macOS 两个架构均在 Apple Silicon 上构建。Intel 版使用 x64 Node、Rust 交叉编译目标 `x86_64-apple-darwin`，在 Rosetta 下验收从 DMG 安装的 x64 应用、Node 和原生模块。macOS 测试包以 `-test.dmg` 结尾，未使用 Apple 开发者证书签名，未经公证。每个架构独立验收，通过后上传产物，保留 7 天。
 

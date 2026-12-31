@@ -99,7 +99,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         return Ok(());
     };
     TrayIconBuilder::with_id("main")
-        .icon(icon)
+        .icon_templated(icon)
         .tooltip("PiLite")
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| {

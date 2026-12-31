@@ -5,6 +5,8 @@ import { invoke } from '@tauri-apps/api/core'
 import { defaultSettings } from '../ui/Settings'
 import type { Session } from '../ui/types'
 import Sidebar from '../ui/Sidebar'
+import baseConfig from '../client/tauri.conf.json'
+import macConfig from '../client/tauri.macos.conf.json'
 
 vi.mock('../ui/rpc', () => ({
   subscribe: () => () => {},
@@ -43,6 +45,68 @@ afterEach(() => {
   cleanup()
   localStorage.clear()
   vi.mocked(invoke).mockReset()
+})
+test('macOS 原生窗口按钮保留标题栏拖拽区，Windows 仍显示自绘控件', async () => {
+  const { App } = await import('../ui/main')
+  // Tauri replaces the entire windows array when applying a platform override.
+  const [base] = baseConfig.app.windows
+  const [mac] = macConfig.app.windows
+  expect(base.decorations).toBe(false)
+  expect(mac).toMatchObject({
+    ...base,
+    decorations: true,
+    titleBarStyle: 'Overlay',
+    hiddenTitle: true,
+    trafficLightPosition: { x: 14, y: 30 },
+  })
+
+  const { container, rerender } = render(<App initial={defaultSettings} systemControls={mac.decorations} />)
+  const toolbar = container.querySelector<HTMLElement>('.mac-toolbar[data-tauri-drag-region]')!
+  expect(container.querySelector('.titlebar, .side-head, .crumbs')).toBeNull()
+  expect(toolbar.querySelector('.mac-leading[data-tauri-drag-region]')).not.toBeNull()
+  fireEvent.click(within(toolbar).getByLabelText('显示或隐藏侧栏 (Cmd+B)'))
+  expect(container.querySelector('aside')!.hidden).toBe(true)
+  fireEvent.click(within(toolbar).getByLabelText('搜索会话 (Cmd+K)'))
+  expect(container.querySelector('aside')!.hidden).toBe(false)
+  expect(screen.getByPlaceholderText('搜索会话')).toBe(document.activeElement)
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(screen.queryByPlaceholderText('搜索会话')).toBeNull()
+  const project = within(toolbar).getByRole('button', { name: '选择项目' })
+  fireEvent.click(project)
+  fireEvent.keyDown(screen.getByPlaceholderText('搜索项目'), { key: 'Escape' })
+  expect(screen.queryByPlaceholderText('搜索项目')).toBeNull()
+  expect(document.activeElement).toBe(project)
+
+  rerender(<App initial={defaultSettings} systemControls={base.decorations} />)
+  expect(container.querySelector('.mac-toolbar')).toBeNull()
+  const bar = container.querySelector<HTMLElement>('.titlebar[data-tauri-drag-region]')!
+  expect(bar.querySelector('img')).not.toBeNull()
+  expect(within(bar).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+    '最小化', '最大化', '关闭',
+  ])
+})
+test('macOS 会话后退和前进按访问顺序切换，新建任务清除前进记录', async () => {
+  const { App } = await import('../ui/main')
+  localStorage.setItem('sessions', JSON.stringify([
+    { id: 'a', root: '', title: '会话甲', created: 1, updated: 2 },
+    { id: 'b', root: '', title: '会话乙', created: 1, updated: 1 },
+  ]))
+  const { container } = render(<App initial={defaultSettings} systemControls />)
+  const toolbar = within(container.querySelector<HTMLElement>('.mac-toolbar')!)
+  const back = toolbar.getByRole('button', { name: '后退' }) as HTMLButtonElement
+  const next = toolbar.getByRole('button', { name: '前进' }) as HTMLButtonElement
+  expect(back.disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: '会话甲' }))
+  fireEvent.click(screen.getByRole('button', { name: '会话乙' }))
+  fireEvent.click(back)
+  expect(toolbar.getByText('会话甲')).toBeTruthy()
+  fireEvent.click(next)
+  expect(toolbar.getByText('会话乙')).toBeTruthy()
+  fireEvent.click(back)
+  fireEvent.click(toolbar.getByLabelText('新建任务 (Cmd+N)'))
+  expect(next.disabled).toBe(true)
+  fireEvent.click(back)
+  expect(toolbar.getByText('会话甲')).toBeTruthy()
 })
 test('欢迎页复用工作区索引，更新当前分支，切换到非 Git 项目时清空分支', async () => {
   const { App } = await import('../ui/main')

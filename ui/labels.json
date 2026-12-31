@@ -256,6 +256,14 @@
     "佈景主題和強調色即時預覽，字型與排版儲存後生效。",
     "Theme and accent colors preview immediately. Fonts and layout apply when you save."
   ],
+  "后退": [
+    "返回",
+    "Back"
+  ],
+  "前进": [
+    "前進",
+    "Forward"
+  ],
   "搜索会话 (Ctrl+K)": [
     "搜尋對話 (Ctrl+K)",
     "Search chats (Ctrl+K)"

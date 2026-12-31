@@ -198,6 +198,7 @@ export default function SettingsPanel({ settings, initialTab, onSave, onClose, o
   return (
     <div
       className="st-overlay"
+      data-tauri-drag-region
       onKeyDown={(e) => {
         e.stopPropagation()
         // With base-select, Escape bubbles from the active option before the picker closes.
