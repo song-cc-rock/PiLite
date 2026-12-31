@@ -234,37 +234,20 @@ jobs:
           cd release
           if [[ "$PLATFORM" != deploy-macos ]]; then
             compgen -G 'PiLite-win-*-setup.exe' >/dev/null || { echo '::error::没有通过验收的 Windows 安装包'; exit 1; }
-          fi
-          if compgen -G 'PiLite-macos-*-test.dmg' >/dev/null; then
-            echo 'macOS 仅供测试，未使用 Apple 开发者证书签名，未经公证，系统可能阻止打开。' > ../mac-note.txt
-          elif [[ "$PLATFORM" == deploy-macos ]]; then
-            exit 1
+          else
+            compgen -G 'PiLite-macos-*-test.dmg' >/dev/null || { echo '::error::没有通过验收的 macOS 安装包'; exit 1; }
           fi
           sha256sum PiLite-* > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
-      - name: Publish selected installers as a separate prerelease
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          version=$(node -p 'require("./package.json").version')
-          tag="preview-${version}-${PLATFORM#deploy-}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          echo "测试版本，非正式版。构建：$GITHUB_SHA" > notes.md
-          if [[ -f mac-note.txt ]]; then cat mac-note.txt >> notes.md; fi
-          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false --draft \
-            --title "PiLite $version · ${PLATFORM#deploy-} 预览版" --notes-file notes.md release/*
-          gh release edit "$tag" --draft=false --prerelease --latest=false
-      - name: Generate Chinese release notes from reachable stable tags
-        if: github.event_name == 'push'
+      - name: 从提交记录生成更新日志
         run: |
           node --input-type=module > notes.md <<'JS'
           import { execFileSync } from 'node:child_process'
           const git = (...args) => execFileSync('git', args, {encoding:'utf8'}).trim().split(/\r?\n/)
-          const tag = process.env.GITHUB_REF_NAME
-          const tags = git('tag','--merged',`refs/tags/${tag}`,'--sort=version:refname').filter(t => /^v\d+\.\d+\.\d+$/.test(t))
-          const previous = tags[tags.indexOf(tag)-1]
-          const range = previous ? `refs/tags/${previous}..refs/tags/${tag}` : `refs/tags/${tag}`
+          const ref = process.env.GITHUB_REF_TYPE === 'tag' ? process.env.GITHUB_REF : 'HEAD'
+          const previous = git('tag','--merged',ref,'--sort=-version:refname')
+            .find(t => /^v\d+\.\d+\.\d+$/.test(t) && `refs/tags/${t}` !== ref)
+          const range = previous ? `refs/tags/${previous}..${ref}` : ref
           const changes = new Set()
           for (const subject of git('log','--no-merges','--reverse','--format=%s',range,'--')) {
             const text = subject.replace(/^(?:feat|fix|perf|refactor|docs|style|build|ci|test|chore)(?:\([^)]+\))?!?[:：]\s*/i,'')
@@ -274,18 +257,25 @@ jobs:
               if (line) changes.add(/[.!?！？]$/.test(line) ? line : `${line}。`)
             }
           }
-          if (!changes.size) changes.add(previous ? `与 ${previous} 相比没有新的代码提交。` : '首次发布 PiLite。')
-          console.log('## 本次更新\n\n' + Array.from(changes, line => `- ${line}`).join('\n'))
+          if (changes.size) console.log('## 本次更新\n\n' + Array.from(changes, line => `- ${line}`).join('\n'))
           JS
+      - name: Publish selected installers as a separate prerelease
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./package.json").version')
+          tag="preview-${version}-${PLATFORM#deploy-}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false --draft \
+            --title "PiLite $version · ${PLATFORM#deploy-} 预览版" --notes-file notes.md release/*
+          gh release edit "$tag" --draft=false --prerelease --latest=false
       - name: 发布已验收的安装包和校验清单
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [[ -f mac-note.txt ]]; then cat mac-note.txt >> notes.md; fi
-          printf '\n' >> notes.md
-          echo "[Candidate checks]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)" >> notes.md
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "PiLite $GITHUB_REF_NAME" --notes-file notes.md --draft release/*
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest
 
