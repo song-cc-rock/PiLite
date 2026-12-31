@@ -5,6 +5,10 @@ import { invoke } from '@tauri-apps/api/core'
 import SettingsPanel, { defaultSettings } from '../ui/Settings'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
+const catalog = JSON.stringify({
+  Builtins: ['one', 'two'].map((name) => ({ Id: 'anthropic/' + name, Name: name, ContextWindow: 128000 })),
+  Auth: {}, Available: [], Reserved: [],
+})
 function panel(tab = 'general') {
   const save = vi.fn(), close = vi.fn()
   const providers = [{ id: 'anthropic', name: 'Anthropic', api: 'api_key', endpoint: 'anthropic', apiKey: 'old', models: [] }]
@@ -44,5 +48,40 @@ test('storage measures on demand, serializes clears and refreshes usage without 
   await screen.findByText('27 B')
   expect(screen.queryByText('WebView2 缓存')).toBeNull()
   click('关闭设置')
+  expect(save).not.toHaveBeenCalled()
+})
+
+test('models have one inline Save, closing persists accepted changes but not drafts or other unsaved tabs', async () => {
+  vi.mocked(invoke).mockResolvedValue(catalog)
+  const { save } = panel()
+  click('对话')
+  fireEvent.click(screen.getByRole('switch', { name: '手动压缩上下文' }))
+  fireEvent.click(screen.getByRole('tab', { name: '模型' }))
+  await screen.findByText('two')
+  expect(document.querySelector('.st-footer')).toBeNull()
+  const input = screen.getByLabelText('API 密钥')
+  fireEvent.change(input, { target: { value: 'new' } })
+  click('保存')
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.change(input, { target: { value: 'unsubmitted' } })
+  localStorage.setItem('pilite.chat.defaultModel', 'anthropic/one')
+  fireEvent.click(screen.getByRole('switch', { name: '启用 one' }))
+  fireEvent.change(screen.getByLabelText('上下文窗口 · two'), { target: { value: '4096' } })
+  click('关闭设置')
+  expect(save).toHaveBeenCalledOnce()
+  expect(save.mock.calls[0][0]).toMatchObject({
+    providers: [{ apiKey: 'new' }], disabled: ['anthropic/one'], windows: { 'anthropic/two': 4096 }, manualCompaction: false,
+  })
+  expect(localStorage.getItem('pilite.chat.defaultModel')).toBeNull()
+})
+
+test('Escape never submits a pending key; a catalog failure alone cannot prevent closing', async () => {
+  vi.mocked(invoke).mockRejectedValue(Error('offline'))
+  const { save, close } = panel('models')
+  await screen.findByText('Error: offline')
+  const input = screen.getByLabelText('API 密钥')
+  fireEvent.change(input, { target: { value: 'draft' } })
+  fireEvent.keyDown(input, { key: 'Escape' })
+  await waitFor(() => expect(close).toHaveBeenCalledOnce())
   expect(save).not.toHaveBeenCalled()
 })

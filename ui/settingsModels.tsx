@@ -564,10 +564,7 @@ export function ModelsPage({ s, patch, notify, ref }: Editor & { ref: Ref<ModelE
   useImperativeHandle(ref, () => ({
     modelIds: () => all.filter(enabled).map((m) => m.Id),
     applyTo(next) {
-      if (busy) throw Error(t('正在读取…'))
-      if (!catalog.Builtins.length && error) throw Error(error)
-      const provider = pending()
-      if (provider) Object.assign(next, store(provider, form?.enabled))
+      // Only explicit Save / Done accepts a credential or provider draft.
       const list: Provider[] = next.providers,
         active = list.flatMap(models).filter((m) => !next.disabled.includes(m.Id))
       if (list.some((v) => models(v).length) && !active.length) throw Error(t('至少需要启用一个模型。'))
@@ -870,7 +867,7 @@ export function ModelsPage({ s, patch, notify, ref }: Editor & { ref: Ref<ModelE
                     <p>{t(current.length ? '未找到匹配的模型。' : '尚无可用模型。')}</p>
                   )}
                 </div>
-                <small>{t('至少需要保留一个启用的模型。')} {t('上下文窗口（tokens），留空使用默认值。')}</small>
+                <small>{t('至少需要保留一个启用的模型。')} {t('上下文窗口（tokens），留空使用默认值。')} {t('已打开的会话，重选该模型后生效。')}</small>
               </>
             )}
           </div>

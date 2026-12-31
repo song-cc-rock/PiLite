@@ -61,7 +61,7 @@ export const defaultSettings: Settings = {
 }
 const tabs = [
   ['general', 'settings', '常规', '主题即时预览，字体与排版保存后生效。'],
-  ['models', 'chip', '模型', '已打开的会话，重选该模型后生效。'],
+  ['models', 'chip', '模型', ''],
   ['usage', 'activity', '用量', '按本地日期汇总 PiLite 各项目的用量，包含缓存读取和写入。'],
   ['skills', 'layers', '技能', '技能开关自动保存，重新打开 Pi 会话后生效。'],
   ['agents', 'bot', '子代理', '保存后下次请求生效。子代理继承主会话的工具限制和审批规则，独立消耗 Token。'],
@@ -93,6 +93,7 @@ export default function SettingsPanel({ settings, initialTab, onSave, onClose, o
   const [message, notify] = useState('')
   const [visited, setVisited] = useState([tab])
   const models = useRef<ModelEditor>(null)
+  const modelsChanged = useRef(false)
   const [automatic, setAutomatic] = useState<Partial<Settings>>({})
   const hint = tab === 'general' && group ? '' : tabs.find((x) => x[0] === tab)![3]
   function changeTab(next: string) {
@@ -108,9 +109,19 @@ export default function SettingsPanel({ settings, initialTab, onSave, onClose, o
     setAutomatic((prev) => ({ ...prev, ...changes }))
     patch(changes)
   }
+  function persist(next: Settings) {
+    try {
+      if (modelsChanged.current) models.current?.applyTo(next)
+    } catch (e) {
+      changeTab('models')
+      notify((e as Error).message)
+      return
+    }
+    onSave(next)
+  }
   function close() {
     onPreview(settings)
-    if (Object.keys(automatic).length) onSave({ ...settings, ...automatic })
+    if (Object.keys(automatic).length) persist(structuredClone({ ...settings, ...automatic }))
     else onClose()
   }
   function save() {
@@ -133,14 +144,7 @@ export default function SettingsPanel({ settings, initialTab, onSave, onClose, o
       notify((e as Error).message)
       return
     }
-    try {
-      models.current?.applyTo(next)
-    } catch (e) {
-      changeTab('models')
-      notify((e as Error).message)
-      return
-    }
-    onSave(next)
+    persist(next)
   }
   async function copy() {
     try {
@@ -169,7 +173,16 @@ export default function SettingsPanel({ settings, initialTab, onSave, onClose, o
         }}
       />
     ),
-    models: <ModelsPage {...editor} ref={models} />,
+    models: (
+      <ModelsPage
+        {...editor}
+        ref={models}
+        patch={(changes) => {
+          modelsChanged.current = true
+          autoSave(changes)
+        }}
+      />
+    ),
     usage: <UsagePage {...editor} />,
     skills: <SkillsPage {...packages} />,
     agents: <AgentsPage {...editor} root={root} models={modelIds} />,
@@ -212,22 +225,24 @@ export default function SettingsPanel({ settings, initialTab, onSave, onClose, o
             {pages[id]}
           </div>
         ))}
-        <div className="st-footer">
-          <span role="status" className="st-fill">
-            {message || t(hint)}
-          </span>
-          {['general', 'models', 'usage', 'agents'].includes(tab) && (
-            <button className="st-primary" onClick={save}>
-              {t('保存')}
-            </button>
-          )}
-          {tab === 'about' && (
-            <button className="st-quiet" onClick={copy}>
-              <Icon name="copy" size={14} />
-              {t('复制版本信息')}
-            </button>
-          )}
-        </div>
+        {(tab !== 'models' || message) && (
+          <div className="st-footer">
+            <span role="status" className="st-fill">
+              {message || t(hint)}
+            </span>
+            {['general', 'usage', 'agents'].includes(tab) && (
+              <button className="st-primary" onClick={save}>
+                {t('保存')}
+              </button>
+            )}
+            {tab === 'about' && (
+              <button className="st-quiet" onClick={copy}>
+                <Icon name="copy" size={14} />
+                {t('复制版本信息')}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )
