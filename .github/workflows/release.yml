@@ -1,31 +1,43 @@
 name: PiLite Build & Release
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Test installers only (no release)
+        type: choice
+        options: [both, windows, macos]
+        default: both
   push:
-    branches: [main]
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
 permissions:
   contents: read
 concurrency:
-  group: pilite-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+  group: pilite-${{ github.ref }}-${{ inputs.platform || 'release' }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 jobs:
-  candidate:
-    if: github.ref_type == 'branch'
+  build:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-2025
-            arch: x64
-          - os: macos-15
-            arch: arm64
+        os: ${{ fromJSON(inputs.platform == 'windows' && '["windows-2025"]' || inputs.platform == 'macos' && '["macos-15"]' || '["windows-2025","macos-15"]') }}
     runs-on: ${{ matrix.os }}
+    env:
+      ARCH: ${{ matrix.os == 'macos-15' && 'arm64' || 'x64' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
+      - name: Check release tag before compiling or accessing signing secrets
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+          version=$(node -p 'require("./package.json").version')
+          test "$GITHUB_REF_NAME" = "v$version"
+          cargo metadata --no-deps --locked --format-version 1 --manifest-path src-tauri/Cargo.toml | jq -e --arg v "$version" 'any(.packages[]; .name=="pilite" and .version==$v)'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
@@ -33,7 +45,7 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             src-tauri/agent/package-lock.json
-      - run: node -e "if(process.arch!=='${{ matrix.arch }}')throw Error('wrong Node architecture')"
+      - run: node -e "if(process.arch!==process.env.ARCH)throw Error('wrong Node architecture')"
       - run: rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
@@ -44,18 +56,20 @@ jobs:
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - if: runner.os == 'Windows'
         run: npm run tauri -- build --bundles nsis --no-sign
-      - name: Build macOS DMG (sign only on main with complete Apple credentials)
+      - name: Build macOS app
         if: runner.os == 'macOS'
         env:
-          APPLE_CERTIFICATE: ${{ github.ref == 'refs/heads/main' && secrets.APPLE_CERTIFICATE || '' }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-          APPLE_SIGNING_IDENTITY: ${{ github.ref == 'refs/heads/main' && secrets.APPLE_SIGNING_IDENTITY || '' }}
-          APPLE_ID: ${{ github.ref == 'refs/heads/main' && secrets.APPLE_ID || '' }}
-          APPLE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.APPLE_PASSWORD || '' }}
-          APPLE_TEAM_ID: ${{ github.ref == 'refs/heads/main' && secrets.APPLE_TEAM_ID || '' }}
+          APPLE_CERTIFICATE: ${{ (github.event_name == 'push' || github.ref == 'refs/heads/main') && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ (github.event_name == 'push' || github.ref == 'refs/heads/main') && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ (github.event_name == 'push' || github.ref == 'refs/heads/main') && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ (github.event_name == 'push' || github.ref == 'refs/heads/main') && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ (github.event_name == 'push' || github.ref == 'refs/heads/main') && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ (github.event_name == 'push' || github.ref == 'refs/heads/main') && secrets.APPLE_TEAM_ID || '' }}
         run: |
           if [[ -n "$APPLE_CERTIFICATE" && -n "$APPLE_SIGNING_IDENTITY" && -n "$APPLE_ID" && -n "$APPLE_PASSWORD" && -n "$APPLE_TEAM_ID" ]]; then
             npm run tauri -- build --bundles app
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            echo '::error::Apple signing and notarization credentials are required for release'; exit 1
           else
             unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
             npm run tauri -- build --bundles app --no-sign
@@ -96,6 +110,8 @@ jobs:
           hdiutil detach "$mountpoint"
           trap - EXIT
           app="$install/Contents"
+          test "$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")" = 'com.songccrock.pilite.desktop'
+          test "$(plutil -extract CFBundleShortVersionString raw -o - "$app/Info.plist")" = "$(node -p 'require("./package.json").version')"
           echo '### macOS distribution checks (not required for unsigned candidates)' >> "$GITHUB_STEP_SUMMARY"
           for check in signature gatekeeper notarization; do
             case "$check" in
@@ -106,6 +122,7 @@ jobs:
             if "${cmd[@]}"; then
               echo "- $check: passed" >> "$GITHUB_STEP_SUMMARY"
             else
+              if [[ "$GITHUB_EVENT_NAME" == push ]]; then echo "::error::macOS $check failed"; exit 1; fi
               echo "::warning::macOS $check did not pass; do not release this candidate"
               echo "- $check: NOT PASSED" >> "$GITHUB_STEP_SUMMARY"
             fi
@@ -143,7 +160,7 @@ jobs:
           retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: PiLite-test-${{ runner.os }}-${{ matrix.arch }}
+          name: PiLite-test-${{ runner.os }}-${{ env.ARCH }}
           compression-level: 0
           path: |
             src-tauri/target/release/bundle/nsis/*-setup.exe
@@ -151,10 +168,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # A tag promotes the tested main artifacts, never a fresh build.
   release:
+    needs: build
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: write
@@ -164,50 +181,23 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Match main, version and successful candidate checks
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          sha=$(git rev-parse HEAD)
-          test "$sha" = "$(git rev-parse origin/main)"
-          version=$(node -p 'require("./package.json").version')
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          test "$GITHUB_REF_NAME" = "v$version"
-          cargo metadata --no-deps --locked --format-version 1 --manifest-path src-tauri/Cargo.toml | jq -e --arg v "$version" 'any(.packages[]; .name=="pilite" and .version==$v)'
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?head_sha=$sha&branch=main&per_page=1" --jq '.workflow_runs[0] | select(.head_branch=="main" and .conclusion=="success" and (.event=="push" or .event=="workflow_dispatch")) | .id')
-          test -n "$run" || { echo 'Run PiLite Build & Release on this main commit first'; exit 1; }
-          echo "CANDIDATE=$run" >> "$GITHUB_ENV"
-          echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Download tested installers and calculate checksums
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh run download "$CANDIDATE" --name PiLite-test-Windows-x64 --dir windows
-          gh run download "$CANDIDATE" --name PiLite-test-macOS-arm64 --dir apple
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+          VERSION=${GITHUB_REF_NAME#v}
+          gh run download "$GITHUB_RUN_ID" --name PiLite-test-Windows-x64 --dir windows
+          gh run download "$GITHUB_RUN_ID" --name PiLite-test-macOS-arm64 --dir apple
           mkdir release
           cp "$(find windows -type f -name "PiLite_${VERSION}_x64-setup.exe")" release/PiLite-win-x64-setup.exe
           cp "$(find apple -type f -name "PiLite_${VERSION}_aarch64.dmg")" release/PiLite-macos-arm64.dmg
           cd release
           test -s PiLite-win-x64-setup.exe
           test -s PiLite-macos-arm64.dmg
-          shasum -a 256 *.exe *.dmg > SHA256SUMS.txt
-          shasum -a 256 -c SHA256SUMS.txt
-      - name: Verify application identity, signature, Gatekeeper and notarization
-        run: |
-          set -euo pipefail
-          image=release/PiLite-macos-arm64.dmg
-          hdiutil verify "$image"
-          mountpoint=$(mktemp -d)
-          hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "$image"
-          trap 'hdiutil detach "$mountpoint"' EXIT
-          app="$mountpoint/PiLite.app"
-          test "$(plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist")" = 'com.songccrock.pilite.desktop'
-          test "$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")" = "$VERSION"
-          codesign --verify --deep --strict --verbose=2 "$app"
-          spctl --assess --type execute --verbose=4 "$app"
-          xcrun stapler validate "$app"
+          sha256sum *.exe *.dmg > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
       - name: Generate Chinese release notes from reachable stable tags
         run: |
           node --input-type=module > notes.md <<'JS'
@@ -235,6 +225,6 @@ jobs:
         run: |
           set -euo pipefail
           printf '\n%s\n' 'Windows x64: PiLite-win-x64-setup.exe' 'macOS Apple Silicon: PiLite-macos-arm64.dmg' >> notes.md
-          echo "[Candidate checks]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE)" >> notes.md
+          echo "[Candidate checks]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)" >> notes.md
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "PiLite $GITHUB_REF_NAME" --notes-file notes.md --draft release/*
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest

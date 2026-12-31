@@ -14,7 +14,7 @@ npm run tauri -- dev
 
 `ui/` 是 React 界面，`src-tauri/` 包含 Rust 后端和 `agent/` 下的 Pi 源码。修改 Agent 后重新执行 `npm run resources`，不要编辑自动生成的 `src-tauri/runtime/`。新客户端使用独立数据目录，不自动迁移旧会话。
 
-本地打包：Windows 使用 `npm run tauri -- build --bundles nsis`，Apple Silicon 使用 `npm run tauri -- build --bundles dmg`。`release.yml` 在推送 main 或手动运行分支时生成双端候选并验收，正式标签只发布同一 main 提交最近成功的安装包（保留 7 天），不重新构建。Mac 分发须配置 `APPLE_CERTIFICATE`、`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`、`APPLE_ID`、`APPLE_PASSWORD` 和 `APPLE_TEAM_ID`，通过签名、Gatekeeper 及公证检查。
+本地打包：Windows 使用 `npm run tauri -- build --bundles nsis`，Apple Silicon 使用 `npm run tauri -- build --bundles dmg`。唯一工作流 `release.yml` 不响应普通分支推送。手动运行可选择 `windows`、`macos` 或 `both`，只构建和测试，安装包保留 7 天。推送与 main 及项目版本匹配的 `vX.Y.Z` 标签时，两端并行构建和验收，全部成功后自动发布本次生成的安装包和 SHA256 清单。保留 npm 与 Rust 缓存。Mac 分发须配置 `APPLE_CERTIFICATE`、`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`、`APPLE_ID`、`APPLE_PASSWORD` 和 `APPLE_TEAM_ID`，通过签名、Gatekeeper 及公证检查。
 
 ## 桌面端行为对照清单：WPF v0.2.34 → Rust / Tauri / React
 
