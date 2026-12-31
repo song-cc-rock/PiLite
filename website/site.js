@@ -89,6 +89,54 @@ fullImage.addEventListener('click', event => {
   } else box.scrollTo(0, 0)
 })
 
+const art = document.querySelector('.art')
+const logo = art.querySelector('img')
+const pointer = art.querySelector('.pointer')
+const motion = matchMedia('(prefers-reduced-motion: no-preference)')
+const points = [[13, 27], [27, 42], [49, 60], [77, 48], [70, 17], [34, 19]]
+let idleTimer
+
+function aim(x, y) {
+  pointer.style.transform = `translate(${x}%, ${y}%) rotate(${(45 - x) * .3}deg)`
+  logo.style.transform = `perspective(650px) rotateX(${(38 - y) * .35}deg) rotateY(${(x - 50) * .48}deg)`
+}
+
+function tap(spin = false) {
+  if (!motion.matches) return
+  pointer.querySelector('g').animate({ scale: [1, .78, 1] }, 280)
+  pointer.querySelector('path').animate({ scale: [.45, 1.7], opacity: [1, 0] }, 410)
+  const rotate = spin ? ['y 0deg', 'y 230deg', 'y 368deg', 'y 360deg'] : ['0deg', '-6deg', '3deg', '0deg']
+  logo.animate({ translate: ['0', '0 -6%', '0 1%', '0'], rotate },
+    { duration: 720, easing: 'ease-in-out', composite: 'add' })
+}
+
+// 鼠标静止时，像素指针在标志旁游走，偶尔轻点一下。
+function wander(step = 0) {
+  if (!motion.matches) return
+  art.classList.add('idle')
+  aim(...points[step])
+  idleTimer = setTimeout(() => {
+    if (step === 1 || step === 4) tap()
+    idleTimer = setTimeout(() => wander((step + 1) % points.length), 620)
+  }, 1260)
+}
+
+window.addEventListener('pointermove', event => {
+  if (!motion.matches || event.pointerType === 'touch') return
+  clearTimeout(idleTimer)
+  art.classList.remove('idle')
+  aim(5 + 75 * event.clientX / innerWidth, 6 + 62 * event.clientY / innerHeight)
+  idleTimer = setTimeout(() => wander(), 3000)
+})
+art.addEventListener('click', () => tap(true))
+motion.addEventListener('change', () => {
+  clearTimeout(idleTimer)
+  if (motion.matches) return wander()
+  logo.style.transform = pointer.style.transform = ''
+  art.getAnimations({ subtree: true }).forEach(animation => animation.cancel())
+})
+wander()
+
 // 仅更新版本标签，下载链接不依赖 GitHub API。
 async function latestReleaseTag() {
   const response = await fetch('https://api.github.com/repos/song-cc-rock/PiLite/releases/latest')

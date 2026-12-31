@@ -6,51 +6,24 @@
     <pattern id="shade" width="2" height="2" patternUnits="userSpaceOnUse">
       <path fill="#424299" opacity=".48" d="M0 0h1v1H0zM1 1h1v1H1z"/>
     </pattern>
-    <pattern id="print" width="2" height="2" patternUnits="userSpaceOnUse">
-      <path fill="#45479e" opacity=".14" d="M0 0h1v1H0z"/>
-    </pattern>
     <path id="pi" fill-rule="evenodd" d="M0 0H81V9H90V18H99V72H90V81H81V90H27V126H0ZM27 27V63H63V54H72V36H63V27ZM117 45H144V126H117Z"/>
-    <path id="spark" d="M6 0h2v4h2v2h4v2h-4v2H8v4H6v-4H4V8H0V6h4V4h2z"/>
   </defs>
-  <style>
-    @media (prefers-reduced-motion:no-preference){
-      .mark{animation:lift 5s ease-in-out infinite}
-      .pointer{animation:aim 5s ease-in-out infinite}
-      .spark{animation:shine 5s ease-in-out infinite}
-      @keyframes lift{50%{transform:translateY(-4px)}}
-      @keyframes aim{0%,100%{transform:translate(0,0)}45%,60%{transform:translate(3px,-5px)}}
-      @keyframes shine{0%,25%,80%,100%{opacity:1}50%{opacity:.35}}
-    }
-  </style>
-  <path fill="url(#print)" d="M38 174h10v-3h16v-3h25v-3h86v3h28v3h17v3h10v3h9v5h-9v3h-15v3h-25v2H91v-2H64v-3H49v-3H38z"/>
-  <g class="mark">
-    <g transform="translate(54 22)">
-      <use xlink:href="#pi" x="12" y="12" fill="#252653" stroke="#252653" stroke-width="3"/>
-      <use xlink:href="#pi" x="9" y="9" fill="#30317c" stroke="#252653" stroke-width="3"/>
-      <use xlink:href="#pi" x="6" y="6" fill="#30317c" stroke="#252653" stroke-width="3"/>
-      <use xlink:href="#pi" x="3" y="3" fill="#30317c" stroke="#252653" stroke-width="3"/>
-      <path fill="#4245a0" d="M0 126H27L39 138H12ZM27 90H81L93 102H39ZM117 126H144L156 138H129ZM27 27H63L72 36H39L39 39Z"/>
-      <path fill="url(#shade)" d="M0 126H27L39 138H12ZM27 90H81L93 102H39ZM117 126H144L156 138H129Z"/>
-      <use xlink:href="#pi" fill="#5659d8" stroke="#252653" stroke-width="3"/>
-      <use xlink:href="#pi" fill="url(#dots)"/>
-      <path fill="#9598ff" d="M2 2H79V5H5V79H2ZM83 11H88V14H83ZM92 20H97V23H92ZM119 47H142V50H122V93H119ZM29 65H63V68H29ZM65 56H70V59H65Z"/>
-      <path fill="#d9d9ff" d="M6 6H22V8H8V17H6ZM26 6H32V8H26Z"/>
-      <path fill="url(#shade)" d="M2 107H5V112H10V116H16V118H25V124H2ZM30 84H66V80H74V76H81V67H88V56H92V40H97V70H88V79H79V88H30ZM119 115H125V109H130V104H136V96H142V124H119Z"/>
-      <path fill="#aa3728" stroke="#582838" stroke-width="3" d="M117 0H144L156 12V39H129L117 27Z"/>
-      <path fill="#dc4128" d="M117 27H144L154 37H129Z"/>
-      <path fill="#ff5a36" stroke="#582838" stroke-width="3" d="M117 0H144V27H117Z"/>
-      <path fill="#ffae78" d="M119 2H142V5H122V18H119Z"/>
-      <path fill="url(#dots)" d="M122 5H142V25H122Z"/>
-    </g>
-    <use xlink:href="#spark" x="26" y="49" fill="#9495ee"/>
-    <use xlink:href="#spark" x="219" y="49" fill="#ff6039" class="spark"/>
-    <use xlink:href="#spark" x="115" y="130" fill="#7476db" class="spark"/>
-  </g>
-  <g class="pointer">
-    <g transform="translate(32 98) scale(2)">
-      <path fill="#27283e" d="M0 0H2V1H3V2H4V3H5V4H6V5H7V6H8V7H9V8H10V9H11V10H12V11H13V12H14V13H15V14H16V15H17V16H18V18H12V20H13V22H14V24H15V26H13V27H10V25H9V23H8V21H7V19H6V18H5V19H4V20H3V21H2V22H0Z"/>
-      <path fill="white" d="M1 2H2V3H3V4H4V5H5V6H6V7H7V8H8V9H9V10H10V11H11V12H12V13H13V14H14V15H15V16H10V18H11V20H12V22H13V24H11V23H10V21H9V19H8V17H7V15H6V16H5V17H4V18H3V19H2V20H1Z"/>
-      <path fill="#c7c9e3" d="M2 19H3V20H2ZM3 18H4V19H3ZM4 17H5V18H4ZM5 16H6V17H5ZM10 16H16V17H10ZM11 24H14V25H11Z"/>
-    </g>
+  <g transform="translate(54 22)">
+    <use xlink:href="#pi" x="12" y="12" fill="#252653" stroke="#252653" stroke-width="3"/>
+    <use xlink:href="#pi" x="9" y="9" fill="#30317c" stroke="#252653" stroke-width="3"/>
+    <use xlink:href="#pi" x="6" y="6" fill="#30317c" stroke="#252653" stroke-width="3"/>
+    <use xlink:href="#pi" x="3" y="3" fill="#30317c" stroke="#252653" stroke-width="3"/>
+    <path fill="#4245a0" d="M0 126H27L39 138H12ZM27 90H81L93 102H39ZM117 126H144L156 138H129ZM27 27H63L72 36H39L39 39Z"/>
+    <path fill="url(#shade)" d="M0 126H27L39 138H12ZM27 90H81L93 102H39ZM117 126H144L156 138H129Z"/>
+    <use xlink:href="#pi" fill="#5659d8" stroke="#252653" stroke-width="3"/>
+    <use xlink:href="#pi" fill="url(#dots)"/>
+    <path fill="#9598ff" d="M2 2H79V5H5V79H2ZM83 11H88V14H83ZM92 20H97V23H92ZM119 47H142V50H122V93H119ZM29 65H63V68H29ZM65 56H70V59H65Z"/>
+    <path fill="#d9d9ff" d="M6 6H22V8H8V17H6ZM26 6H32V8H26Z"/>
+    <path fill="url(#shade)" d="M2 107H5V112H10V116H16V118H25V124H2ZM30 84H66V80H74V76H81V67H88V56H92V40H97V70H88V79H79V88H30ZM119 115H125V109H130V104H136V96H142V124H119Z"/>
+    <path fill="#aa3728" stroke="#582838" stroke-width="3" d="M117 0H144L156 12V39H129L117 27Z"/>
+    <path fill="#dc4128" d="M117 27H144L154 37H129Z"/>
+    <path fill="#ff5a36" stroke="#582838" stroke-width="3" d="M117 0H144V27H117Z"/>
+    <path fill="#ffae78" d="M119 2H142V5H122V18H119Z"/>
+    <path fill="url(#dots)" d="M122 5H142V25H122Z"/>
   </g>
 </svg>

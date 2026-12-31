@@ -76,7 +76,20 @@ h1 span { display: block; }
 .meta b { font-weight: 400; }
 .meta a { color: var(--heading); text-decoration: underline; text-underline-offset: 3px; }
 .meta a:hover { color: var(--accent); }
-.art img { width: 100%; height: auto; max-width: 520px; margin-left: auto; }
+.art { position: relative; width: 100%; max-width: 520px; margin-left: auto; }
+.art img { width: 100%; height: auto; }
+.art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pointer { transform: translate(32px, 98px); }
+@media(prefers-reduced-motion:no-preference) {
+  .art img { animation: lift 5s ease-in-out infinite; }
+  .art use { animation: shine 3s ease-in-out infinite; }
+  .art use:nth-of-type(2) { animation-delay: -1s; }
+  .art use:nth-of-type(3) { animation-delay: -2s; }
+  @keyframes lift { 50% { translate: 0 -2.6%; } }
+  @keyframes shine { 50% { opacity: .3; transform: translateY(3px); } }
+  .art img, .pointer { transition: transform .5s cubic-bezier(.22,.8,.25,1.12); }
+  .art.idle img, .idle .pointer { transition: transform 1.2s ease-in-out; }
+}
 .stage { width: min(1320px, 100% - 48px); margin: 0 auto; }
 .window { border: 2px solid var(--ink); border-radius: 3px; box-shadow: 8px 8px var(--ink); background: white; overflow: hidden; }
 .titlebar { position: relative; display: flex; align-items: center; height: 37px; gap: 6px; padding: 0 13px; background: #ebebef; border-bottom: 2px solid var(--ink); }
@@ -154,11 +167,11 @@ html:has(dialog[open]) { overflow: hidden; }
   .brand { gap: 7px; }
   .brand img { width: 23px; height: 23px; }
   .brand svg { width: 77px; height: auto; }
-  .hero { display: flex; flex-direction: column; align-items: flex-start; padding: 46px 0 42px; }
+  .hero { display: flex; flex-direction: column; align-items: stretch; padding: 46px 0 42px; }
   h1 { font-size: clamp(29px,8.7vw,47px); }
   :lang(en) h1 { font-size: clamp(29px,7.7vw,44px); }
   .intro > p:first-of-type { max-width: 540px; margin: 16px 0 24px; }
-  .art { align-self: center; width: min(81%, 340px); margin-top: 30px; }
+  .art { width: min(81%, 340px); margin: 30px auto 0; }
   .actions { gap: 12px; }
   .actions .button { min-height: 43px; }
   .meta { margin-top: 14px; font-size: 13px; gap: 8px; }
