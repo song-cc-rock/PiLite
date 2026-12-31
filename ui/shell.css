@@ -51,7 +51,7 @@ button {
   color: var(--muted);
   padding: 0;
 }
-button:hover:enabled {
+button:hover:enabled:not(:where(.ch-messages *, .st-panel *, .file-tab *)) {
   background: var(--hover);
   color: var(--ink);
 }
@@ -83,9 +83,6 @@ textarea::placeholder {
   color: var(--muted);
   opacity: 0.85;
 }
-input[type='range']::-webkit-slider-thumb {
-  cursor: var(--col) !important;
-}
 svg {
   flex-shrink: 0;
 }
@@ -93,15 +90,16 @@ svg {
   width: 10px;
   height: 10px;
 }
+::-webkit-scrollbar,
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-thumb {
+  cursor: pointer;
+}
 ::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--muted) 19%, transparent);
   background-clip: padding-box;
   border: 2px solid transparent;
   border-radius: 6px;
-  cursor: var(--row);
-}
-::-webkit-scrollbar-thumb:horizontal {
-  cursor: var(--col);
 }
 ::-webkit-scrollbar-corner {
   background: transparent;
@@ -197,7 +195,9 @@ svg {
   height: 28px;
 }
 .side-head button,
-.crumbs button {
+.crumbs button,
+.document-host .file-bar > button {
+  flex: none;
   width: 28px;
   height: 28px;
 }
@@ -220,6 +220,9 @@ svg {
   gap: 4px;
   color: var(--muted);
   padding-left: 12px;
+}
+.crumbs .pane-toggle {
+  margin-left: auto;
 }
 .crumbs span,
 .side-row span,
@@ -343,16 +346,17 @@ svg {
   max-height: 100%;
 }
 .file-tree > header {
-  height: 28px;
+  flex: none;
+  height: 36px;
   justify-content: space-between;
-  padding: 0 8px 0 6px;
+  padding: 0 9px 0 10px;
 }
 .file-heading {
-  height: 22px;
-  font-size: 11px;
+  height: 26px;
+  font-size: var(--ui-size);
   font-weight: 600;
-  gap: 3px;
-  padding: 0 7px 0 5px;
+  gap: 5px;
+  padding-right: 5px;
 }
 .file-heading:hover:enabled {
   background: none;
@@ -368,26 +372,41 @@ svg {
   border-left: 1px solid var(--line);
   max-width: 46vw;
 }
-.file-tabs {
+.document-host[data-expanded='true'] {
+  flex: 1;
+  max-width: none;
+  border-left: none;
+}
+.file-bar {
   display: flex;
+  align-items: center;
   flex: none;
-  overflow-x: auto;
-  scrollbar-width: thin;
+  height: 36px;
+  gap: 4px;
+  padding-right: 6px;
+  color: var(--muted);
   background: var(--paper);
   border-bottom: 1px solid var(--line);
+}
+.file-tabs {
+  display: flex;
+  flex: 1;
+  height: 100%;
+  overflow-x: auto;
+}
+.file-tabs::-webkit-scrollbar {
+  height: 8px;
 }
 .file-tab {
   display: flex;
   align-items: center;
   flex: none;
   max-width: min(210px, 85%);
-  height: 35px;
   padding: 0 6px 0 10px;
   gap: 6px;
   color: var(--muted);
   border-right: 1px solid var(--line);
 }
-.file-tab:hover { background: var(--hover); }
 .file-tab[data-active='true'] {
   color: var(--ink);
   background: var(--surface);
@@ -418,10 +437,6 @@ svg {
   color: var(--muted);
   border-radius: 4px;
 }
-.document-host .file-tab .tab-close:hover:enabled {
-  background: var(--selected);
-  color: var(--ink);
-}
 .document-host .ws-document,
 .term-host {
   flex: 1;
@@ -433,16 +448,16 @@ svg {
   z-index: 5;
   touch-action: none;
 }
+/* Start at the border, not on the preceding pane's scrollbar. */
 .divider.vertical {
-  right: -6px;
+  left: 100%;
   top: 0;
   bottom: 0;
-  width: 12px;
+  width: 7px;
   cursor: var(--col);
 }
 .document-host > .divider {
-  right: auto;
-  left: -6px;
+  left: -1px;
 }
 .divider.horizontal {
   left: 0;
@@ -458,16 +473,14 @@ svg {
   position: relative;
 }
 .welcome > div:first-child {
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 26px;
+  font: 700 22px/26px 'Noto Sans Mono', monospace;
   gap: 12px;
   margin: 0 0 20px;
 }
 .welcome small {
   display: block;
   font-size: var(--caption-size);
-  font-variant-numeric: tabular-nums;
+  font-weight: 400;
   line-height: 15px;
   color: var(--muted);
 }

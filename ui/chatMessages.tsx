@@ -247,6 +247,37 @@ export const Answer = memo(function Answer({
     </div>
   )
 })
+// Only interpret fences in prompts. Paths, HTML and other Markdown stay literal.
+const UserText = memo(function UserText({ text }: { text: string }) {
+  if (!text.includes('```') && !text.includes('~~~')) return <div>{text}</div>
+  const lines = text.split(/\r?\n/)
+  const blocks: ReactNode[] = []
+  let start = 0, fence = ''
+  function append(from: number, to: number) {
+    if (!fence) {
+      // The gap between blocks replaces blank lines next to a fence.
+      while (from < to && !lines[from].trim()) from++
+      while (from < to && !lines[to - 1].trim()) to--
+      if (from === to) return
+    }
+    const body = lines.slice(from, to).join('\n')
+    blocks.push(fence ? <pre key={from}><code>{body}</code></pre> : <div key={from}>{body}</div>)
+  }
+  for (const [i, line] of lines.entries()) {
+    const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+    if (!match) continue
+    const [, marker, info] = match
+    if (fence) {
+      if (!marker.startsWith(fence) || info.trim()) continue
+    } else if (i === lines.length - 1 || (marker[0] === '`' && info.includes('`'))) continue
+    append(start, i)
+    fence = fence ? '' : marker
+    start = i + 1
+  }
+  if (!start) return <div>{text}</div>
+  append(start, lines.length)
+  return <div className="ch-user-text">{blocks}</div>
+})
 export function PictureView({ picture }: { picture: Picture }) {
   const [zoom, set] = useState(false)
   const src = `data:${picture.mimeType};base64,${picture.data}`
@@ -528,7 +559,7 @@ export const Transcript = memo(function Transcript({
                 {m.pictures.map((p, j) => <PictureView key={j} picture={p} />)}
               </div>
             )}
-            {m.text && <div>{m.text}</div>}
+            {m.text && <UserText text={m.text} />}
           </div>
           <div className="ch-foot user">
             {m.text && <Copy text={m.text} />}

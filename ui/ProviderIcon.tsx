@@ -15,6 +15,14 @@ const aliases = new Map([
 const logos = new Map<string, string[][]>(Object.entries(paths))
 export const compareNames = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }).compare
 
+// Keep families alphabetical, but show newer dotted versions first within each family.
+export function compareModelNames(a: string, b: string) {
+  const version = /^(\D*)(\d+(?:\.\d+)*)?/
+  const [, familyA, va = ''] = a.match(version)!
+  const [, familyB, vb = ''] = b.match(version)!
+  return compareNames(familyA, familyB) || compareNames(vb, va) || compareNames(a, b)
+}
+
 export function ProviderIcon({ id, size }: { id: string; size: number }) {
   const gradient = useId()
   const logo = logos.get(aliases.get(id) ?? id)

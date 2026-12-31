@@ -27,6 +27,14 @@ const Terminal = lazy(() => import('./Terminal'))
 // NUL cannot occur in a real file path.
 const terminalPrefix = '\0terminal:'
 const isTerminal = (file: string) => file.startsWith(terminalPrefix)
+type Dock = {
+  path: string
+  tabs: string[]
+  confirm?: boolean
+  mode: 'split' | 'expanded' | 'hidden'
+}
+const emptyDock: Dock = { path: '', tabs: [], mode: 'split' }
+const defaultFilesHeight = 300
 function revealTab(el: HTMLDivElement | null) {
   el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
 }
@@ -254,16 +262,25 @@ export function App({ initial }: { initial: Settings }) {
   const [visible, side] = stored('sidebar', true),
     [sideWidth, width] = stored('sideWidth', 286),
     [fileWidth, resize] = stored('fileWidth', 480),
-    [filesHeight, height] = stored('filesHeight', 248)
+    [filesHeight, height] = stored('filesHeight', defaultFilesHeight)
   const [tree, expand] = stored('tree', true),
     [files, showFiles] = useState(false)
-  const [documents, storeDocs] = useState(new Map<string, { path: string; tabs: string[]; confirm?: boolean }>())
-  const { path, tabs, confirm } = documents.get(root) ?? { path: '', tabs: [] }
-  const terminal = isTerminal(path)
+  const [documents, storeDocs] = useState(new Map<string, Dock>())
+  const { path, tabs, confirm, mode } = documents.get(root) ?? emptyDock
+  const terminal = isTerminal(path), expanded = mode === 'expanded', collapsed = mode === 'hidden'
+  function updateDock(patch: Partial<Dock>) {
+    storeDocs((old) => {
+      const dock = { ...(old.get(root) ?? emptyDock), ...patch }
+      const next = new Map(old)
+      if (dock.path) next.set(root, dock)
+      else next.delete(root)
+      return next
+    })
+  }
   function open(file: string, confirm = false) {
     // A branch switch closes files, not live shells.
     const next = file ? [...new Set([...tabs, file])] : tabs.filter(isTerminal)
-    storeDocs((old) => new Map(old).set(root, { path: file || next[0] || '', tabs: next, confirm }))
+    updateDock({ path: file || next[0] || '', tabs: next, confirm, mode: file && collapsed ? 'split' : mode })
   }
   function addTerminal() {
     const last = Math.max(0, ...tabs.filter(isTerminal).map((id) => Number(id.slice(terminalPrefix.length))))
@@ -273,15 +290,27 @@ export function App({ initial }: { initial: Settings }) {
     const existing = tabs.find(isTerminal)
     if (!existing) addTerminal()
     else if (!terminal) open(existing)
+    else if (collapsed) updateDock({ mode: 'split' })
   }
   function closeFile(file: string) {
     if (file !== path && !isTerminal(file) && hasFileDraft(root, file)) return open(file, true)
     const next = tabs.filter((x) => x !== file)
     const selected = file === path ? next[Math.min(tabs.indexOf(file), next.length - 1)] || '' : path
-    storeDocs((old) => new Map(old).set(root, { path: selected, tabs: next }))
+    updateDock({ path: selected, tabs: next, confirm: false })
   }
+  const paneToggle = (
+    <button
+      className="pane-toggle"
+      title={t('切换文件面板')}
+      aria-label={t('切换文件面板')}
+      aria-expanded={!collapsed}
+      onClick={() => updateDock({ mode: collapsed ? 'split' : 'hidden' })}
+    >
+      <Icon name="panelRight" />
+    </button>
+  )
   function renderTabs(close: () => void, dirty = false, saving = false) {
-    return (
+    const list = (
       <div className="file-tabs">
         {tabs.map((file) => {
           const active = file === path
@@ -310,6 +339,20 @@ export function App({ initial }: { initial: Settings }) {
         })}
       </div>
     )
+    return (
+      <div className="file-bar">
+        {list}
+        <button
+          title={t('切换放大')}
+          aria-label={t('切换放大')}
+          aria-pressed={expanded}
+          onClick={() => updateDock({ mode: expanded ? 'split' : 'expanded' })}
+        >
+          <Icon name={expanded ? 'compress' : 'expand'} />
+        </button>
+        {!collapsed && paneToggle}
+      </div>
+    )
   }
   const [filter, search] = useState<string>(),
     [message, notice] = useState(''),
@@ -324,7 +367,7 @@ export function App({ initial }: { initial: Settings }) {
     previousPending.current = pending
   }, [pending])
   useEffect(() => {
-    if (tab || !current.completedUnread) return
+    if (tab || expanded || !current.completedUnread) return
     const read = () => {
       if (document.hidden || !document.hasFocus()) return
       setSessions((old) =>
@@ -340,7 +383,7 @@ export function App({ initial }: { initial: Settings }) {
       window.removeEventListener('focus', read)
       document.removeEventListener('visibilitychange', read)
     }
-  }, [id, tab, current.completedUnread])
+  }, [id, tab, expanded, current.completedUnread])
   useEffect(() => {
     if (!native) return
     const resize = native.onResized(() => void native.isMaximized().then(max))
@@ -451,6 +494,10 @@ export function App({ initial }: { initial: Settings }) {
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (tab || e.defaultPrevented || e.isComposing) return
+      if (e.key === 'Escape' && expanded) {
+        updateDock({ mode: 'split' })
+        return
+      }
       if (e.key === 'Escape' && filter !== undefined) search(undefined)
       if (!e.ctrlKey && !e.metaKey) return
       switch (e.key.toLowerCase()) {
@@ -462,9 +509,11 @@ export function App({ initial }: { initial: Settings }) {
           start()
           break
         case 'b':
-          side(!visible)
+          if (expanded) updateDock({ mode: 'split' })
+          side(expanded || !visible)
           break
         case 'k':
+          if (expanded) updateDock({ mode: 'split' })
           side(true)
           showFiles(false)
           search('')
@@ -474,7 +523,7 @@ export function App({ initial }: { initial: Settings }) {
           break
         case '`':
           if (root) {
-            if (terminal) closeFile(path)
+            if (terminal && !collapsed) closeFile(path)
             else showTerminal()
           }
           break
@@ -515,7 +564,10 @@ export function App({ initial }: { initial: Settings }) {
     onWorktree: start,
     onOpen: open,
     onTerminal: showTerminal,
-    onMention: (p: string) => insert(p.includes(' ') ? `@"${p}" ` : `@${p} `),
+    onMention: (p: string) => {
+      if (expanded) updateDock({ mode: 'split' })
+      insert(p.includes(' ') ? `@"${p}" ` : `@${p} `)
+    },
   }
   const showTree = !!root && (!s.filesTab || files)
   const name = projectName(projects.find((p) => p.root === root) ?? { root })
@@ -569,6 +621,10 @@ export function App({ initial }: { initial: Settings }) {
   return (
     <div
       className="shell"
+      onClickCapture={(e) => {
+        // Blur or pointerdown would move filtered rows before the result click lands.
+        if (filter !== undefined && !(e.target as Element).closest('[data-session-search]')) search(undefined)
+      }}
       onContextMenu={(e) => {
         if (!(e.target as Element).closest('textarea,input,[contenteditable]')) e.preventDefault()
       }}
@@ -584,13 +640,15 @@ export function App({ initial }: { initial: Settings }) {
         </button>
       </div>
       <div className="columns">
-        <aside className="side" hidden={!visible} style={{ width: sideWidth }}>
+        <aside className="side" hidden={!visible || expanded} style={{ width: sideWidth }}>
           <div className="side-head">
             {filter === undefined ? (
               <b>PiLite</b>
             ) : (
               <input
                 autoFocus
+                data-session-search
+                aria-label={t('搜索会话')}
                 placeholder={t('搜索会话')}
                 value={filter}
                 onChange={(e) => search(e.target.value)}
@@ -601,6 +659,8 @@ export function App({ initial }: { initial: Settings }) {
               {t('新建')}
             </button>
             <button
+              data-session-search
+              aria-expanded={filter !== undefined}
               title={t('搜索会话 (Ctrl+K)')}
               onClick={() => {
                 search(filter === undefined ? '' : undefined)
@@ -650,15 +710,15 @@ export function App({ initial }: { initial: Settings }) {
               <div
                 hidden={!showTree}
                 className="file-tree"
-                style={{ height: s.filesTab ? '100%' : tree ? filesHeight : 28 }}
+                style={{ height: s.filesTab ? '100%' : tree ? filesHeight : 'auto' }}
               >
                 {!s.filesTab && tree && (
                   <Divider
                     row
                     reverse
                     value={filesHeight}
-                    reset={248}
-                    onChange={(n) => height(Math.max(92, Math.min(innerHeight - 218, n)))}
+                    reset={defaultFilesHeight}
+                    onChange={(n) => height(Math.max(116, Math.min(innerHeight - 218, n)))}
                   />
                 )}
                 <header>
@@ -694,16 +754,17 @@ export function App({ initial }: { initial: Settings }) {
             onChange={(n) => width(Math.max(220, Math.min(n, innerWidth - 400)))}
           />
         </aside>
-        <main className="center">
+        <main className="center" hidden={expanded}>
           <header className="crumbs">
             {!visible && (
-              <button onClick={() => side(true)}>
+              <button title={t('显示或隐藏侧栏 (Ctrl+B)')} onClick={() => side(true)}>
                 <Icon name="panel" />
               </button>
             )}
             <span>
               {sessions.includes(current) && `${root ? name + '  /  ' : ''}${current.title || t('新任务')}`}
             </span>
+            {collapsed && paneToggle}
           </header>
           {rows
             .filter((x) => x.id === id || busy.has(x.id) || pending.has(x.id))
@@ -728,7 +789,7 @@ export function App({ initial }: { initial: Settings }) {
                     ) : null
                   }
                   onComplete={() => {
-                    const unread = x.id !== id || !!tab || document.hidden || !document.hasFocus()
+                    const unread = x.id !== id || expanded || !!tab || document.hidden || !document.hasFocus()
                     update(x, { unread, completedUnread: unread })
                     void alertUser(s, x.title, 'notifyComplete').catch(report)
                   }}
@@ -745,13 +806,20 @@ export function App({ initial }: { initial: Settings }) {
               </div>
             ))}
         </main>
-        <div className="document-host" hidden={!root || !path} style={{ width: fileWidth }}>
-          <Divider
-            reverse
-            value={fileWidth}
-            reset={480}
-            onChange={(n) => resize(Math.max(260, Math.min(innerWidth - (visible ? sideWidth : 0) - 320, n)))}
-          />
+        <div
+          className="document-host"
+          hidden={!root || !path || collapsed}
+          data-expanded={expanded}
+          style={{ width: fileWidth }}
+        >
+          {!expanded && (
+            <Divider
+              reverse
+              value={fileWidth}
+              reset={480}
+              onChange={(n) => resize(Math.max(260, Math.min(innerWidth - (visible ? sideWidth : 0) - 320, n)))}
+            />
+          )}
           {terminal ? renderTabs(() => closeFile(path)) : path && (
             <FilePane
               root={root}
@@ -764,7 +832,7 @@ export function App({ initial }: { initial: Settings }) {
           {/* Keep PTYs mounted when a different file or project is selected. */}
           {[...documents].flatMap(([project, dock]) =>
             dock.tabs.filter(isTerminal).map((id) => {
-              const active = root === project && path === id
+              const active = !collapsed && root === project && path === id
               return (
                 <div className="term-host" hidden={!active} key={project + id}>
                   <Suspense fallback={t('终端正在启动')}>

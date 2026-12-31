@@ -175,7 +175,7 @@ export function AgentsPage({ s, root, patch, models }: Editor & { root: string; 
         />
         {key && <button onClick={scope}>{t(project ? '恢复全局配置' : '为此项目单独配置')}</button>}
         {t('并发子代理数')}
-        <select value={current.limit} onChange={(e) => update({ limit: +e.target.value })}>
+        <select aria-label={t('并发子代理数')} value={current.limit} onChange={(e) => update({ limit: +e.target.value })}>
           {Array.from({ length: 10 }, (_, i) => (
             <option key={i}>{i + 1}</option>
           ))}

@@ -247,6 +247,22 @@ try {
     await page.reload()
     await page.locator('.side-row.session').first().click()
     await page.locator('.ch-md').filter({ hasText: 'PiLite QA response' }).waitFor()
+    const aligned = await page.locator('.chat-host:not([hidden])').evaluate((host) => {
+      const messages = host.querySelector('.ch-messages')
+      const composer = host.querySelector('.ch-compose')
+      const check = () => {
+        const a = messages.getBoundingClientRect(), b = composer.getBoundingClientRect()
+        return Math.abs(a.left - b.left) < 1 && Math.abs(a.right - b.right) < 1
+      }
+      const before = check()
+      const spacer = document.createElement('div')
+      spacer.style.height = '200vh'
+      messages.append(spacer)
+      const scrolling = check()
+      spacer.remove()
+      return before && scrolling && check()
+    })
+    assert(aligned, 'Chat and composer edges must stay aligned with and without a scrollbar')
     assert.deepEqual(failures, [])
     assert(requests > 0, 'No chat request received')
     console.log('Installed client: startup, layout, encrypted settings, RPC, streaming and history passed')

@@ -37,6 +37,31 @@ test('user pictures stay in one ordered gallery above the message text', () => {
   expect(gallery.nextElementSibling?.textContent).toBe('说明')
 })
 
+test('user fences preserve code, literal prose and the original prompt for copying', async () => {
+  const prose = '请检查 `session`：\n# 保留这行 **原文**'
+  const code = 'fn session() {\n    let html = "<b>&</b>";\n\n    run();\n}'
+  const text = [prose, '', '```rust', code, '```', '', '还有：', '~~~', '\tend', '~~~'].join('\n').replaceAll('\n', '\r\n')
+  const message = parseMessage({ role: 'user', content: text })!
+  const { container } = render(<Transcript start={0} settings={settings} messages={[message]} />)
+  const bubble = container.querySelector('.ch-bubble')!
+  expect([...bubble.querySelectorAll('pre code')].map((el) => el.textContent)).toEqual([code, '\tend'])
+  expect(bubble.textContent).toBe(prose + code + '还有：\tend')
+  expect(bubble.querySelector('b, strong, h1')).toBeNull()
+  fireEvent.click(screen.getByText('复制'))
+  await screen.findByText('已复制')
+  expect(copy).toHaveBeenCalledWith(text)
+})
+
+test('user fences ignore inline markers, respect longer delimiters and handle an unfinished paste', () => {
+  const text = '```inline```\n````md\n```js\nx\n```\n````\n```rust\n  fn example() {}'
+  const { container } = render(
+    <Transcript start={0} settings={settings} messages={[{ role: 'user', text }]} />,
+  )
+  expect(screen.getByText('```inline```')).toBeTruthy()
+  expect([...container.querySelectorAll('.ch-bubble pre')].map((el) => el.textContent))
+    .toEqual(['```js\nx\n```', '  fn example() {}'])
+})
+
 test('E02: growing Markdown keeps completed scroll containers; settled code and whole answer copy separately', async () => {
   const code = `const html = "<b>&${'x'.repeat(3000)}";`
   const text = [
@@ -207,6 +232,7 @@ test('E06: /session works with all indicators off; mocked compaction refreshes s
   })
   const unmount = chat.mount()
   try {
+    await expect(chat.submit({ text: '/compact', files: [] })).rejects.toThrow('手动压缩上下文')
     await chat.submit({ text: '/session', files: [] })
     await vi.waitFor(() => expect(chat.view.menu).toBe('stats'))
     expect(chat.view.stats).toEqual(stats)
@@ -216,9 +242,17 @@ test('E06: /session works with all indicators off; mocked compaction refreshes s
     }
     hints()
     expect(chat.view.messages.map((m) => m.text)).toEqual(['ask'])
-    Object.assign(options, { showContext: true, cacheMiss: true, cacheWarm: true, compactionCost: true })
+    await expect(chat.submit({ text: '/compact keep details', files: [] })).rejects.toThrow('手动压缩上下文')
+    const commands = () => vi.mocked(rpc).mock.calls.map(([, cmd]) => cmd.type)
+    expect(commands()).not.toContain('compact')
+    expect(commands()).not.toContain('prompt')
+    Object.assign(options, {
+      manualCompaction: true, showContext: true, cacheMiss: true, cacheWarm: true, compactionCost: true,
+    })
     hints()
-    await chat.submit({ text: '/compact', files: [] })
+    await chat.submit({ text: '/compact keep details', files: [] })
+    expect(vi.mocked(rpc).mock.calls.find(([, cmd]) => cmd.type === 'compact')?.[1])
+      .toMatchObject({ customInstructions: 'keep details' })
     await vi.waitFor(() => expect(chat.view.stats?.contextUsage?.percent).toBe(20))
     expect(chat.view.messages.map((m) => m.text)).toEqual([
       'ask', 'cache miss', '已预热上下文缓存。', '本次压缩估算费用 $0.0100',

@@ -4,36 +4,37 @@
 
 A minimalist AI coding client, built on [pi-agent-core](https://github.com/earendil-works/pi/tree/main/packages/agent) and [pi-ai](https://github.com/earendil-works/pi/tree/main/packages/ai).
 
-[Download for Windows and macOS (test)](https://github.com/song-cc-rock/PiLite/releases/latest)
+[Download PiLite for Windows (stable) or macOS (test builds)](https://github.com/song-cc-rock/PiLite/releases/latest)
 
 [![PiLite website](assets/website.svg)](https://song-cc-rock.github.io/PiLite/?lang=en)
 
-## Chat about your code, inspect tool calls, edit files, and switch Git worktrees in one window.
+## Workspace overview
+
+Chat about your code, inspect tool calls, edit files, and switch Git worktrees in one window. Expand a tool call in the conversation to see its details without leaving the chat.
 
 ![PiLite showing recent chats, the project file tree, and a conversation about publishing a release](assets/pilite-overview.png)
 
-## Same question: PiLite vs. Codex Desktop
+## Token usage: PiLite vs. Codex Desktop
 
-**Question:** After editing PiLite, how do I try it locally and build an installer?
+| Client | Input (incl. cached) | Cached input | Output | Total |
+| --- | ---: | ---: | ---: | ---: |
+| PiLite | 2,730 | 0 | 187 | **2,917** |
+| Codex Desktop | 25,484 | 11,392 | 164 | **25,648** |
 
-**Both gave the same core instructions:** identical build commands, executable path, and NSIS requirement. PiLite noted that you can try the app without installing it. Codex Desktop explained where to look up the installer output path. [Compare the original answers](assets/answers.png)
+PiLite used **22,731 fewer tokens (88.6%)** than Codex Desktop on this first turn. It used 22,754 fewer input tokens and 23 more output tokens.
 
-| Client | Input tokens (including cached) | Output tokens | Total tokens |
-| --- | ---: | ---: | ---: |
-| PiLite | 1,551 | 121 | **1,672** |
-| Codex Desktop | 22,137 | 115 | **22,252** |
-
-PiLite used **92.5% fewer total tokens** in this test. Most of the difference came from input. The outputs differed by just 6 tokens.
-
-Each client ran once with GPT-6.3 Astra (medium reasoning), the same [build.ps1](https://github.com/song-cc-rock/PiLite/blob/fab44da37e8d520e046bd627cd1fc6f8fb366e8e/build.ps1), and no tool calls.
+[View the full test record and both answers (in Chinese)](docs/first-turn-benchmark.md)
 
 ## Get started
 
-1. Windows x64 / ARM64 · [macOS x64 / ARM64](https://github.com/song-cc-rock/PiLite/releases/latest) (test builds, unsigned and unnotarized)
-2. Open **Settings → Models**. Choose an existing model, sign in to OpenAI, or select **Add provider**.
-3. Open a project you trust and ask “What changed on this branch?” Type `@` to reference a file or `/` to browse commands.
+1. **Install PiLite.** [Download the x64 or ARM64 build](https://github.com/song-cc-rock/PiLite/releases/latest) for your operating system and processor. The macOS builds are for testing only. They are not signed with an Apple Developer ID or notarized.
+2. **Connect a provider.** If you don’t have a model configured, open **Settings → Models → Add provider**. Authorize a subscription such as ChatGPT (Codex) in your browser, or enter an API key and a custom endpoint if needed.
+3. **Choose models.** Enable the models you want and save. Each provider’s list shows enabled models first, with newer versions first within each family.
+4. **Start a chat.** Send a message or open a project you trust and ask “What changed on this branch?” Type `@` to reference a file or `/` to browse commands.
 
-## Build from source
+> **Upgrading?** PiLite does not automatically migrate conversations from the legacy app.
+
+## Run from source
 
 [Node.js 24 · Rust stable · Tauri 2](tests/README.md)
 

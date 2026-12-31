@@ -54,9 +54,6 @@
 .st-panel button svg {
   flex-shrink: 0;
 }
-.st-panel button:hover:enabled {
-  background: var(--hover);
-}
 .st-panel :is(button, input, textarea, select):disabled {
   opacity: 0.5;
   cursor: default;
@@ -72,10 +69,6 @@
   font-weight: 600;
   padding: 6px 14px;
   min-height: 32px;
-}
-.st-panel button.st-primary:hover:enabled {
-  background: var(--accent);
-  opacity: 0.86;
 }
 .st-panel button.st-quiet {
   background: var(--surface);
@@ -103,6 +96,73 @@
 .st-panel :is(input:not([type='checkbox']), textarea) {
   width: 100%;
   user-select: text;
+}
+.st-panel select:not([multiple]) {
+  appearance: none;
+  min-width: 78px;
+  padding: 0 32px 0 11px;
+  border-radius: 8px;
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23818a99' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 9px center / 14px no-repeat;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+/* Keep native keyboard navigation and top-layer placement inside scrolling forms. */
+@supports (appearance: base-select) {
+  .st-panel select:not([multiple]),
+  .st-panel select::picker(select) {
+    appearance: base-select;
+  }
+  .st-panel select:not([multiple]) {
+    display: flex;
+    align-items: center;
+  }
+  .st-panel select::picker-icon {
+    display: none;
+  }
+  .st-panel select:open {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--st-tint);
+  }
+  .st-panel select::picker(select) {
+    box-sizing: border-box;
+    width: anchor-size(width);
+    max-height: min(330px, 45vh);
+    margin-block: 4px;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    color: var(--ink);
+    background: var(--surface);
+    box-shadow: 0 6px 22px #0002;
+    overscroll-behavior: contain;
+  }
+  .st-panel select option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 30px;
+    padding: 5px 9px;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .st-panel select option:checked {
+    background: var(--st-tint);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .st-panel select option::checkmark {
+    order: 1;
+    margin-left: auto;
+  }
+  .st-panel select option:focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
+  }
 }
 .st-panel input::placeholder {
   color: var(--muted);
@@ -178,7 +238,10 @@
 .st-choices {
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+}
+:is(.st-scroll, .st-choices, .st-models)::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
 }
 .st-scroll {
   padding: 20px;
@@ -213,7 +276,6 @@
   height: 32px;
   color: var(--muted);
 }
-.st-tabs button:hover:enabled { color: var(--ink); }
 .st-panel .st-tabs button[aria-selected='true'] {
   color: var(--accent);
   background: var(--st-tint);
@@ -282,9 +344,6 @@
   white-space: normal;
   text-align: left;
   flex: none;
-}
-.st-categories button:hover:enabled {
-  color: var(--ink);
 }
 .st-panel :is(.st-categories, .st-tags, .st-choices) button[aria-pressed='true'] {
   background: var(--st-tint);
@@ -368,11 +427,9 @@
   margin-left: auto;
   background: var(--on-accent);
 }
-.st-switch:hover:enabled > span {
-  opacity: 0.8;
-}
 .st-segments {
   display: flex;
+  gap: 6px;
   margin: 6px 0;
   padding: 3px;
   background: var(--paper);
@@ -387,7 +444,6 @@
 }
 .st-segments.st-mono button {
   flex: 1;
-  margin: 0 1px;
 }
 .st-colors {
   display: grid;
@@ -461,9 +517,10 @@
   border: 0;
   height: 4px;
   margin: 10px 0 12px;
-  cursor: ew-resize;
+  cursor: pointer;
 }
 .st-slider input[type='range']::-webkit-slider-thumb {
+  cursor: pointer;
   appearance: none;
   height: 13px;
   width: 13px;
@@ -649,7 +706,6 @@
   flex: 1;
   min-height: 146px;
   overflow: auto;
-  scrollbar-width: thin;
   border-radius: 9px;
   border: 1px solid var(--line);
 }
@@ -672,7 +728,6 @@
 }
 .st-model-columns span:not(:first-child) { text-align: center; }
 .st-models > .st-row { border-top: 1px solid var(--st-rule); }
-.st-models > .st-row:hover { background: var(--hover); }
 .st-models .st-row .st-switch { justify-self: center; min-height: 28px; }
 .st-models > p { text-align: center; color: var(--muted); padding: 20px; }
 .st-models .st-fill {
@@ -732,7 +787,7 @@
   background: var(--surface);
   border: 1px solid var(--line);
 }
-.st-cards button:is(:hover, :focus-visible):enabled {
+.st-cards button:focus-visible:enabled {
   background: color-mix(in srgb, var(--accent) 5%, var(--surface));
   border-color: var(--accent);
 }
@@ -953,7 +1008,6 @@
   padding: 13px 15px;
   user-select: text;
 }
-.st-plugin:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
 .st-plugin-grid .st-plugin-summary {
   display: -webkit-box;
   -webkit-line-clamp: 2;

@@ -264,13 +264,15 @@ export function Composer(p: Props) {
   const choices = useMemo<Suggestion[]>(() => {
     if (slash) {
       const term = text.slice(1).toLowerCase()
+      // Don't autocomplete a disabled /compact to /auto-compact on Enter.
+      if (!p.settings.manualCompaction && term === 'compact') return []
       const all = [
         ...builtins.map(([name, description]) => ({ name, description: t(description), source: 'builtin' })),
         ...p.commands.map((c) => ({
           ...c,
           source: ['skill', 'prompt'].includes(c.source) ? c.source : 'extension',
         })),
-      ]
+      ].filter((c) => c.name !== 'compact' || p.settings.manualCompaction)
       const result: Suggestion[] = []
       for (const [source, group] of [
         ['builtin', '内置'],
@@ -303,7 +305,7 @@ export function Composer(p: Props) {
       ]
     }
     return matches.map((value) => ({ value, label: value, group: '' }))
-  }, [text, slash, p.commands, query, p.root, attachments, matches])
+  }, [text, slash, p.commands, p.settings.manualCompaction, query, p.root, attachments, matches])
   useEffect(() => {
     if (slash) {
       const id = setTimeout(p.loadCommands, 90)

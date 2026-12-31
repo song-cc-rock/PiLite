@@ -75,6 +75,7 @@ type Menu = { x: number; y: number; row?: Entry; branches?: boolean }
 type Action = 'folder' | 'rename' | 'recycle'
 const labels = { folder: '新建文件夹', rename: '重命名', copy: '另存为副本', recycle: '移入回收站' }
 const rootRow = { path: '', dir: true }
+const indent = (depth: number) => Math.min(16 * depth, 120)
 const position = (e: MouseEvent<HTMLButtonElement>) => {
   const rect = e.currentTarget.getBoundingClientRect()
   return { x: rect.right - 208, y: rect.bottom + 4 }
@@ -566,7 +567,7 @@ function Browser({ root, onOpen, onMention, busy, onWorktree, onBranch, onIndexE
             }
           }}
           className={'ws-row' + (selected === path ? ' selected' : '') + (row.ignored ? ' ignored' : '')}
-          style={{ paddingLeft: Math.min(12 * depth, 120) + 4 }}
+          style={{ paddingLeft: indent(depth) + 4 }}
           title={path}
           onContextMenu={(e) => {
             e.preventDefault()
@@ -817,7 +818,7 @@ function Directory({
   }, [path, listing])
   if (!error && rows?.length) return rows.map((row) => render(row, depth))
   return (
-    <div className="ws-info" style={{ paddingLeft: depth * 12 + 20 }}>
+    <div className="ws-info" style={{ paddingLeft: indent(depth) + 20 }}>
       {t(error || (rows ? '空文件夹' : '正在读取…'))}
     </div>
   )

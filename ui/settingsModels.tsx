@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { ask } from '@tauri-apps/plugin-dialog'
 import { Icon } from './Icon'
-import { compareNames, ProviderIcon } from './ProviderIcon'
+import { compareModelNames, compareNames, ProviderIcon } from './ProviderIcon'
 import { t } from './i18n'
 import { invoke } from '@tauri-apps/api/core'
 import { emit, listen } from '@tauri-apps/api/event'
@@ -416,7 +416,10 @@ export function ModelsPage({ s, patch, notify, ref }: Editor & { ref: Ref<ModelE
   const query = search.trim().toLowerCase()
   const visible = current
     .filter((m) => (!enabledOnly || enabled(m)) && (m.Id + ' ' + m.Name).toLowerCase().includes(query))
-    .sort((a, b) => compareNames(a.Name || a.Id, b.Name || b.Id) || compareNames(a.Id, b.Id))
+    .sort((a, b) =>
+      Number(enabled(b)) - Number(enabled(a)) ||
+      compareModelNames(a.Name || a.Id, b.Name || b.Id) || compareNames(a.Id, b.Id),
+    )
   const count = (items: Model[]) => `${items.filter(enabled).length}/${items.length}`
   const oauth = p?.api === 'oauth',
     key = p?.api === 'api_key' || (p?.api === 'pi' && !!keys[p.id])

@@ -302,6 +302,7 @@ export function General(
               {toggle('expandSteps', '默认展开对话步骤列表')}
               {toggle('expandThinking', '默认展开思考和工具调用详情')}
               {toggle('selectionMenu', '选中文字时显示操作浮窗')}
+              {toggle('manualCompaction', '手动压缩上下文')}
               {pair('ctrlEnter', '发送按键', 'Enter', 'Ctrl + Enter', ['Shift + Enter 换行', 'Enter 换行'])}
               {pair('steerAll', '引导消息 · Pi', '逐条送达', '一次全部送达')}
               {pair('queueWhileBusy', '任务运行时发送', '直接引导', '排队等候', [

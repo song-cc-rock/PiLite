@@ -32,7 +32,7 @@
   white-space: nowrap;
   user-select: none;
 }
-.pilite-chat button:hover:not(:disabled) {
+.pilite-chat button:hover:not(:disabled):not(:where(.ch-messages *)) {
   background-color: var(--hover);
 }
 .pilite-chat button:disabled {
@@ -80,18 +80,20 @@
   min-height: 0;
   flex: 1 1 0;
   position: relative;
+  container-type: inline-size;
 }
 .pilite-chat .ch-scroll {
   position: absolute;
   inset: 0;
   overflow: hidden auto;
   overflow-anchor: none;
-  padding-inline: 16px;
 }
 .pilite-chat .ch-messages {
-  margin: auto;
+  /* Center against the full history width, before the scrollbar takes its share. */
+  --column-width: min(var(--chat-width), 100cqi - 32px);
+  width: var(--column-width);
+  margin-inline-start: calc((100cqi - var(--column-width)) / 2);
   padding: 22px 0 4px;
-  max-width: var(--chat-width);
   user-select: text;
   overflow-wrap: anywhere;
   font-size: var(--chat-size);
@@ -128,6 +130,23 @@
   padding: 10px 13px;
   white-space: pre-wrap;
   line-height: 1.5;
+}
+.pilite-chat .ch-user-text {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pilite-chat .ch-user-text pre {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--selected);
+  font-size: 0.9em;
+  line-height: 1.7;
+  tab-size: 4;
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow-x: auto;
 }
 .pilite-chat .ch-gallery {
   display: flex;

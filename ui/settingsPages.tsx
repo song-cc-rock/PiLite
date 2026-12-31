@@ -8,13 +8,18 @@ const build = import.meta.env.DEV ? 'Debug' : 'Release'
 import { version as appVersion } from '../package.json'
 import { invoke } from '@tauri-apps/api/core'
 const version = 'v' + appVersion
+const commit: string = import.meta.env.VITE_BUILD_COMMIT
+const shortCommit = commit.slice(0, 7)
+const buildInfo = commit ? `${build} · ${shortCommit}` : build
 const platform = navigator.userAgent.match(/\(([^)]+)\)/)?.[1] || navigator.platform
 const runtime = 'Tauri 2 · ' + (navigator.userAgent.match(/(?:Edg|Chrome)\/[^ ]+/)?.[0] || 'WebView')
-export const versionInfo = `PiLite ${version} (${build})\n${platform}\n${runtime}`
+export const versionInfo = `PiLite ${version} (${buildInfo})\n${platform}\n${runtime}`
 export function AboutPage({ notify, s }: Editor) {
   const path = s.configDirectory || ''
-  const link = (label: string, suffix: string) => (
-    <button onClick={() => openUrl(repo + suffix).catch(() => notify(t('无法打开链接')))}>{label}</button>
+  const link = (label: string, suffix: string, title?: string) => (
+    <button title={title} onClick={() => openUrl(repo + suffix).catch(() => notify(t('无法打开链接')))}>
+      {label}
+    </button>
   )
   return (
     <div className="st-scroll st-center">
@@ -31,7 +36,10 @@ export function AboutPage({ notify, s }: Editor) {
         </div>
         <div className="st-about-info">
           <span>{t('构建')}</span>
-          <code>{build}</code>
+          <code style={{ display: 'flex', alignItems: 'center', gap: '1ch' }}>
+            {build}
+            {commit && <> · {link(shortCommit, `/commit/${commit}`, commit)}</>}
+          </code>
           <span>{t('系统平台')}</span>
           <div>{platform}</div>
           <span>{t('运行时')}</span>

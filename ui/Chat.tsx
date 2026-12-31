@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { ShieldAlert } from 'lucide-react'
 import { ask } from '@tauri-apps/plugin-dialog'
 import { Icon } from './Icon'
-import { compareNames, ProviderIcon } from './ProviderIcon'
+import { compareModelNames, compareNames, ProviderIcon } from './ProviderIcon'
 import { t } from './i18n'
 import { ChatRuntime, modelId, type Props, type RequestUI } from './chatRuntime'
 import { Composer } from './chatComposer'
@@ -34,7 +34,7 @@ function Models({ chat }: { chat: ChatRuntime }) {
   )
   matches.sort((a, b) =>
     compareNames(vendor(a.provider), vendor(b.provider)) ||
-    compareNames(a.name || a.id, b.name || b.id) || compareNames(modelId(a), modelId(b)),
+    compareModelNames(a.name || a.id, b.name || b.id) || compareNames(modelId(a), modelId(b)),
   )
   const multiple = new Set(matches.map((m) => m.provider)).size > 1
   const index = Math.max(
@@ -172,8 +172,8 @@ function Tools({ chat }: { chat: ChatRuntime }) {
           {v.effort || t('默认')}
         </button>
       )}
-      {!!v.messages.length && (
-        <button disabled={disable} title={t('压缩上下文')} onClick={() => void chat.compact()}>
+      {chat.props.settings.manualCompaction && !!v.messages.length && (
+        <button disabled={disable} title={t('压缩上下文')} onClick={() => void chat.compact().catch(chat.error)}>
           <Icon name="compress" size={11} />
           {t(v.compacting ? '压缩中…' : '压缩')}
         </button>

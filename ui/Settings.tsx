@@ -32,6 +32,7 @@ export const defaultSettings: Settings = {
   ctrlEnter: false,
   queueWhileBusy: false,
   autoCompaction: null,
+  manualCompaction: false,
   expandSteps: false,
   expandThinking: false,
   selectionMenu: false,
@@ -181,7 +182,8 @@ export default function SettingsPanel({ settings, initialTab, onSave, onClose, o
       className="st-overlay"
       onKeyDown={(e) => {
         e.stopPropagation()
-        if (e.key === 'Escape') close()
+        // With base-select, Escape bubbles from the active option before the picker closes.
+        if (e.key === 'Escape' && !(e.target instanceof HTMLOptionElement)) close()
       }}
     >
       <div role="dialog" aria-modal="true" aria-label={t('设置')} className="st-panel">

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
-import { cleanup, render, fireEvent, screen, within } from '@testing-library/react'
+import { cleanup, render, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { invoke } from '@tauri-apps/api/core'
 import { defaultSettings } from '../ui/Settings'
 import type { Session } from '../ui/types'
@@ -107,6 +107,53 @@ test('首次打开终端和文本文件时才加载相应模块', async () => {
   fireEvent.click(screen.getByLabelText('关闭 终端'))
   expect(screen.queryByText('终端 A')).toBeNull()
 })
+test('预览区放大、收起和恢复不关闭标签或终端，关闭最后一个标签退出放大', async () => {
+  const { App } = await import('../ui/main')
+  vi.mocked(invoke).mockImplementation(async (_, args: any) => {
+    if (args?.request?.op === 'list') return [{ path: 'a.ts', dir: false }]
+    if (args?.request?.op === 'read') return { text: 'const n = 2', size: 11 }
+    return null
+  })
+  localStorage.setItem('projects', JSON.stringify([{ root: 'A' }]))
+  const { container } = render(<App initial={defaultSettings} />)
+  const pane = container.querySelector<HTMLElement>('.document-host')!
+  const chat = container.querySelector('main')!
+  const side = container.querySelector('aside')!
+  const expand = () => fireEvent.click(screen.getByLabelText('切换放大'))
+  const toggle = () => fireEvent.click(screen.getByLabelText('切换文件面板'))
+  fireEvent.click(screen.getByText('选择项目'))
+  fireEvent.click(container.querySelector('.picker [title="A"]')!)
+  fireEvent.click(await screen.findByTitle('打开终端'))
+  const terminal = await screen.findByText('终端 A')
+  expand()
+  expect(side.hidden && chat.hidden).toBe(true)
+  expect(pane.querySelector('.divider')).toBeNull()
+  toggle()
+  expect(pane.hidden).toBe(true)
+  expect(side.hidden || chat.hidden).toBe(false)
+  expect(chat.querySelector('.pane-toggle')).not.toBeNull()
+  fireEvent.keyDown(window, { key: '`', ctrlKey: true })
+  expect(pane.hidden).toBe(false)
+  expect(screen.getByText('终端 A')).toBe(terminal)
+  fireEvent.click(await screen.findByText('a.ts'))
+  const editor = await screen.findByText('const n = 2')
+  toggle()
+  toggle()
+  expect(screen.getByText('const n = 2')).toBe(editor)
+  expect(pane.querySelectorAll('.file-tab')).toHaveLength(2)
+  fireEvent.keyDown(window, { key: 'b', ctrlKey: true })
+  expand()
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(side.hidden).toBe(true)
+  expect(chat.hidden).toBe(false)
+  fireEvent.click(screen.getByLabelText('关闭 终端'))
+  expand()
+  fireEvent.click(screen.getByLabelText('关闭 a.ts'))
+  expect(pane.hidden).toBe(true)
+  expect(chat.hidden).toBe(false)
+  expect(screen.queryByLabelText('切换文件面板')).toBeNull()
+})
+
 test('welcome, settings theme preview and discard, navigation and search', async () => {
   const { App } = await import('../ui/main')
   render(<App initial={defaultSettings} />)
@@ -124,6 +171,68 @@ test('welcome, settings theme preview and discard, navigation and search', async
   fireEvent.keyDown(window, { key: 'Escape' })
   expect(screen.queryByPlaceholderText('搜索会话')).toBeNull()
 })
+
+test('session search closes on outside clicks without swallowing the clicked action', async () => {
+  const { App } = await import('../ui/main')
+  localStorage.setItem('sessions', JSON.stringify([
+    { id: 'a', root: '', title: '其他会话', created: 1, updated: 2 },
+    { id: 'b', root: '', title: '目标会话', created: 1, updated: 1 },
+  ]))
+  render(<App initial={defaultSettings} />)
+  const toggle = screen.getByTitle('搜索会话 (Ctrl+K)')
+  const input = () => screen.getByPlaceholderText('搜索会话')
+  fireEvent.click(toggle)
+  fireEvent.change(input(), { target: { value: '目标' } })
+  fireEvent.click(input())
+  expect(screen.queryByTitle('其他会话')).toBeNull()
+  fireEvent.click(screen.getByRole('main'))
+  expect(screen.queryByPlaceholderText('搜索会话')).toBeNull()
+  expect(screen.getByTitle('其他会话')).toBeTruthy()
+  fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+  fireEvent.change(input(), { target: { value: '目标' } })
+  fireEvent.click(screen.getByTitle('目标会话'))
+  expect(screen.getByTitle('目标会话').getAttribute('aria-current')).toBe('true')
+  expect(screen.queryByPlaceholderText('搜索会话')).toBeNull()
+  fireEvent.click(toggle)
+  fireEvent.click(toggle.querySelector('svg')!)
+  expect(screen.queryByPlaceholderText('搜索会话')).toBeNull()
+  fireEvent.click(toggle)
+  fireEvent.click(screen.getByText('设置'))
+  expect(screen.queryByPlaceholderText('搜索会话')).toBeNull()
+  expect(screen.getByRole('dialog')).toBeTruthy()
+})
+
+test('manual compaction is opt-in and saved independently of automatic compaction', async () => {
+  const { App } = await import('../ui/main')
+  render(<App initial={{ ...defaultSettings, autoCompaction: true }} />)
+  function openChatSettings() {
+    fireEvent.click(screen.getByText('设置'))
+    fireEvent.click(screen.getByRole('button', { name: '对话' }))
+    return screen.getByRole('switch', { name: '手动压缩上下文' })
+  }
+  const toggle = openChatSettings()
+  expect(toggle.getAttribute('aria-checked')).toBe('false')
+  fireEvent.click(toggle)
+  fireEvent.click(screen.getByText('保存'))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(invoke).toHaveBeenCalledWith('save_settings', {
+    settings: expect.objectContaining({ manualCompaction: true, autoCompaction: true }),
+  })
+  expect(openChatSettings().getAttribute('aria-checked')).toBe('true')
+})
+
+test('Escape in a dropdown dismisses the options without closing settings', async () => {
+  const { App } = await import('../ui/main')
+  render(<App initial={defaultSettings} />)
+  fireEvent.click(screen.getByText('设置'))
+  fireEvent.click(screen.getByRole('tab', { name: '子代理' }))
+  const limit = screen.getByRole('combobox', { name: '并发子代理数' })
+  fireEvent.keyDown(limit.querySelector('option')!, { key: 'Escape' })
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  fireEvent.keyDown(limit, { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
 test('project menu includes independent chats in collapse/expand, Alt does not dismiss it', () => {
   const sessions: Session[] = ['A', 'B', ''].map((root, i) => ({
     root,

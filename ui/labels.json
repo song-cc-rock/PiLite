@@ -539,6 +539,14 @@
     "無法建立工作區，請檢查對話工作目錄。",
     "Could not create workspace. Check the chat directory."
   ],
+  "手动压缩上下文": [
+    "手動壓縮上下文",
+    "Enable manual context compaction"
+  ],
+  "请先在「设置 → 常规 → 对话」中开启手动压缩上下文。": [
+    "請先在「設定 → 一般 → 對話」中開啟手動壓縮上下文。",
+    "Enable manual context compaction in Settings → General → Chat first."
+  ],
   "压缩上下文": [
     "壓縮上下文",
     "Compact context"

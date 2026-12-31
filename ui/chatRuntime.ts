@@ -654,13 +654,11 @@ export class ChatRuntime {
     }
   }
   compact = async (customInstructions?: string) => {
+    if (!this.props.settings.manualCompaction)
+      throw Error(t('请先在「设置 → 常规 → 对话」中开启手动压缩上下文。'))
+    if (!this.view.messages.length) throw Error(t('请先在当前对话中发送消息。'))
     if (this.view.busy) return
-    try {
-      await this.ensure()
-    } catch (e) {
-      this.error(e)
-      return
-    }
+    await this.ensure()
     if (this.view.busy) return
     const version = this.stopVersion
     try {
@@ -683,18 +681,19 @@ export class ChatRuntime {
     if (this.view.busy && !['session', 'copy'].includes(command))
       throw Error(t('请等待当前任务结束，或先停止任务。'))
     if (command === 'side' && this.props.session.isSide) throw Error(t('侧聊中不能再创建侧聊。'))
-    if (['clone', 'side', 'compact'].includes(command) && !this.view.messages.length)
+    if (['clone', 'side'].includes(command) && !this.view.messages.length)
       throw Error(t('请先在当前对话中发送消息。'))
     if (command === 'reload') {
       await this.reload()
       this.notify(t('已重新加载技能、提示词和工具。'))
       return true
     }
+    if (command === 'compact') {
+      await this.compact(arg || undefined)
+      return true
+    }
     await this.ensure()
     switch (command) {
-      case 'compact':
-        await this.compact(arg || undefined)
-        break
       case 'copy': {
         const data = await this.request('get_last_assistant_text')
         if (!data?.text) throw Error(t('暂无可复制的回复。'))

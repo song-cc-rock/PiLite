@@ -345,6 +345,17 @@ test('C05 UTF-8 exact limit, XML escaping and replay; larger, NUL and invalid fi
   expect(replay.text).not.toContain('xxxxx')
 })
 
+test('C09 disabled manual compaction never completes /compact as /auto-compact', async () => {
+  const { type, key, submit } = setup()
+  type('/')
+  expect(screen.queryByText('/compact')).toBeNull()
+  expect(screen.getByText('/auto-compact')).toBeTruthy()
+  type('/compact')
+  expect(screen.queryByRole('option')).toBeNull()
+  await act(async () => { key('Enter') })
+  expect(submit).toHaveBeenCalledWith({ text: '/compact', files: [] })
+})
+
 test('C06 command groups, prefix sort, columns, click, escape and complete command preference', async () => {
   const commands = ['skill', 'prompt', 'extension', 'custom'].map((source, i) => ({
     name: ['skill', 'prompt', 'xco', 'code'][i],
@@ -353,6 +364,7 @@ test('C06 command groups, prefix sort, columns, click, escape and complete comma
   }))
   const { props, update, type, key, el, submit } = setup({ commands })
   type('/')
+  update({ settings: { ...props.settings, manualCompaction: true } })
   const options = screen.getAllByRole('option')
   expect(options.map((o) => o.title).slice(-4)).toEqual(['custom', 'extension', 'prompt', 'skill'])
   expect(options).toHaveLength(12)
