@@ -8,6 +8,7 @@ on:
         options: [both, windows, macos, deploy-windows, deploy-macos, deploy-both, website]
         default: both
   push:
+    branches: [main]
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
 permissions:
   contents: read
@@ -16,7 +17,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' && !startsWith(inputs.platform, 'deploy-') && inputs.platform != 'website' }}
 jobs:
   build:
-    name: build-${{ matrix.platform }} (${{ matrix.arch }})
+    name: ${{ github.event_name == 'push' && github.ref_type == 'branch' && 'test' || 'build' }}-${{ matrix.platform }} (${{ matrix.arch }})
     if: github.event_name == 'push' || inputs.platform != 'website'
     strategy:
       fail-fast: false
@@ -28,6 +29,7 @@ jobs:
           && (matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-2025')
           || 'macos-15' }}
     env:
+      SOURCE_ONLY: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
       ARCH: ${{ matrix.arch }}
       MAC_TARGET: ${{ matrix.platform == 'macos' && matrix.arch == 'x64' && 'x86_64-apple-darwin' || '' }}
       BUNDLE_DIR: client/target/release/bundle
@@ -36,13 +38,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
       - name: Restrict manual publication to main
         if: startsWith(inputs.platform, 'deploy-') && github.ref != 'refs/heads/main'
         shell: bash
         run: echo '::error::Select main to publish a preview' && exit 1
       - name: Check release tag before compiling
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref_type == 'tag'
         shell: bash
         run: |
           set -euo pipefail
@@ -71,17 +73,36 @@ jobs:
           workspaces: client
           key: ${{ env.MAC_TARGET }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: npm ci --no-audit --no-fund
-      - run: npm test
-      - if: runner.os == 'Windows'
-        run: npm run tauri -- build --bundles nsis --no-sign
-      - name: 构建无 Apple 签名的 macOS 测试版
-        if: runner.os == 'macOS'
-        run: npm run tauri -- build --bundles app --no-sign ${MAC_TARGET:+--target "$MAC_TARGET"}
-      - if: runner.os == 'Windows'
-        run: cargo test --locked --release --features tauri/custom-protocol --manifest-path client/Cargo.toml
-      - name: 并行制作 DMG 和运行 Rust 测试
-        if: runner.os == 'macOS'
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - name: 并行准备前端与内置运行时
+        shell: bash
+        run: |
+          npm run resources &
+          runtime_pid=$!
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            ./node_modules/.bin/vite build
+          else
+            npm run build
+          fi
+          wait "$runtime_pid"
+      - name: 运行源码测试
+        if: env.SOURCE_ONLY == 'true'
+        shell: bash
+        env:
+          PILITE_CHAT_CHILD: '1'
+          PILITE_TEST_RUNTIME: ${{ github.workspace }}/dist/runtime
+        run: |
+          npm test -- --dir tests
+          cargo test --locked --release --features tauri/custom-protocol --manifest-path client/Cargo.toml ${MAC_TARGET:+--target "$MAC_TARGET"}
+      - name: 构建桌面端
+        if: env.SOURCE_ONLY != 'true'
+        shell: bash
+        run: |
+          # 前端和运行时已准备好，无需再执行本地构建钩子。
+          echo '{"build":{"beforeBuildCommand":null}}' > dist/ci.json
+          npm run tauri -- build --config "$GITHUB_WORKSPACE/dist/ci.json" --bundles ${{ matrix.platform == 'windows' && 'nsis' || 'app' }} --no-sign ${MAC_TARGET:+--target "$MAC_TARGET"}
+      - name: 制作 DMG
+        if: env.SOURCE_ONLY != 'true' && runner.os == 'macOS'
         run: |
           set -euo pipefail
           cd "$BUNDLE_DIR"
@@ -89,15 +110,12 @@ jobs:
           mkdir dmg stage
           mv macos/PiLite.app stage/
           ln -s /Applications stage/Applications
-          hdiutil create -volname PiLite -fs HFS+ -format UDZO -srcfolder stage "dmg/PiLite_${version}_${ARCH}-test.dmg" &
-          dmg_pid=$!
-          cd "$GITHUB_WORKSPACE"
-          status=0
-          cargo test --locked --release --features tauri/custom-protocol --manifest-path client/Cargo.toml ${MAC_TARGET:+--target "$MAC_TARGET"} || status=$?
-          wait "$dmg_pid" || status=$?
-          exit "$status"
-      - name: Windows installed client and offline agent
-        if: runner.os == 'Windows'
+          hdiutil create -volname PiLite -fs HFS+ -format UDZO -srcfolder stage "dmg/PiLite_${version}_${ARCH}-test.dmg"
+      - name: 核对 Windows 安装与架构
+        if: github.event_name == 'push' && github.ref_type == 'tag' && runner.os == 'Windows'
+        run: node tests/installed/installed-check.mjs --install-only
+      - name: Windows 安装和完整功能验收
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'Windows'
         run: |
           npm run test:runtime
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -107,7 +125,7 @@ jobs:
             ./tests/installed/compare-layout.ps1 -Evidence (Resolve-Path dist/qa).Path
           }
       - name: Inspect actual macOS DMG contents
-        if: runner.os == 'macOS'
+        if: env.SOURCE_ONLY != 'true' && runner.os == 'macOS'
         run: |
           image=("$BUNDLE_DIR"/dmg/*.dmg)
           hdiutil verify "${image[0]}"
@@ -137,8 +155,10 @@ jobs:
           "$node_path" -e 'require(process.argv[1])' "$app/Resources/runtime/node_modules/@earendil-works/pi-tui/native/darwin/prebuilds/darwin-$ARCH/darwin-platform.node"
           "$node_path" -e 'if(process.arch!==process.env.ARCH)process.exit(1)'
           "$node_path" --check "$app/Resources/runtime/session.mjs"
-          "$node_path" tests/installed/plugin-check.mjs
-          PILITE_CHAT_CHILD=1 PILITE_TEST_RUNTIME="$app/Resources/runtime" ./node_modules/.bin/vitest run tests/chatRuntime.test.ts
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            "$node_path" tests/installed/plugin-check.mjs
+            PILITE_CHAT_CHILD=1 PILITE_TEST_RUNTIME="$app/Resources/runtime" ./node_modules/.bin/vitest run --dir tests tests/chatRuntime.test.ts
+          fi
           # Launch the installed client, not a development binary. Require the
           # WebView to invoke initialize() on first launch and the process to stay up.
           sessions="$HOME/Library/Application Support/com.songccrock.pilite.desktop/sessions"
@@ -155,12 +175,13 @@ jobs:
           sleep 2
           kill -0 "$pid"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always() && runner.os == 'Windows'
+        if: always() && github.event_name == 'workflow_dispatch' && runner.os == 'Windows'
         with:
           name: WebView2-acceptance-${{ matrix.arch }}
           path: dist/qa/
           retention-days: 7
       - name: 整理通过验收的安装包
+        if: env.SOURCE_ONLY != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -172,6 +193,7 @@ jobs:
             cp "$BUNDLE_DIR/dmg/PiLite_${version}_${ARCH}-test.dmg" "packages/PiLite-macos-$ARCH-test.dmg"
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: env.SOURCE_ONLY != 'true'
         with:
           name: PiLite-test-${{ runner.os }}-${{ env.ARCH }}
           compression-level: 0
@@ -197,6 +219,15 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: 确认 main 同一提交已通过源码测试
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          checks=$(gh run list --workflow release.yml --event push --branch main --commit "$(git rev-parse HEAD)" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          test -n "$checks" || { echo '::error::没有找到该提交的 main 测试记录'; exit 1; }
+          gh run watch "$checks" --exit-status --interval 15
       - name: 汇总本次已验收的安装包并生成校验清单
         env:
           GH_TOKEN: ${{ github.token }}
