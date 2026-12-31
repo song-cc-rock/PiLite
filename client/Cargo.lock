@@ -2638,6 +2638,8 @@ dependencies = [
  "tokio",
  "trash",
  "uuid",
+ "webview2-com",
+ "windows-core",
  "winreg 0.56.0",
 ]
 

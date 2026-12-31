@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod agent;
+mod cache;
 mod history;
 mod secrets;
 mod storage;
@@ -189,7 +190,7 @@ fn recycle_session(app: AppHandle, id: String, expected_modified: Option<u64>) -
     Ok(())
 }
 fn main() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
@@ -213,6 +214,7 @@ fn main() {
             agent::agent_rpc,
             agent::agent_stop,
             agent::runtime_task,
+            cache::cache_info,
             workspace::workspace,
             history::session_reference,
             history::session_identity,
@@ -231,22 +233,28 @@ fn main() {
             terminal::terminal_stop
         ])
         .build(tauri::generate_context!())
-        .expect("PiLite startup failed")
-        .run(|app, event| {
-            if let tauri::RunEvent::ExitRequested {
-                code: None,
-                ref api,
-                ..
-            } = event
-            {
-                if tray::request_exit(app) {
-                    api.prevent_exit();
-                }
+        .expect("PiLite startup failed");
+    // Configured windows are created at RunEvent::Ready, not during build.
+    let profile = cache::profile(app.handle());
+    cache::cleanup_offline(profile.as_deref(), false);
+    let code = app.run_return(|app, event| {
+        if let tauri::RunEvent::ExitRequested {
+            code: None,
+            ref api,
+            ..
+        } = event
+        {
+            if tray::request_exit(app) {
+                api.prevent_exit();
             }
-            if matches!(event, tauri::RunEvent::Exit) {
-                app.state::<terminal::Terminals>().stop_all();
-                tauri::async_runtime::block_on(agent::shutdown(app));
-                updates::on_exit(app);
-            }
-        });
+        }
+        if matches!(event, tauri::RunEvent::Exit) {
+            app.state::<terminal::Terminals>().stop_all();
+            tauri::async_runtime::block_on(agent::shutdown(app));
+            cache::cleanup_tools();
+            updates::on_exit(app);
+        }
+    });
+    cache::cleanup_offline(profile.as_deref(), true);
+    std::process::exit(code);
 }

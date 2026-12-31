@@ -331,7 +331,12 @@ fn approval(settings: &Value) -> &'static str {
         _ => "ask",
     }
 }
-async fn session(app: &AppHandle, id: &str, root: &str, settings: &Value) -> Result<Child> {
+async fn session(
+    app: &AppHandle,
+    id: &str,
+    root: &str,
+    settings: &Value,
+) -> Result<(Child, fs::File)> {
     let cwd = if root.is_empty() {
         crate::session_dir(app, id)?
     } else {
@@ -340,7 +345,7 @@ async fn session(app: &AppHandle, id: &str, root: &str, settings: &Value) -> Res
     let base = data(app)?;
     let chat = crate::storage::root(app)?;
     let dir = crate::storage::directory(chat.join("sessions"), false)?;
-    let temp = crate::storage::directory(chat.join("temp"), true)?;
+    let (temp, lease) = crate::cache::tool_temp(&chat)?;
     // SessionManager.open preserves an explicit path even on the first prompt.
     // Keep transcripts outside the workspace, and never accept a path via IPC.
     let file = dir.join(format!("pi-{id}.jsonl"));
@@ -391,7 +396,7 @@ async fn session(app: &AppHandle, id: &str, root: &str, settings: &Value) -> Res
             }
         }
     }
-    cmd.spawn().map_err(err)
+    Ok((cmd.spawn().map_err(err)?, lease))
 }
 
 async fn terminate(child: &mut Child) {
@@ -443,7 +448,7 @@ impl Agent {
 // The caller holds only this session's lock. No prompt or extension dialog
 // blocks stdout processing; responses, including failures, go to the UI verbatim.
 async fn start(app: AppHandle, id: &str, root: &str, settings: &Value) -> Result<Agent> {
-    let mut child = session(&app, id, root, settings).await?;
+    let (mut child, lease) = session(&app, id, root, settings).await?;
     let input = child.stdin.take().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let mut stderr = child.stderr.take().unwrap();
@@ -483,6 +488,7 @@ async fn start(app: AppHandle, id: &str, root: &str, settings: &Value) -> Result
             result = pump => result,
         };
         terminate(&mut child).await;
+        drop(lease);
         drain.abort();
         if let Err(message) = result {
             let _ = app.emit(&event, json!({"type":"process_error", "message":message}));

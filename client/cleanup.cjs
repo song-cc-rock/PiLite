@@ -28,8 +28,15 @@ if (existsSync(index)) {
       const dir = join(root, name)
       if (!localFolder(dir)) continue
       for (const file of readdirSync(dir)) {
-        if (!match.test(file)) continue
         const target = join(dir, file)
+        if (name === 'temp' && file.startsWith('pilite-')) {
+          const run = file.slice(7)
+          if (!workspace.test(run) || !localFolder(target)) continue
+          const lock = lstatSync(join(target, `.${run}.lock`), { throwIfNoEntry: false })
+          if (lock?.isFile() && lock.size === 0) rmSync(target, { recursive: true })
+          continue
+        }
+        if (!match.test(file)) continue
         if (name === 'workspaces' ? localFolder(target) : lstatSync(target).isFile())
           rmSync(target, { recursive: name === 'workspaces' })
       }

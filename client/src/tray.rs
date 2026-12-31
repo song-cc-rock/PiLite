@@ -82,6 +82,16 @@ pub fn tray_menu(app: AppHandle, labels: [String; 3], recent: Vec<Recent>) -> Re
 pub fn quit(app: AppHandle, restart_update: Option<bool>) {
     crate::updates::restart(&app, restart_update.unwrap_or(false));
     EXIT.store(true, Ordering::SeqCst);
+    // app.exit alone only hides the window. Destroy the last window first so
+    // WebView2 can flush Local Storage and release the profile lock before Exit.
+    #[cfg(windows)]
+    if app.webview_windows().len() == 1
+        && app
+            .get_webview_window("main")
+            .is_some_and(|w| w.destroy().is_ok())
+    {
+        return;
+    }
     app.exit(0)
 }
 pub fn init(app: &AppHandle) -> tauri::Result<()> {

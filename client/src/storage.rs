@@ -15,7 +15,10 @@ static PICKED: Mutex<Option<PathBuf>> = Mutex::new(None);
 pub fn root(app: &AppHandle) -> Result<PathBuf> {
     CHAT.get().cloned().map(Ok).unwrap_or_else(|| data(app))
 }
-fn linked(meta: &fs::Metadata) -> bool {
+pub fn initialized() -> Option<&'static Path> {
+    CHAT.get().map(PathBuf::as_path)
+}
+pub(crate) fn linked(meta: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -250,6 +253,7 @@ pub fn init(app: &AppHandle, requested: &str) -> Result<PathBuf> {
         let next = switch_root(&base, requested, &program, &default)?;
         CHAT.set(next)
             .map_err(|_| "Storage already initialized".to_string())?;
+        tauri::async_runtime::spawn_blocking(crate::cache::cleanup_tools);
     }
     Ok(default)
 }

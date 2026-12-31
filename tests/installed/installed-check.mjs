@@ -244,6 +244,13 @@ try {
     await page.locator('.ch-send').click()
     await page.locator('.ch-md').filter({ hasText: 'PiLite QA response' }).waitFor()
     await capture('chat')
+    await page.evaluate(async () => {
+      const { invoke } = window.__TAURI_INTERNALS__
+      const index = localStorage.getItem('sessions')
+      const info = await invoke('cache_info', { clean: true })
+      if (!index || index !== localStorage.getItem('sessions') || typeof info.webview !== 'number')
+        throw Error('Cache cleanup must preserve the WebView2 session index')
+    })
     await page.reload()
     await page.locator('.side-row.session').first().click()
     await page.locator('.ch-md').filter({ hasText: 'PiLite QA response' }).waitFor()
@@ -371,6 +378,11 @@ writeFileSync(index, JSON.stringify({ ...roots, [custom]: id }))
 const records = ['sessions/pi-' + id + '.jsonl', 'workspaces/' + id + '/file', 'temp/pi-bash-a123.log']
 const other = ['../project.txt', 'sessions/other.jsonl', 'temp/other.log']
 for (const file of [...records, ...other]) writeFileSync(join(custom, file), 'fixture')
+const run = 'temp/pilite-' + id
+mkdirSync(join(custom, run))
+writeFileSync(join(custom, run, `.${id}.lock`), '')
+writeFileSync(join(custom, run, 'cache.bin'), 'cache')
+records.push(run)
 uninstall(false)
 for (const file of records) assert(!existsSync(join(custom, file)), file)
 for (const file of other) assert.equal(readFileSync(join(custom, file), 'utf8'), 'fixture')
