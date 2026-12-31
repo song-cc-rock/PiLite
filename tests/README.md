@@ -14,7 +14,13 @@ npm run tauri -- dev
 
 `ui/` 是 React 界面，`src-tauri/` 包含 Rust 后端和 `agent/` 下的 Pi 源码。修改 Agent 后重新执行 `npm run resources`，不要编辑自动生成的 `src-tauri/runtime/`。新客户端使用独立数据目录，不自动迁移旧会话。
 
-本地打包：Windows 使用 `npm run tauri -- build --bundles nsis`，Apple Silicon 使用 `npm run tauri -- build --bundles dmg`。唯一工作流 `release.yml` 不响应普通分支推送。手动运行可选择 `windows`、`macos` 或 `both`，只构建和测试，安装包保留 7 天。在 main 手动选择 `deploy-windows`、`deploy-macos` 或 `deploy-both` 可发布对应平台的公开预览版及 SHA256 清单，不替换 Latest。`website` 仅部署官网。推送与 main 及项目版本匹配的 `vX.Y.Z` 标签时，两端并行构建和验收，全部成功后自动发布本次生成的安装包和 SHA256 清单，再部署官网。保留 npm 与 Rust 缓存。Mac 分发须配置 `APPLE_CERTIFICATE`、`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`、`APPLE_ID`、`APPLE_PASSWORD` 和 `APPLE_TEAM_ID`，通过签名、Gatekeeper 及公证检查。
+本地打包可在 Windows 运行 `npm run tauri -- build --bundles nsis`，在 macOS 运行 `npm run tauri -- build --bundles dmg --no-sign`。打包会复制当前平台的 Node 和依赖，请使用目标系统与架构的工具链。
+
+`release.yml` 在 Windows 和 macOS 分别构建 x64、ARM64 安装包。macOS 测试包以 `-test.dmg` 结尾，未使用 Apple 开发者证书签名，未经公证。每个架构独立验收，通过后上传产物，保留 7 天。
+
+- 普通分支推送不触发打包。手动选择 `windows`、`macos` 或 `both` 只构建和测试。
+- 在 main 选择 `deploy-windows`、`deploy-macos` 或 `deploy-both` 公开发布所选平台通过验收的预览包，不替换 Latest。`website` 只根据 Latest 更新官网下载入口。
+- 推送与 main 和项目版本匹配的 `vX.Y.Z` 标签时，至少一个 Windows 包通过验收即可发布。本次通过的包和 SHA256 清单一同发布，失败的平台仍显示失败。取消工作流不发布。官网只显示实际发布的安装包。
 
 ## 桌面端行为对照清单：WPF v0.2.34 → Rust / Tauri / React
 

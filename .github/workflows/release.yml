@@ -16,15 +16,19 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' && !startsWith(inputs.platform, 'deploy-') && inputs.platform != 'website' }}
 jobs:
   build:
+    name: build-${{ matrix.platform }} (${{ matrix.arch }})
     if: github.event_name == 'push' || inputs.platform != 'website'
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(endsWith(inputs.platform, 'windows') && '["windows-2025"]' || endsWith(inputs.platform, 'macos') && '["macos-15"]' || '["windows-2025","macos-15"]') }}
-    runs-on: ${{ matrix.os }}
+        platform: ${{ fromJSON(endsWith(inputs.platform, 'windows') && '["windows"]' || endsWith(inputs.platform, 'macos') && '["macos"]' || '["windows","macos"]') }}
+        arch: [x64, arm64]
+    runs-on: >-
+      ${{ matrix.platform == 'windows'
+          && (matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-2025')
+          || (matrix.arch == 'arm64' && 'macos-15' || 'macos-15-intel') }}
     env:
-      ARCH: ${{ matrix.os == 'macos-15' && 'arm64' || 'x64' }}
-      PUBLISH: ${{ github.event_name == 'push' || startsWith(inputs.platform, 'deploy-') }}
+      ARCH: ${{ matrix.arch }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -35,7 +39,7 @@ jobs:
         if: startsWith(inputs.platform, 'deploy-') && github.ref != 'refs/heads/main'
         shell: bash
         run: echo '::error::Select main to publish a preview' && exit 1
-      - name: Check release tag before compiling or accessing signing secrets
+      - name: Check release tag before compiling
         if: github.event_name == 'push'
         shell: bash
         run: |
@@ -47,12 +51,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
+          architecture: ${{ matrix.arch }}
           cache: npm
           cache-dependency-path: |
             package-lock.json
             src-tauri/agent/package-lock.json
       - run: node -e "if(process.arch!==process.env.ARCH)throw Error('wrong Node architecture')"
-      - run: rustup default stable
+      - run: rustup default ${{ matrix.platform == 'windows' && matrix.arch == 'arm64' && 'stable-aarch64-pc-windows-msvc' || 'stable' }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           workspaces: src-tauri
@@ -62,24 +67,9 @@ jobs:
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - if: runner.os == 'Windows'
         run: npm run tauri -- build --bundles nsis --no-sign
-      - name: Build macOS app
+      - name: 构建无 Apple 签名的 macOS 测试版
         if: runner.os == 'macOS'
-        env:
-          APPLE_CERTIFICATE: ${{ (github.event_name == 'push' || github.ref == 'refs/heads/main') && secrets.APPLE_CERTIFICATE || '' }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ (github.event_name == 'push' || github.ref == 'refs/heads/main') && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-          APPLE_SIGNING_IDENTITY: ${{ (github.event_name == 'push' || github.ref == 'refs/heads/main') && secrets.APPLE_SIGNING_IDENTITY || '' }}
-          APPLE_ID: ${{ (github.event_name == 'push' || github.ref == 'refs/heads/main') && secrets.APPLE_ID || '' }}
-          APPLE_PASSWORD: ${{ (github.event_name == 'push' || github.ref == 'refs/heads/main') && secrets.APPLE_PASSWORD || '' }}
-          APPLE_TEAM_ID: ${{ (github.event_name == 'push' || github.ref == 'refs/heads/main') && secrets.APPLE_TEAM_ID || '' }}
-        run: |
-          if [[ -n "$APPLE_CERTIFICATE" && -n "$APPLE_SIGNING_IDENTITY" && -n "$APPLE_ID" && -n "$APPLE_PASSWORD" && -n "$APPLE_TEAM_ID" ]]; then
-            npm run tauri -- build --bundles app
-          elif [[ "$PUBLISH" == true ]]; then
-            echo '::error::Apple signing and notarization credentials are required for release'; exit 1
-          else
-            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
-            npm run tauri -- build --bundles app --no-sign
-          fi
+        run: npm run tauri -- build --bundles app --no-sign
       - name: Create compressed DMG directly from the app and Applications link
         if: runner.os == 'macOS'
         run: |
@@ -89,7 +79,7 @@ jobs:
           mkdir dmg stage
           mv macos/PiLite.app stage/
           ln -s /Applications stage/Applications
-          hdiutil create -volname PiLite -fs HFS+ -format UDZO -srcfolder stage "dmg/PiLite_${version}_aarch64.dmg"
+          hdiutil create -volname PiLite -fs HFS+ -format UDZO -srcfolder stage "dmg/PiLite_${version}_${ARCH}-test.dmg"
       - name: Windows installed client and offline agent
         if: runner.os == 'Windows'
         run: |
@@ -118,28 +108,16 @@ jobs:
           app="$install/Contents"
           test "$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")" = 'com.songccrock.pilite.desktop'
           test "$(plutil -extract CFBundleShortVersionString raw -o - "$app/Info.plist")" = "$(node -p 'require("./package.json").version')"
-          echo '### macOS distribution checks (not required for unsigned candidates)' >> "$GITHUB_STEP_SUMMARY"
-          for check in signature gatekeeper notarization; do
-            case "$check" in
-              signature) cmd=(codesign --verify --deep --strict --verbose=2 "$install");;
-              gatekeeper) cmd=(spctl --assess --type execute --verbose=4 "$install");;
-              notarization) cmd=(xcrun stapler validate "$install");;
-            esac
-            if "${cmd[@]}"; then
-              echo "- $check: passed" >> "$GITHUB_STEP_SUMMARY"
-            else
-              if [[ "$PUBLISH" == true ]]; then echo "::error::macOS $check failed"; exit 1; fi
-              echo "::warning::macOS $check did not pass; do not release this candidate"
-              echo "- $check: NOT PASSED" >> "$GITHUB_STEP_SUMMARY"
-            fi
-          done
+          echo 'macOS 测试版未使用 Apple 开发者证书签名，未经公证。' >> "$GITHUB_STEP_SUMMARY"
           binary="$app/MacOS/$(plutil -extract CFBundleExecutable raw -o - "$app/Info.plist")"
           file "$binary" "$app/Resources/runtime/node"
-          lipo "$binary" -verify_arch arm64
+          cpu=x86_64
+          if [[ "$ARCH" == arm64 ]]; then cpu=arm64; fi
+          lipo "$binary" -verify_arch "$cpu"
           test -x "$binary"
           node_path="$app/Resources/runtime/node"
           test -x "$node_path"
-          "$node_path" -e 'if(process.arch!=="arm64")process.exit(1)'
+          "$node_path" -e 'if(process.arch!==process.env.ARCH)process.exit(1)'
           "$node_path" --check "$app/Resources/runtime/session.mjs"
           "$node_path" tests/installed/plugin-check.mjs
           PILITE_CHAT_CHILD=1 PILITE_TEST_RUNTIME="$app/Resources/runtime" npm test -- tests/chatRuntime.test.ts
@@ -161,22 +139,35 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always() && runner.os == 'Windows'
         with:
-          name: WebView2-acceptance
+          name: WebView2-acceptance-${{ matrix.arch }}
           path: qa-output/
           retention-days: 7
+      - name: 整理通过验收的安装包
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./package.json").version')
+          bundle=src-tauri/target/release/bundle
+          mkdir packages
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cp "$bundle/nsis/PiLite_${version}_"*-setup.exe "packages/PiLite-win-$ARCH-setup.exe"
+          else
+            cp "$bundle/dmg/PiLite_${version}_${ARCH}-test.dmg" "packages/PiLite-macos-$ARCH-test.dmg"
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: PiLite-test-${{ runner.os }}-${{ env.ARCH }}
           compression-level: 0
-          path: |
-            src-tauri/target/release/bundle/nsis/*-setup.exe
-            src-tauri/target/release/bundle/dmg/*.dmg
+          path: packages/
           if-no-files-found: error
           retention-days: 7
 
   release:
     needs: build
-    if: (github.event_name == 'push' && github.ref_type == 'tag') || (startsWith(inputs.platform, 'deploy-') && github.ref == 'refs/heads/main')
+    if: >-
+      !cancelled() &&
+      ((github.event_name == 'push' && github.ref_type == 'tag') ||
+       (startsWith(inputs.platform, 'deploy-') && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     env:
       PLATFORM: ${{ inputs.platform || 'deploy-both' }}
@@ -189,24 +180,32 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Download tested installers and calculate checksums
+      - name: 汇总本次已验收的安装包并生成校验清单
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
-          version=$(node -p 'require("./package.json").version')
+          gh run download "$GITHUB_RUN_ID" --pattern 'PiLite-test-*' --dir packages
           mkdir release
-          if [[ "$PLATFORM" != deploy-macos ]]; then
-            gh run download "$GITHUB_RUN_ID" --name PiLite-test-Windows-x64 --dir windows
-            cp "$(find windows -type f -name "PiLite_${version}_x64-setup.exe")" release/PiLite-win-x64-setup.exe
-          fi
-          if [[ "$PLATFORM" != deploy-windows ]]; then
-            gh run download "$GITHUB_RUN_ID" --name PiLite-test-macOS-arm64 --dir apple
-            cp "$(find apple -type f -name "PiLite_${version}_aarch64.dmg")" release/PiLite-macos-arm64.dmg
-          fi
+          for arch in x64 arm64; do
+            for file in "PiLite-win-$arch-setup.exe" "PiLite-macos-$arch-test.dmg"; do
+              path=$(find packages -type f -name "$file")
+              if [[ -n "$path" ]]; then
+                test -s "$path"
+                cp "$path" release/
+              fi
+            done
+          done
           cd release
-          for file in PiLite-*; do test -s "$file"; done
+          if [[ "$PLATFORM" != deploy-macos ]]; then
+            compgen -G 'PiLite-win-*-setup.exe' >/dev/null || { echo '::error::没有通过验收的 Windows 安装包'; exit 1; }
+          fi
+          if compgen -G 'PiLite-macos-*-test.dmg' >/dev/null; then
+            echo 'macOS 仅供测试，未使用 Apple 开发者证书签名，未经公证，系统可能阻止打开。' > ../mac-note.txt
+          elif [[ "$PLATFORM" == deploy-macos ]]; then
+            exit 1
+          fi
           sha256sum PiLite-* > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
       - name: Publish selected installers as a separate prerelease
@@ -217,8 +216,10 @@ jobs:
           set -euo pipefail
           version=$(node -p 'require("./package.json").version')
           tag="preview-${version}-${PLATFORM#deploy-}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "测试版本，非正式版。构建：$GITHUB_SHA" > notes.md
+          if [[ -f mac-note.txt ]]; then cat mac-note.txt >> notes.md; fi
           gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false --draft \
-            --title "PiLite $version · ${PLATFORM#deploy-} 预览版" --notes "测试版本，非正式版。构建：$GITHUB_SHA" release/*
+            --title "PiLite $version · ${PLATFORM#deploy-} 预览版" --notes-file notes.md release/*
           gh release edit "$tag" --draft=false --prerelease --latest=false
       - name: Generate Chinese release notes from reachable stable tags
         if: github.event_name == 'push'
@@ -242,13 +243,14 @@ jobs:
           if (!changes.size) changes.add(previous ? `与 ${previous} 相比没有新的代码提交。` : '首次发布 PiLite。')
           console.log('## 本次更新\n\n' + Array.from(changes, line => `- ${line}`).join('\n'))
           JS
-      - name: Publish both installers and checksums together
+      - name: 发布已验收的安装包和校验清单
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          printf '\n%s\n' 'Windows x64: PiLite-win-x64-setup.exe' 'macOS Apple Silicon: PiLite-macos-arm64.dmg' >> notes.md
+          if [[ -f mac-note.txt ]]; then cat mac-note.txt >> notes.md; fi
+          printf '\n' >> notes.md
           echo "[Candidate checks]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)" >> notes.md
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "PiLite $GITHUB_REF_NAME" --notes-file notes.md --draft release/*
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest
@@ -285,16 +287,20 @@ jobs:
           import { readFileSync, writeFileSync } from 'node:fs'
           const { tagName, assets } = JSON.parse(readFileSync('latest.json'))
           const names = new Set(assets.filter(a => a.state === 'uploaded').map(a => a.name))
-          const win = 'PiLite-win-x64-setup.exe', mac = 'PiLite-macos-arm64.dmg'
           if (process.env.GITHUB_EVENT_NAME === 'push' && tagName !== process.env.GITHUB_REF_NAME) throw Error('Unexpected latest release')
-          if (!names.has(win) || !names.has(mac)) {
-            // Serve the existing Windows release until the first dual-platform tag.
-            const legacy = `PiLite-${tagName.slice(1)}-win-x64-setup.exe`
-            if (process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || !/^v\d+\.\d+\.\d+$/.test(tagName) || !names.has(legacy)) throw Error('Missing release assets')
-            const html = readFileSync('website/index.html', 'utf8').replaceAll(win, legacy)
-              .replace(/<a [^>]*PiLite-macos-arm64\.dmg[^>]*>[^<]*<\/a>/g, '')
-            writeFileSync('website/index.html', html)
+          let html = readFileSync('website/index.html', 'utf8')
+          const legacy = `PiLite-${tagName.slice(1)}-win-x64-setup.exe`
+          if (process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' && /^v\d+\.\d+\.\d+$/.test(tagName) && names.has(legacy)) {
+            html = html.replaceAll('PiLite-win-x64-setup.exe', legacy)
           }
+          html = html.replace(/<a data-download="[^"]+" [^>]*\/download\/([^"]+)"[^>]*>[^<]*<\/a>/g,
+            (link, file) => names.has(file) ? link : '')
+          if (!html.includes('data-download="win-')) throw Error('Missing Windows installer')
+          if (!html.includes('data-download="macos-')) {
+            html = html.replace(/<p data-mac-test [^>]*>[^<]*<\/p>/g, '')
+              .replace(/ On Mac, open the \.dmg[^"]+/, '').replace(/在 Mac 上打开 \.dmg[^<]+/, '')
+          }
+          writeFileSync('website/index.html', html)
           JS
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:

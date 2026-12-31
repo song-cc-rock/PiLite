@@ -26,6 +26,10 @@ execFileSync(join(nsis, installer), ['/S', '/D=' + join(dir, 'client')], {
   windowsVerbatimArguments: true,
 })
 assert(existsSync(exe), 'Installer did not create the app')
+for (const path of [exe, join(dir, 'client', 'runtime', 'node.exe')]) {
+  const pe = readFileSync(path)
+  assert.equal(pe.readUInt16LE(pe.readUInt32LE(0x3c) + 4), process.arch === 'arm64' ? 0xaa64 : 0x8664, path)
+}
 execFileSync(join(dir, 'client', 'runtime', 'node.exe'), [join(import.meta.dirname, 'plugin-check.mjs')], {
   timeout: 120000,
   stdio: 'inherit',
