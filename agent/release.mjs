@@ -10,20 +10,31 @@ function parse(version) {
   return version.split('.').map(Number)
 }
 
-// The stable-release redirect doesn't consume the anonymous GitHub API quota.
-export async function checkRelease(current, request = fetch) {
-  const local = parse(current)
-  const response = await request(`${releases}/latest`, {
-    method: 'HEAD', redirect: 'manual', headers: { 'Cache-Control': 'no-cache' },
-    signal: AbortSignal.timeout(15000),
+// Both stable redirects avoid GitHub's anonymous API quota. Keep the combined
+// timeout below the native checker's 25s deadline, including Node startup.
+async function latestRedirect(request, method, path, timeout) {
+  const response = await request(`${releases}/latest${path}`, {
+    method, redirect: 'manual', headers: { 'Cache-Control': 'no-cache' },
+    signal: AbortSignal.timeout(timeout),
   })
+  await response.body?.cancel()
   const location = response.headers.get('location')
   if (![301, 302, 303, 307, 308].includes(response.status) || !location)
     throw Error(`HTTP ${response.status}`)
-  const url = new URL(location, releases)
-  const prefix = `${releases}/tag/v`
-  if (!url.href.startsWith(prefix)) throw Error('Invalid stable version')
-  const version = url.href.slice(prefix.length)
+  return location
+}
+
+export async function checkRelease(current, request = fetch) {
+  const local = parse(current)
+  // Some proxies block HEAD. The WPF checksum endpoint still redirects to a
+  // versioned path even though the multi-platform filenames no longer do.
+  const tag = await latestRedirect(request, 'HEAD', '', 9000).catch(() => null)
+  const location = tag ?? await latestRedirect(request, 'GET', '/download/SHA256SUMS.txt', 13000)
+  const url = new URL(location, releases).href
+  const prefix = tag ? `${releases}/tag/v` : `${releases}/download/v`
+  const suffix = tag ? '' : '/SHA256SUMS.txt'
+  if (!url.startsWith(prefix) || !url.endsWith(suffix)) throw Error('Invalid stable version')
+  const version = url.slice(prefix.length, url.length - suffix.length)
   const latest = parse(version)
   for (let i = 0; i < local.length; ++i) {
     if (latest[i] !== local[i]) return latest[i] > local[i] ? version : null

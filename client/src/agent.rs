@@ -109,13 +109,81 @@ fn node(app: &AppHandle, script: &'static str) -> Result<Command> {
     Ok(cmd)
 }
 
+// Windows uses either one proxy for every protocol or a list like
+// "http=host:8080;https=host:8443". Releases and all their assets use HTTPS.
+#[cfg(windows)]
+fn https_proxy_server(server: &str) -> Option<String> {
+    let address = if server.contains('=') {
+        server.split(';').find_map(|item| {
+            let (scheme, address) = item.split_once('=')?;
+            scheme.trim().eq_ignore_ascii_case("https").then_some(address)
+        })?
+    } else {
+        server
+    };
+    let address = address.trim();
+    let url = if address.contains("://") {
+        tauri::Url::parse(address).ok()?
+    } else {
+        tauri::Url::parse(&format!("http://{address}")).ok()?
+    };
+    if !matches!(url.scheme(), "http" | "https") || !url.has_host() || url.port() == Some(0)
+        || !url.username().is_empty() || url.password().is_some() || url.path() != "/"
+        || url.query().is_some() || url.fragment().is_some()
+    {
+        return None;
+    }
+    Some(url.to_string())
+}
+
+#[cfg(windows)]
+fn windows_update_proxy() -> Option<(String, String)> {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+    if env::var_os("HTTPS_PROXY").is_some() || env::var_os("HTTP_PROXY").is_some() {
+        return None;
+    }
+    let key = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Internet Settings").ok()?;
+    if key.get_value::<u32, _>("ProxyEnable").ok()? == 0 {
+        return None;
+    }
+    let server: String = key.get_value("ProxyServer").ok()?;
+    let bypass: String = key.get_value("ProxyOverride").unwrap_or_default();
+    let no_proxy = env::var("NO_PROXY").unwrap_or_default();
+    Some((https_proxy_server(&server)?, format!("{no_proxy},{}", bypass.replace(';', ","))))
+}
+
 pub fn release_command(app: &AppHandle) -> Result<Command> {
     let mut cmd = node(app, "release.mjs")?;
-    proxy(&mut cmd, &crate::read_settings(app.clone())?);
+    let settings = crate::read_settings(app.clone())?;
+    // The UI defaults to system proxy even before the first settings save.
+    // NODE_USE_ENV_PROXY alone does not read Windows Internet Settings.
+    if settings["systemProxy"] != false && settings["proxyUrl"].as_str().unwrap_or("").is_empty() {
+        cmd.env("NODE_USE_ENV_PROXY", "1");
+        #[cfg(windows)]
+        if let Some((url, bypass)) = windows_update_proxy() {
+            cmd.env("HTTPS_PROXY", url).env("NO_PROXY", bypass);
+        }
+    } else {
+        proxy(&mut cmd, &settings);
+    }
     // Never inherit a shell's development-only TLS bypass for installers.
     cmd.env_remove("NODE_TLS_REJECT_UNAUTHORIZED")
         .arg(env!("CARGO_PKG_VERSION"));
     Ok(cmd)
+}
+
+#[cfg(all(windows, test))]
+#[test]
+fn update_proxy_uses_the_https_route_and_rejects_unsafe_values() {
+    assert_eq!(https_proxy_server("127.0.0.1:7890").as_deref(), Some("http://127.0.0.1:7890/"));
+    assert_eq!(
+        https_proxy_server("http=other:8080; HTTPS=https://proxy:8443; socks=localhost:1080").as_deref(),
+        Some("https://proxy:8443/")
+    );
+    for invalid in ["", "http=other:8080", "socks5://localhost:1080", "user:pw@proxy:8080", "proxy:0", "proxy:8080/path"] {
+        assert!(https_proxy_server(invalid).is_none());
+    }
 }
 
 fn providers(cmd: &mut Command, settings: &Value) {

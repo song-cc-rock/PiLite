@@ -24,6 +24,30 @@ test('stable redirect uses numeric ordering and excludes unrelated or prerelease
   expect(assetName('darwin', 'arm64')).toBe('PiLite-macos-arm64-test.dmg')
 })
 
+test('when HEAD is blocked, use the stable checksum redirect without calling the GitHub API', async () => {
+  const releases = 'https://github.com/song-cc-rock/PiLite/releases'
+  const fallback = (location, status = 403) => async (url, options) => {
+    expect(options.redirect).toBe('manual')
+    expect(options.headers['Cache-Control']).toBe('no-cache')
+    if (options.method === 'HEAD') {
+      expect(url).toBe(`${releases}/latest`)
+      if (!status) throw new TypeError('fetch failed')
+      return new Response(null, { status })
+    }
+    expect(options.method).toBe('GET')
+    expect(url).toBe(`${releases}/latest/download/SHA256SUMS.txt`)
+    return new Response(null, { status: 302, headers: { location } })
+  }
+  const latest = `${releases}/download/v0.3.10/SHA256SUMS.txt`
+  expect(await checkRelease('0.3.9', fallback(latest))).toBe('0.3.10')
+  expect(await checkRelease('0.3.10', fallback(latest, 405))).toBeNull()
+  expect(await checkRelease('0.3.5', fallback(new URL(latest).pathname, 0))).toBe('0.3.10')
+  for (const invalid of [latest.replace('github.com', 'example.org'), latest.replace('0.3.10', '0.3.10-rc1'),
+    latest.replace('SHA256SUMS.txt', 'other.txt'), latest + '?v=2']) {
+    await expect(checkRelease('0.3.5', fallback(invalid))).rejects.toThrow('Invalid stable version')
+  }
+})
+
 test('resume only appends a matching release and digest; handle ignored Range without duplication', async () => {
   dir = await mkdtemp(join(tmpdir(), 'pilite-test-'))
   const partial = join(dir, 'download.part')
