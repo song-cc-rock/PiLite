@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+import logo from '../assets/Pi.svg'
 import { UpdateButton } from '../ui/UpdateButton'
 import { exitGuard } from '../ui/exitGuard'
 
@@ -17,7 +18,8 @@ test('hidden until available, then download, pause, resume and defer; ready dial
   HTMLDialogElement.prototype.showModal = function () { this.open = true }
   HTMLDialogElement.prototype.close = function () { this.open = false }
   const quit = vi.fn()
-  render(<UpdateButton directory="D:\\PiLite" quit={quit} />)
+  const directory = 'D:\\PiLite\\data'
+  render(<UpdateButton directory={directory} quit={quit} />)
   await waitFor(() => expect(invoke).toHaveBeenCalledWith('update_status'))
   expect(screen.queryByRole('button')).toBeNull()
   function change(phase: string, progress: number | null = null) {
@@ -39,14 +41,20 @@ test('hidden until available, then download, pause, resume and defer; ready dial
   expect(screen.queryByRole('dialog')).toBeNull()
   focus.mockReturnValue(true)
   fireEvent.focus(window)
-  await screen.findByRole('dialog')
+  const dialog = await screen.findByRole('dialog', { name: '更新已就绪' })
+  expect(dialog.querySelector('img')?.getAttribute('src')).toBe(logo)
+  expect(screen.getByText(directory).dataset.tip).toBe(directory)
+  fireEvent.click(screen.getByRole('button', { name: '关闭' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.click(button)
   fireEvent.click(screen.getByText('稍后更新'))
   await act(async () => { fireEvent.focus(window) })
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(quit).not.toHaveBeenCalled()
   fireEvent.click(button)
   fireEvent.click(screen.getByRole('button', { name: '更新方式' }))
-  fireEvent.click(screen.getByRole('button', { name: /更新并关闭/ }))
+  expect(screen.getByRole('button', { name: '更新并重启', pressed: true })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '更新并关闭', pressed: false }))
   fireEvent.click(screen.getByText('更新并关闭'))
   expect(quit).toHaveBeenCalledWith(false)
   fireEvent.click(button)

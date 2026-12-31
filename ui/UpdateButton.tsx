@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { Check } from 'lucide-react'
+import logo from '../assets/Pi.svg'
 import { version } from '../package.json'
 import { t } from './i18n'
 import { Icon } from './Icon'
@@ -86,21 +88,42 @@ function Ready({ directory, quit, latest, close }: Props & { latest: string; clo
     dialog.showModal()
     return () => dialog.close()
   }, [])
-  return <dialog ref={ref} className="update-dialog" aria-labelledby="update-heading" onCancel={e => {
-    e.preventDefault()
-    if (menu) toggle(false)
-    else close()
-  }} onClick={() => toggle(false)}>
-    <strong id="update-heading">{t('更新已就绪')}</strong>
-    <p>PiLite v{version}　→　v{latest}</p>
-    <p>{t('更新会停止正在运行的任务并关闭终端，请先保存工作区。')}</p>
-    <div className="update-folder"><Icon name="folder" />{directory}</div>
+  return <dialog ref={ref} className="update-dialog" aria-labelledby="update-heading" aria-describedby="update-warning"
+    onKeyDown={e => e.stopPropagation()} onClick={() => toggle(false)} onCancel={e => {
+      e.preventDefault()
+      if (menu) toggle(false)
+      else close()
+    }}>
+    <header>
+      <span className="update-logo" aria-hidden="true">
+        <img src={logo} width={44} height={44} alt="" />
+        <Check size={21} strokeWidth={3} />
+      </span>
+      <div>
+        <h2 id="update-heading">{t('更新已就绪')}</h2>
+        <div className="update-version">PiLite v{version} <Icon name="arrowRight" /> v{latest}</div>
+      </div>
+      <button aria-label={t('关闭')} onClick={close}><Icon name="close" size={16} /></button>
+    </header>
+    {directory && <div className="update-folder">
+      <Icon name="folder" />{t('对话工作目录')}
+      <code data-tip={directory}>{directory}</code>
+    </div>}
+    <p id="update-warning">{t('更新会停止正在运行的任务并关闭终端，请先保存工作区。')}</p>
     <div className="update-actions">
       <button data-tip={t('下次退出 PiLite 时将自动安装，不会重启。')} onClick={close}>{t('稍后更新')}</button>
-      <div>
+      <div className="update-split">
         <button onClick={() => { close(); quit(restart) }}>{action(restart)}</button>
-        <button aria-label={t('更新方式')} aria-expanded={menu} onClick={e => { e.stopPropagation(); toggle(!menu) }}><Icon name="chevDown" /></button>
-        {menu && <section>{[true, false].map(v => <button key={String(v)} aria-pressed={v === restart} onClick={() => choose(v)}>{v === restart ? '✓' : '　'}　{action(v)}</button>)}</section>}
+        <button aria-label={t('更新方式')} aria-expanded={menu} onClick={e => { e.stopPropagation(); toggle(!menu) }}>
+          <Icon name="chevDown" size={16} />
+        </button>
+        {menu && <div className="shell-menu" role="group" aria-label={t('更新方式')}>
+          {[true, false].map(v => (
+            <button key={String(v)} aria-pressed={v === restart} onClick={() => choose(v)}>
+              <Check size={14} strokeWidth={2.5} />{action(v)}
+            </button>
+          ))}
+        </div>}
       </div>
     </div>
   </dialog>

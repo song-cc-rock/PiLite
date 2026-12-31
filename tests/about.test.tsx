@@ -15,6 +15,7 @@ test.each(['f19adee01adc5f507c5d43f3a968e045180f39ba', ''])('关于页显示并�
   const { AboutPage, versionInfo } = await import('../ui/settingsPages')
   const { defaultSettings } = await import('../ui/Settings')
   render(<AboutPage s={defaultSettings} patch={vi.fn()} notify={vi.fn()} />)
+  expect(screen.getByText('基于 Pi 的极简 AI 编程客户端')).toBeTruthy()
   const row = screen.getByText('构建').nextElementSibling!
   const expected = commit ? 'Debug · f19adee' : 'Debug'
   expect(row.textContent).toBe(expected)
