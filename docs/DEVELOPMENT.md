@@ -21,7 +21,13 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 npm run test:runtime  # Windows，先执行 resources
 ```
 
-`npm run tauri -- build --bundles nsis` 在 Windows 上制作候选安装包；在 Apple Silicon 上用 `npm run tauri -- build --bundles dmg`。打包前会自动重建前端和运行时。Vite 只写入 `dist/web/`，本地安装包目录 `dist/candidate-*/` 不会被清空。`desktop-check.yml` 在 `main` 和 `migration/tauri` 分支构建测试产物，不推送版本标签、不生成 Release。正式分发前需要验证签名、公证、升级和 [功能对照清单](PARITY.md)。只有通过完整验收，且将候选提交快进合入 `main` 后，才能为该提交推送与 `Cargo.toml` 及 `package.json` 一致的版本标签。`release.yml` 只发布 `main` 同一 SHA 的成功候选产物（保留 7 天），生成 SHA256 校验清单，不重新构建。手动运行仅验证，不发布。正式发布前在仓库 Actions secrets 配置 `APPLE_CERTIFICATE`、`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`、`APPLE_ID`、`APPLE_PASSWORD` 和 `APPLE_TEAM_ID`，然后重新运行 `main` 的候选流程。未签名候选可供测试，但无法通过正式发布的签名、Gatekeeper 与公证检查。
+`npm run tauri -- build --bundles nsis` 在 Windows 上制作候选安装包；在 Apple Silicon 上用 `npm run tauri -- build --bundles dmg`。打包前会自动重建前端和运行时。Vite 只写入 `dist/web/`，本地安装包目录 `dist/candidate-*/` 不会被清空。
+
+## 自动构建与发布
+
+`.github/workflows/release.yml` 在推送 `main` 或手动选择分支运行时构建并测试两个平台的安装包，不生成 Release。推送正式版本标签时才会校验安装包并根据提交记录生成中文更新说明。正式分发前需要验证签名、公证、升级和 [功能对照清单](PARITY.md)。只有通过完整验收，且将候选提交快进合入 `main` 后，才能为该提交推送与 `Cargo.toml` 及 `package.json` 一致的版本标签。`release.yml` 只发布 `main` 同一 SHA 的成功候选产物（保留 7 天），生成 SHA256 校验清单，不重新构建。
+
+正式发布前在仓库 Actions secrets 配置 `APPLE_CERTIFICATE`、`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`、`APPLE_ID`、`APPLE_PASSWORD` 和 `APPLE_TEAM_ID`，然后重新运行 `main` 的候选流程。未签名候选可供测试，但无法通过正式发布的签名、Gatekeeper 与公证检查。
 
 ## 边界与数据
 

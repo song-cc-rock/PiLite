@@ -1,16 +1,163 @@
-name: PiLite Tauri Release
+name: PiLite Build & Release
 on:
+  workflow_dispatch:
   push:
+    branches: [main]
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
-  workflow_dispatch: # Validation only. Publishing requires a tag.
 permissions:
   contents: read
-  actions: read
 concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
+  group: pilite-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
 jobs:
+  candidate:
+    if: github.ref_type == 'branch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            arch: x64
+          - os: macos-15
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            runtime/package-lock.json
+      - run: node -e "if(process.arch!=='${{ matrix.arch }}')throw Error('wrong Node architecture')"
+      - run: rustup default stable
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - id: bundle
+        if: runner.os == 'Windows'
+        run: npm run tauri -- build --bundles nsis --no-sign
+      - name: Build macOS DMG (sign only on main with complete Apple credentials)
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ github.ref == 'refs/heads/main' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ github.ref == 'refs/heads/main' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ github.ref == 'refs/heads/main' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ github.ref == 'refs/heads/main' && secrets.APPLE_TEAM_ID || '' }}
+        run: |
+          if [[ -n "$APPLE_CERTIFICATE" && -n "$APPLE_SIGNING_IDENTITY" && -n "$APPLE_ID" && -n "$APPLE_PASSWORD" && -n "$APPLE_TEAM_ID" ]]; then
+            npm run tauri -- build --bundles dmg
+          else
+            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+            npm run tauri -- build --bundles dmg --no-sign
+          fi
+      - name: Windows installed client and offline agent
+        if: runner.os == 'Windows'
+        run: |
+          npm run test:runtime
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/installed-check.mjs
+      - name: Check out the immutable WPF v0.2.34 visual reference
+        if: '!cancelled() && runner.os == ''Windows'' && steps.bundle.outcome == ''success'''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 40ab66f00432777d05d6d420822f0d0143a4e74c
+          path: wpf-reference
+          persist-credentials: false
+      - name: Render original welcome and settings at 96 DPI
+        if: '!cancelled() && runner.os == ''Windows'' && steps.bundle.outcome == ''success'''
+        timeout-minutes: 5
+        run: |
+          $env:PILITE_REFERENCE_DIR = (New-Item -ItemType Directory -Force qa-output).FullName
+          Copy-Item scripts/Baseline.cs ./wpf-reference/src/
+          dotnet build ./wpf-reference/src/PiLite.csproj -c Release -p:Version=0.2.34
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $app = Start-Process ./wpf-reference/src/bin/Release/net10.0-windows/PiLite.exe -PassThru
+          if (!$app.WaitForExit(40000)) { $app.Kill(); throw 'WPF capture timed out' }
+          if ($app.ExitCode -ne 0) { throw 'WPF capture failed' }
+          Get-Content qa-output/wpf-layout.json
+          if (Test-Path qa-output/settings.png) {
+            ./scripts/compare-layout.ps1 -Evidence $env:PILITE_REFERENCE_DIR
+          } elseif (Test-Path qa-output/welcome.png) { throw 'Missing settings capture' }
+      - name: Inspect actual macOS DMG contents
+        if: runner.os == 'macOS'
+        run: |
+          image=(src-tauri/target/release/bundle/dmg/*.dmg)
+          hdiutil verify "${image[0]}"
+          mountpoint=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "${image[0]}"
+          trap 'hdiutil detach "$mountpoint"' EXIT
+          # Copy as an ordinary user. The app must run after the read-only source is detached.
+          install="$HOME/Applications/PiLite.app"
+          test ! -e "$install"
+          mkdir -p "$HOME/Applications"
+          ditto "$mountpoint/PiLite.app" "$install"
+          hdiutil detach "$mountpoint"
+          trap - EXIT
+          app="$install/Contents"
+          echo '### macOS distribution checks (not required for unsigned candidates)' >> "$GITHUB_STEP_SUMMARY"
+          for check in signature gatekeeper notarization; do
+            case "$check" in
+              signature) cmd=(codesign --verify --deep --strict --verbose=2 "$install");;
+              gatekeeper) cmd=(spctl --assess --type execute --verbose=4 "$install");;
+              notarization) cmd=(xcrun stapler validate "$install");;
+            esac
+            if "${cmd[@]}"; then
+              echo "- $check: passed" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::warning::macOS $check did not pass; do not release this candidate"
+              echo "- $check: NOT PASSED" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          binary="$app/MacOS/$(plutil -extract CFBundleExecutable raw -o - "$app/Info.plist")"
+          file "$binary" "$app/Resources/runtime/node"
+          lipo "$binary" -verify_arch arm64
+          test -x "$binary"
+          node_path="$app/Resources/runtime/node"
+          test -x "$node_path"
+          "$node_path" -e 'if(process.arch!=="arm64")process.exit(1)'
+          "$node_path" --check "$app/Resources/runtime/session.mjs"
+          "$node_path" scripts/plugin-check.mjs
+          PILITE_CHAT_CHILD=1 PILITE_TEST_RUNTIME="$app/Resources/runtime" npm test -- tests/chatRuntime.test.ts
+          # Launch the installed client, not a development binary. Require the
+          # WebView to invoke initialize() on first launch and the process to stay up.
+          sessions="$HOME/Library/Application Support/com.songccrock.pilite.desktop/sessions"
+          test ! -e "$sessions"
+          PI_OFFLINE=1 "$binary" &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+          for i in {1..30}; do
+            kill -0 "$pid"
+            if test -d "$sessions"; then break; fi
+            sleep 1
+          done
+          test -d "$sessions"
+          sleep 2
+          kill -0 "$pid"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && runner.os == 'Windows'
+        with:
+          name: WebView2-acceptance
+          path: qa-output/
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PiLite-test-${{ runner.os }}-${{ matrix.arch }}
+          path: |
+            src-tauri/target/release/bundle/nsis/*-setup.exe
+            src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 7
+
+  # A tag promotes the tested main artifacts, never a fresh build.
   release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: macos-15
     timeout-minutes: 20
     permissions:
@@ -21,7 +168,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Match main, version and successful desktop checks
+      - name: Match main, version and successful candidate checks
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -30,13 +177,13 @@ jobs:
           test "$sha" = "$(git rev-parse origin/main)"
           version=$(node -p 'require("./package.json").version')
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$GITHUB_REF_NAME" = "v$version"
           cargo metadata --no-deps --locked --format-version 1 --manifest-path src-tauri/Cargo.toml | jq -e --arg v "$version" 'any(.packages[]; .name=="pilite" and .version==$v)'
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then test "$GITHUB_REF_NAME" = "v$version"; fi
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/desktop-check.yml/runs?head_sha=$sha&branch=main&per_page=1" --jq '.workflow_runs[0] | select(.conclusion=="success" and (.event=="push" or .event=="workflow_dispatch")) | .id')
-          test -n "$run" || { echo 'Run PiLite desktop candidates on this main commit first'; exit 1; }
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?head_sha=$sha&branch=main&per_page=1" --jq '.workflow_runs[0] | select(.head_branch=="main" and .conclusion=="success" and (.event=="push" or .event=="workflow_dispatch")) | .id')
+          test -n "$run" || { echo 'Run PiLite Build & Release on this main commit first'; exit 1; }
           echo "CANDIDATE=$run" >> "$GITHUB_ENV"
           echo "VERSION=$version" >> "$GITHUB_ENV"
-      - name: Download the exact tested NSIS and DMG without rebuilding
+      - name: Download tested installers and calculate checksums
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -47,10 +194,10 @@ jobs:
           cp "$(find windows -type f -name "PiLite_${VERSION}_x64-setup.exe")" release/PiLite-win-x64-setup.exe
           cp "$(find apple -type f -name "PiLite_${VERSION}_aarch64.dmg")" release/PiLite-macos-arm64.dmg
           cd release
-          test -s PiLite-win-x64-setup.exe && test -s PiLite-macos-arm64.dmg
+          test -s PiLite-win-x64-setup.exe
+          test -s PiLite-macos-arm64.dmg
           shasum -a 256 *.exe *.dmg > SHA256SUMS.txt
           shasum -a 256 -c SHA256SUMS.txt
-          cat SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Verify application identity, signature, Gatekeeper and notarization
         run: |
           set -euo pipefail
@@ -65,14 +212,33 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$app"
           spctl --assess --type execute --verbose=4 "$app"
           xcrun stapler validate "$app"
-      - name: Publish both installers and SHA256SUMS together
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+      - name: Generate Chinese release notes from reachable stable tags
+        run: |
+          node --input-type=module > notes.md <<'JS'
+          import { execFileSync } from 'node:child_process'
+          const git = (...args) => execFileSync('git', args, {encoding:'utf8'}).trim().split(/\r?\n/)
+          const tag = process.env.GITHUB_REF_NAME
+          const tags = git('tag','--merged',`refs/tags/${tag}`,'--sort=version:refname').filter(t => /^v\d+\.\d+\.\d+$/.test(t))
+          const previous = tags[tags.indexOf(tag)-1]
+          const range = previous ? `refs/tags/${previous}..refs/tags/${tag}` : `refs/tags/${tag}`
+          const changes = new Set()
+          for (const subject of git('log','--no-merges','--reverse','--format=%s',range,'--')) {
+            const text = subject.replace(/^(?:feat|fix|perf|refactor|docs|style|build|ci|test|chore)(?:\([^)]+\))?!?[:：]\s*/i,'')
+              .replace(/^发布\s*(?:PiLite\s*)?v\d+\.\d+\.\d+[：:，,\s]*/i,'').replace(/，发布\s*v\d+\.\d+\.\d+$/,'')
+            for (const part of text.split(/[；。]|，(?=新增|支持|修复|修正|优化|调整|移除|简化|精简|隐藏|恢复|改为|更新弹窗|继续时)/)) {
+              const line = part.trim()
+              if (line) changes.add(/[.!?！？]$/.test(line) ? line : `${line}。`)
+            }
+          }
+          if (!changes.size) changes.add(previous ? `与 ${previous} 相比没有新的代码提交。` : '首次发布 PiLite。')
+          console.log('## 本次更新\n\n' + Array.from(changes, line => `- ${line}`).join('\n'))
+          JS
+      - name: Publish both installers and checksums together
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          node .github/release-notes.mjs "$GITHUB_REF_NAME" notes.md
-          printf '\n%s\n' 'Windows x64: PiLite-win-x64-setup.exe' 'macOS Apple Silicon: PiLite-macos-arm64.dmg' '' '新版使用独立配置目录。请重新安装并添加项目。' '' 'Please reinstall and add your projects. The new app uses a separate data directory.' >> notes.md
+          printf '\n%s\n' 'Windows x64: PiLite-win-x64-setup.exe' 'macOS Apple Silicon: PiLite-macos-arm64.dmg' >> notes.md
           echo "[Candidate checks]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE)" >> notes.md
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "PiLite $GITHUB_REF_NAME" --notes-file notes.md --draft release/*
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest
