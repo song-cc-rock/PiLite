@@ -2618,10 +2618,11 @@ dependencies = [
 
 [[package]]
 name = "pilite"
-version = "0.3.10"
+version = "0.3.11"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
+ "cc",
  "chrono",
  "dunce",
  "keyring",

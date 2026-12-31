@@ -26,7 +26,7 @@ fn show(app: &AppHandle) {
         let _ = window.set_focus();
     }
 }
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, serde::Serialize)]
 pub struct Recent {
     id: String,
     title: String,
@@ -44,16 +44,27 @@ fn menu_title(title: &str) -> String {
         }
         text.push(c);
     }
-    text.replace('&', "&&")
+    text
 }
 #[test]
 fn compact_tray_titles() {
-    assert_eq!(menu_title(" A&B\t "), "A&&B");
+    assert_eq!(menu_title(" A&B\t "), "A&B");
     assert_eq!(menu_title(&"长".repeat(20)), "长".repeat(17) + "…");
     assert_eq!(menu_title(&"x".repeat(34)), "x".repeat(34));
 }
 #[tauri::command]
-pub fn tray_menu(app: AppHandle, labels: [String; 3], recent: Vec<Recent>) -> Result<()> {
+pub fn tray_menu(app: AppHandle, labels: [String; 5], recent: Vec<Recent>) -> Result<()> {
+    let recent: Vec<_> = recent
+        .into_iter()
+        .filter(|row| uuid::Uuid::parse_str(&row.id).is_ok())
+        .take(12)
+        .map(|mut row| {
+            row.title = menu_title(&row.title);
+            row
+        })
+        .collect();
+    #[cfg(target_os = "macos")]
+    dock::update(&app, &labels, &recent)?;
     let icon = app.tray_by_id("main").ok_or("Tray unavailable")?;
     let menu = Menu::new(&app).map_err(err)?;
     let add = |id: &str, text: &str| -> Result<()> {
@@ -66,10 +77,8 @@ pub fn tray_menu(app: AppHandle, labels: [String; 3], recent: Vec<Recent>) -> Re
         menu.append(&PredefinedMenuItem::separator(&app).map_err(err)?)
             .map_err(err)?;
     }
-    for row in recent.into_iter().take(12) {
-        if uuid::Uuid::parse_str(&row.id).is_ok() {
-            add(&row.id, &menu_title(&row.title))?;
-        }
+    for row in recent {
+        add(&row.id, &row.title.replace('&', "&&"))?;
     }
     menu.append(&PredefinedMenuItem::separator(&app).map_err(err)?)
         .map_err(err)?;
@@ -94,19 +103,64 @@ pub fn quit(app: AppHandle, restart_update: Option<bool>) {
     }
     app.exit(0)
 }
+#[cfg(target_os = "macos")]
+mod dock {
+    use super::*;
+    use std::sync::OnceLock;
+
+    static APP: OnceLock<AppHandle> = OnceLock::new();
+    extern "C" {
+        fn pilite_dock_update(
+            bytes: *const u8,
+            len: usize,
+            action: extern "C" fn(*const std::ffi::c_char),
+        );
+    }
+
+    extern "C" fn select(id: *const std::ffi::c_char) {
+        let Some(app) = APP.get() else { return };
+        // AppKit passes the menu item's UTF-8 identifier for this call only.
+        let Ok(id) = unsafe { std::ffi::CStr::from_ptr(id) }.to_str() else {
+            return;
+        };
+        show(app);
+        let _ = app.emit("tray-action", id);
+    }
+
+    pub fn update(app: &AppHandle, labels: &[String; 5], recent: &[Recent]) -> Result<()> {
+        APP.get_or_init(|| app.clone());
+        let data = serde_json::to_vec(&serde_json::json!({
+            "new": labels[1], "recent": labels[3], "more": labels[4], "rows": recent,
+        }))
+        .map_err(err)?;
+        app.run_on_main_thread(move || {
+            // The native menu copies the data before returning.
+            unsafe { pilite_dock_update(data.as_ptr(), data.len(), select) };
+        })
+        .map_err(err)
+    }
+}
+
 pub fn init(app: &AppHandle) -> tauri::Result<()> {
-    let Some(icon) = app.default_window_icon().cloned() else {
-        return Ok(());
+    let tray = TrayIconBuilder::with_id("main");
+    // Keep the black lettering and white tile separate instead of templating the alpha mask.
+    #[cfg(target_os = "macos")]
+    let tray = tray.icon(tauri::include_image!("../assets/tray-macos.png"));
+    #[cfg(not(target_os = "macos"))]
+    let tray = match app.default_window_icon().cloned() {
+        Some(icon) => tray.icon_templated(icon),
+        None => return Ok(()),
     };
-    TrayIconBuilder::with_id("main")
-        .icon_templated(icon)
-        .tooltip("PiLite")
-        .show_menu_on_left_click(false)
+    tray.tooltip("PiLite")
+        .show_menu_on_left_click(cfg!(target_os = "macos"))
         .on_menu_event(|app, event| {
             show(app);
             let _ = app.emit("tray-action", event.id().as_ref());
         })
         .on_tray_icon_event(|tray, event| {
+            if cfg!(target_os = "macos") {
+                return;
+            }
             if matches!(
                 event,
                 TrayIconEvent::Click {

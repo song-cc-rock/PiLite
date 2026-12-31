@@ -1,6 +1,14 @@
 use std::{env, fs, path::Path};
 
 fn main() {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        println!("cargo:rerun-if-changed=src/dock.m");
+        cc::Build::new()
+            .file("src/dock.m")
+            .flag("-fobjc-arc")
+            .compile("pilite_dock");
+        println!("cargo:rustc-link-lib=framework=AppKit");
+    }
     let dist = Path::new("../dist");
     if env::var("PROFILE").as_deref() == Ok("debug") {
         fs::create_dir_all(dist.join("runtime")).unwrap();

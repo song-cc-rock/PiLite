@@ -545,10 +545,12 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
     latestExitState.current = exitState
     trayAction.current = (payload) => {
       if (payload === 'exit') return void quit().catch(report)
-      if (tab) return
-      if (payload === 'new') start()
-      const session = sessions.find((x) => x.id === payload)
+      const session = sessions.find((x) => x.id === payload && !x.archived)
+      if (payload !== 'new' && !session) return
+      if (tab) settings(undefined)
+      if (expanded) updateDock({ mode: 'split' })
       if (session) select(session)
+      else start()
     }
   })
   useEffect(() => {
@@ -558,7 +560,8 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
       .sort((a, b) => Number(busy.has(b.id)) - Number(busy.has(a.id)) || b.updated - a.updated)
       .slice(0, 12)
       .map((x) => ({ id: x.id, title: (busy.has(x.id) ? '● ' : '') + x.title }))
-    void invoke('tray_menu', { labels: ['PiLite', t('新建对话'), t('退出')], recent }).catch(console.warn)
+    const labels = ['PiLite', t('新建对话'), t('退出'), t('最近对话'), t('更多')]
+    void invoke('tray_menu', { labels, recent }).catch(console.warn)
   }, [s.language, sessions, busy])
   useEffect(() => {
     if (!native) return
