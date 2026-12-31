@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { ask, open } from '@tauri-apps/plugin-dialog'
 import { openUrl } from '@tauri-apps/plugin-opener'
+import Markdown from 'react-markdown'
+import gfm from 'remark-gfm'
 import { Icon } from './Icon'
 import { runtimeTask } from './rpc'
 import { t } from './i18n'
@@ -99,9 +101,9 @@ export function SkillsPage({ s, patch, notify, root }: Props) {
               count = group.filter(enabled).length
             return (
               <div key={scope}>
-                <div className="st-row" style={{ paddingRight: 8 }}>
-                  <small className="st-fill">{t(scope)}</small>
-                  <small>
+                <div className="st-row st-scope">
+                  <strong>{t(scope)}</strong>
+                  <small className="st-fill">
                     {count}/{group.length}
                   </small>
                   <Toggle
@@ -131,9 +133,11 @@ export function SkillsPage({ s, patch, notify, root }: Props) {
           t(loading ? '正在读取…' : '暂无技能，可通过左下角添加本地技能。')
         ) : (
           <>
-            <div className="st-row">
-              <small>{t(current.scope)}</small>
-              <code className="st-fill st-muted">{current.file}</code>
+            <div className="st-row st-skill-header">
+              <Icon name="layers" size={18} />
+              <h2>{current.name}</h2>
+              <span className="st-badge">{t(current.scope)}</span>
+              <div className="st-fill" />
               <Toggle
                 label=""
                 title={current.name}
@@ -142,12 +146,22 @@ export function SkillsPage({ s, patch, notify, root }: Props) {
                 change={() => toggle([current], !enabled(current))}
               />
             </div>
-            <small>{t('名称')}</small>
-            <code>{current.name}</code>
-            <small>{t('描述')}</small>
-            {current.description}
-            <small>{t('说明')}</small>
-            <div style={{ whiteSpace: 'pre-wrap' }}>{current.body}</div>
+            <div className="st-skill-path" title={current.file}>{current.file}</div>
+            <p className="st-description">{current.description}</p>
+            <article className="st-guide">
+              <Markdown
+                remarkPlugins={[gfm]}
+                skipHtml
+                components={{
+                  img: ({ alt }) => <span>{alt}</span>,
+                  a: ({ children, href }) => <span title={href}>{children}</span>,
+                }}
+              >
+                {current.body.replace(/^\s*#\s+([^\n]+)\n/, (line, name: string) =>
+                  same(name.trim(), current.name) ? '' : line,
+                )}
+              </Markdown>
+            </article>
           </>
         )}
       </div>
@@ -362,7 +376,7 @@ export function PluginsPage({ s, root, patch, notify }: Props) {
     <button disabled={busy} aria-pressed={section === i} onClick={() => navigate(i)}>
       <Icon name={['globe', 'layers', 'refresh', 'plus'][i]} size={14} />
       <span className="st-fill">{t(sections[i])}</span>
-      {i === 1 ? installed.length : i === 2 ? updates.length : ''}
+      {(i === 1 || i === 2) && <span className="st-badge">{i === 1 ? installed.length : updates.length}</span>}
     </button>
   )
   function card(item: Item, index: number) {
@@ -371,7 +385,7 @@ export function PluginsPage({ s, root, patch, notify }: Props) {
     return (
       <div className="st-plugin" key={item.Name + index}>
         <div className="st-row">
-          <button disabled={busy} className="st-fill" onClick={() => setDetail(item)}>
+          <button disabled={busy} className="st-fill" title={item.Name} onClick={() => setDetail(item)}>
             <b>{item.Name}</b>
             <small>{upgrade ? `${p.Version} → ${latest[p.Name]}` : item.Version}</small>
           </button>
@@ -410,7 +424,7 @@ export function PluginsPage({ s, root, patch, notify }: Props) {
             </>
           )}
         </div>
-        <div>{item.Description}</div>
+        <div className="st-plugin-summary" title={item.Description}>{item.Description}</div>
         <small>
           {[
             item.Author,
@@ -459,7 +473,7 @@ export function PluginsPage({ s, root, patch, notify }: Props) {
         </button>
       </div>
       <div className="st-scroll st-market">
-        <div className="st-between">
+        <div className="st-between st-market-head">
           <h2>{t(sections[section])}</h2>
           <div className="st-segments">
             {['全局', '项目'].map((label, i) => (
@@ -522,10 +536,12 @@ export function PluginsPage({ s, root, patch, notify }: Props) {
             <small>{t('远程安装需要 npm，Git 来源还需 Git。本地来源只引用原文件，不复制、不删除。')}</small>
           </>
         ) : (
-          <>
-            <div className="st-row">
+          <div className="st-market-filters">
+            <div className="st-row st-market-search">
+              <Icon name="search" />
               <input
                 className="st-fill"
+                aria-label={t('搜索插件…')}
                 maxLength={100}
                 placeholder={t('搜索插件…')}
                 value={query}
@@ -570,7 +586,7 @@ export function PluginsPage({ s, root, patch, notify }: Props) {
                 </button>
               </div>
             )}
-          </>
+          </div>
         )}
         {status && <p className="st-paper">{status}</p>}
         {detail
@@ -578,7 +594,7 @@ export function PluginsPage({ s, root, patch, notify }: Props) {
           : section !== 3 && (
               <>
                 {entries.length ? (
-                  entries.map(card)
+                  <div className="st-plugin-grid">{entries.map(card)}</div>
                 ) : (
                   <p>{t(section === 2 ? '暂无可用更新' : '未找到插件')}</p>
                 )}

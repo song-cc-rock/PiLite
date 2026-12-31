@@ -369,7 +369,7 @@ export default function Sidebar(p: Props) {
       hidden = !query && fold.includes(root),
       toggle = () => setFold(hidden ? fold.filter((k) => k !== root) : [...fold, root])
     const select = () => (s ? p.select(s) : toggle())
-    const busy = s ? running(p, s.id) : hidden && children.some((x) => running(p, x.id))
+    const busy = !!s && running(p, s.id)
     const unread = s ? s.unread : hidden && children.some((x) => x.unread)
     const signal = busy ? t('任务运行中') : unread ? t('未读') : undefined
     function finish(value: string) {
@@ -429,13 +429,7 @@ export default function Sidebar(p: Props) {
             <span>{name}</span>
           </button>
         )}
-        {!s &&
-          hidden &&
-          (busy ? (
-            <i className="spin" title={signal} />
-          ) : (
-            unread && <i className="unread-dot" title={signal} />
-          ))}
+        {!s && unread && <i className="unread-dot" title={signal} />}
         {s &&
           (p.pending.has(s.id) ? (
             <small style={{ color: 'var(--warning)' }}>{t('需要输入')}</small>
@@ -444,7 +438,7 @@ export default function Sidebar(p: Props) {
           ) : (
             <small>{p.drafts.has(s.id) ? t('草稿') : age(s.updated)}</small>
           ))}
-        <div className="side-actions">
+        <div className="side-actions" hidden={busy}>
           {s ? (
             <button
               disabled={busy}

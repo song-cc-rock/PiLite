@@ -399,6 +399,7 @@ export function ModelsPage({ s, patch, notify, ref }: Editor & { ref: Ref<ModelE
   const [form, setForm] = useState<Custom>()
   const [picker, setPicker] = useState(false)
   const [search, setSearch] = useState('')
+  const [enabledOnly, setEnabledOnly] = useState(false)
   const [secret, setSecret] = useState('')
   const request = useRef(0)
   const p = draft || providers.find((v) => v.id === selected) || providers[0]
@@ -412,8 +413,9 @@ export function ModelsPage({ s, patch, notify, ref }: Editor & { ref: Ref<ModelE
   const all = providers.flatMap(models),
     current = p && !draft ? models(p) : [],
     configured = !!current.length
+  const query = search.trim().toLowerCase()
   const visible = current
-    .filter((m) => (m.Id + ' ' + m.Name).toLowerCase().includes(search.trim().toLowerCase()))
+    .filter((m) => (!enabledOnly || enabled(m)) && (m.Id + ' ' + m.Name).toLowerCase().includes(query))
     .sort((a, b) => compareNames(a.Name || a.Id, b.Name || b.Id) || compareNames(a.Id, b.Id))
   const count = (items: Model[]) => `${items.filter(enabled).length}/${items.length}`
   const oauth = p?.api === 'oauth',
@@ -423,6 +425,7 @@ export function ModelsPage({ s, patch, notify, ref }: Editor & { ref: Ref<ModelE
     setDraft(next)
     setForm(undefined)
     setSearch('')
+    setEnabledOnly(false)
     setSecret('')
     notify('')
   }
@@ -634,20 +637,15 @@ export function ModelsPage({ s, patch, notify, ref }: Editor & { ref: Ref<ModelE
   )
   return (
     <div className="st-col">
-      <div className="st-toolbar st-paper">
-        <span className="st-fill st-muted">
-          PiLite · {t('已启用')} {count(all)}
-        </span>
-        <button
-          className="st-quiet"
-          disabled={!all.some((m) => !enabled(m))}
-          onClick={() => patch({ disabled: [] })}
-        >
-          {t('启用全部模型')}
-        </button>
-      </div>
       <div className="st-split">
         <div className="st-side">
+          <div className="st-model-total">
+            <div className="st-between">
+              <strong>{t('模型')}</strong>
+              <span className="st-muted">{t('已启用')} {count(all)}</span>
+            </div>
+            <progress max={all.length || 1} value={all.filter(enabled).length} aria-label={t('已启用')} />
+          </div>
           <div className="st-choices">
             {[...providers].sort((a, b) => compareNames(a.name, b.name)).map((v) => (
               <button key={v.id} onClick={() => select(v.id)} disabled={busy} aria-pressed={v === p}>
@@ -657,6 +655,13 @@ export function ModelsPage({ s, patch, notify, ref }: Editor & { ref: Ref<ModelE
               </button>
             ))}
           </div>
+          <button
+            className="st-enable-all"
+            disabled={!all.some((m) => !enabled(m))}
+            onClick={() => patch({ disabled: [] })}
+          >
+            {t('启用全部模型')}
+          </button>
           <button className="st-add" onClick={() => setPicker(true)} disabled={busy}>
             {add}
           </button>
@@ -674,11 +679,12 @@ export function ModelsPage({ s, patch, notify, ref }: Editor & { ref: Ref<ModelE
           </div>
         ) : (
           <div className="st-scroll st-model" key={p.id}>
-            <div className="st-row">
-              <small className="st-fill">
-                {draft && p.name + ' · '}
-                {oauth ? t('订阅') : key ? 'API KEY' : custom(p) ? 'PROVIDER' : 'Pi'}
-              </small>
+            <div className="st-row st-provider-head">
+              <ProviderIcon id={p.id} size={22} />
+              <div className="st-fill">
+                <h2 title={p.name}>{custom(p) ? p.name : t(p.name)}</h2>
+                <small>{oauth ? t('订阅') : key ? 'API KEY' : custom(p) ? 'PROVIDER' : 'Pi'}</small>
+              </div>
               <small style={{ color: configured ? 'var(--success)' : undefined }}>
                 {t(
                   busy
@@ -783,7 +789,7 @@ export function ModelsPage({ s, patch, notify, ref }: Editor & { ref: Ref<ModelE
             )}
             {!draft && (
               <>
-                <div className="st-row">
+                <div className="st-row st-model-actions">
                   <h3>{t('可用模型')}</h3>
                   <small className="st-fill">
                     {t('已启用')} {count(current)}
@@ -808,15 +814,23 @@ export function ModelsPage({ s, patch, notify, ref }: Editor & { ref: Ref<ModelE
                     {t('刷新模型目录')}
                   </button>
                 </div>
-                <small>{t('至少需要保留一个启用的模型。')}</small>
-                <input
-                  aria-label={t('筛选模型')}
-                  placeholder={format('筛选 {0} 个模型…', current.length)}
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                <small>{t('上下文窗口（tokens），留空使用默认值。')}</small>
-                <div className="st-models" key={search}>
+                <div className="st-row st-filter">
+                  <Icon name="search" />
+                  <input
+                    className="st-fill"
+                    aria-label={t('筛选模型')}
+                    placeholder={format('筛选 {0} 个模型…', current.length)}
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                  <Toggle label={t('只看已启用')} checked={enabledOnly} change={() => setEnabledOnly(!enabledOnly)} />
+                </div>
+                <div className="st-models" key={`${enabledOnly}:${search}`}>
+                  <div className="st-model-columns">
+                    <span>{t('模型')}</span>
+                    <span>{t('启用')}</span>
+                    <span title={t('上下文窗口（tokens），留空使用默认值。')}>{t('上下文窗口')}</span>
+                  </div>
                   {visible.length ? (
                     visible.map((m) => {
                       const id = m.Id.slice(p.id.length + 1),
@@ -824,8 +838,8 @@ export function ModelsPage({ s, patch, notify, ref }: Editor & { ref: Ref<ModelE
                       return (
                         <div key={m.Id} className="st-row">
                           <div className="st-fill">
-                            {m.Name}
-                            <small className="st-mono">{id}</small>
+                            {m.Name || id}
+                            {m.Name && m.Name !== id && <small className="st-mono">{id}</small>}
                           </div>
                           <Toggle
                             checked={enabled(m)}
@@ -853,6 +867,7 @@ export function ModelsPage({ s, patch, notify, ref }: Editor & { ref: Ref<ModelE
                     <p>{t(current.length ? '未找到匹配的模型。' : '尚无可用模型。')}</p>
                   )}
                 </div>
+                <small>{t('至少需要保留一个启用的模型。')} {t('上下文窗口（tokens），留空使用默认值。')}</small>
               </>
             )}
           </div>

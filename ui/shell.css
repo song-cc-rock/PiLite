@@ -293,12 +293,13 @@ svg {
   font-size: 11px;
   padding: 0 5px;
 }
-.side-row:is(:hover, :focus-within) small {
+.side-row:is(:hover, :focus-within):has(.side-actions:not([hidden])) small {
   display: none;
 }
 .side-row .spin {
-  width: 11px;
-  height: 11px;
+  flex: none;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   margin: 0 6px;
   border: 1.5px solid var(--line);

@@ -106,6 +106,30 @@ test('C01 whitespace, IME (including WebKit 229), enter preference, resize, send
   await waitFor(() => expect(el.value).toBe(''))
 })
 
+test('send clears text and pictures before acknowledgement and restores both on failure', async () => {
+  const { slot, submit, type, pick, key, el } = setup()
+  vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 2, height: 2, close: vi.fn() }))
+  pick(file('draft.png', [1]))
+  await screen.findByRole('img')
+  type('  保留原文  ')
+  const original = slot.value.files
+  let reject!: (error: Error) => void
+  submit.mockReturnValueOnce(new Promise<boolean>((_, fail) => { reject = fail }))
+  key('Enter')
+  expect(el.value).toBe('')
+  expect(screen.queryByRole('img')).toBeNull()
+  expect(slot.value.sending).toBe(true)
+  expect(draftFor(slot.session, false, true)).toBe(slot)
+  await act(async () => reject(Error('offline')))
+  expect(el.value).toBe('  保留原文  ')
+  expect(slot.value.files).toBe(original)
+  expect(screen.getByRole('img')).toBeTruthy()
+  key('Enter')
+  await waitFor(() => expect(slot.hasDraft).toBe(false))
+  expect(el.value).toBe('')
+  expect(screen.queryByRole('img')).toBeNull()
+})
+
 test('C01/C02 session draft preserves approval and references, recall strips wrappers, restores caret, quote replaces selection', () => {
   const { slot, type, key, el, update } = setup()
   slot.approval = 'ask'

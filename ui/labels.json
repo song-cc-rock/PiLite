@@ -1492,6 +1492,7 @@
     "至少需保留一個啟用的模型。",
     "Keep at least one model enabled."
   ],
+  "只看已启用": ["只看已啟用", "Enabled only"],
   "筛选模型": [
     "篩選模型",
     "Filter models"

@@ -5,6 +5,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 import { EditorView } from '@uiw/react-codemirror'
 import { parseLink, resolveLink } from '../ui/linkTarget'
+import config from '../client/tauri.conf.json'
 import { LinkBase } from '../ui/markdownLinks'
 import { Answer } from '../ui/chatMessages'
 import Workspace, { FilePane } from '../ui/Workspace'
@@ -88,6 +89,14 @@ test('line and column, relative paths, project boundary, inline vs explicit', ()
   expect(resolveLink(root, '', 'd:/PROJECT/src/a.md')?.relative).toBe('src/a.md')
   expect(resolveLink(root, '', '../project2/file')?.relative).toBeUndefined()
   expect(resolveLink(root, '', 'D:/project/../../outside')?.relative).toBeUndefined()
+})
+
+test('main window grants the native open_url command only for web links', () => {
+  const main = config.app.security.capabilities.find((cap) => cap.windows.includes('main'))!
+  expect(main.permissions).toContainEqual({
+    identifier: 'opener:allow-open-url',
+    allow: [{ url: 'https://*' }, { url: 'http://*' }],
+  })
 })
 
 test('HTTP(S) uses the opener, no image requests or nested links, unsafe targets inert', async () => {

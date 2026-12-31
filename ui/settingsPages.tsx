@@ -179,26 +179,24 @@ export function UsagePage({ s, patch, notify }: Editor) {
           <div className="st-overview">
             {overview.map(([label, value]) => (
               <div key={label}>
-                {value}
                 <small>{t(label!)}</small>
+                <strong>{value}</strong>
               </div>
             ))}
           </div>
         ) : (
           <p className="st-muted">{t('暂无用量记录')}</p>
         )}
+        <section className="st-activity">
         <div className="st-row">
           <h3>{t('Token 活动')}</h3>
-          <select
-            aria-label={t('年份')}
-            value={year}
-            disabled={years.length === 1}
-            onChange={(e) => setYear(+e.target.value)}
-          >
-            {years.map((y) => (
-              <option key={y}>{y}</option>
-            ))}
-          </select>
+          {years.length === 1 ? (
+            <span className="st-badge">{year}</span>
+          ) : (
+            <select aria-label={t('年份')} value={year} onChange={(e) => setYear(+e.target.value)}>
+              {years.map((y) => <option key={y}>{y}</option>)}
+            </select>
+          )}
           <span className="st-fill" />
           <Segments active={mode} select={setMode} labels={['每天', '每周', '累计总量'].map((l) => t(l))} />
         </div>
@@ -281,14 +279,16 @@ export function UsagePage({ s, patch, notify }: Editor) {
             </>
           )}
         </svg>
-        <hr />
+        </section>
         <h3>{t('用量显示')}</h3>
         <div className="st-muted" style={{ marginBottom: 8 }}>
           {t('同时控制消息下方和右上角的会话用量。输入 /session 可查看完整统计。')}
         </div>
-        {usageOptions.map(([key, label]) => (
-          <Toggle key={key} checked={s[key]} label={t(label)} change={() => patch({ [key]: !s[key] })} />
-        ))}
+        <div className="st-usage-options">
+          {usageOptions.map(([key, label]) => (
+            <Toggle key={key} checked={s[key]} label={t(label)} change={() => patch({ [key]: !s[key] })} />
+          ))}
+        </div>
       </div>
     </div>
   )

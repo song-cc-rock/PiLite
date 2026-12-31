@@ -221,9 +221,22 @@
   margin-left: auto;
   flex: none;
   width: 18px;
-  text-align: center;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--warning);
-  font: 600 11px var(--mono);
+  font: 600 11px/1 var(--mono);
+}
+.ws-label b[data-mark='•'] {
+  font-size: 0;
+}
+.ws-label b[data-mark='•']::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  border-radius: 50%;
 }
 .ws-label b:is([data-mark='A'], [data-mark='?']) {
   color: var(--success);

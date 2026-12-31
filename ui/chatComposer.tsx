@@ -80,8 +80,9 @@ export class DraftSlot {
     }
   }
   get hasDraft() {
-    const { text, files, reading } = this.value
-    return !!(text || files.length || reading || this.queue.length)
+    const { text, files, reading, sending } = this.value
+    // Keep the slot reachable across session switches until the send settles.
+    return !!(text || files.length || reading || sending || this.queue.length)
   }
   private get key() {
     return draftKey(this.session, this.welcome)
@@ -502,14 +503,16 @@ export function Composer(p: Props) {
     )
       return
     setCaret(-1)
-    slot.update({ sending: true })
+    const draft = { text, files: attachments }
+    let accepted = false
+    slot.update({ sending: true, text: '', files: [] })
     recall.current = null
     try {
-      if (await p.submit({ text, files: attachments })) slot.update({ text: '', files: [] })
+      accepted = await p.submit(draft)
     } catch (e) {
       p.error(e instanceof Error ? e.message : String(e))
     } finally {
-      slot.update({ sending: false })
+      slot.update(accepted ? { sending: false } : { ...draft, sending: false })
       if (active.current) input.current?.focus()
     }
   }

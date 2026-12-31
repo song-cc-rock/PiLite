@@ -103,27 +103,39 @@ const sliders = [
 function Appearance({ s, patch }: Editor) {
   return (
     <>
-      <h3>{t('外观')}</h3>
+      <div className="st-between st-appearance-head">
+        <h3>{t('外观')}</h3>
+        <div className="st-row">
+          <small>{t('语言')}</small>
+          <Segments
+            labels={['English', '简体中文', '繁體中文']}
+            active={['en', 'zh-CN', 'zh-TW'].indexOf(s.language)}
+            select={(i) => patch({ language: ['en', 'zh-CN', 'zh-TW'][i] })}
+          />
+        </div>
+      </div>
       <div className="st-colors">
         <button aria-pressed={s.theme === '跟随系统'} onClick={() => patch({ theme: '跟随系统' })}>
-          <i />
+          <Icon name="monitor" />
           {t('跟随系统')}
         </button>
-        {palettes.map(([name, background, color], i) => (
+        {palettes.map(([name, background, color]) => (
           <button
             key={name}
-            style={{ background, color, gridColumn: `span ${i < 10 ? 3 : 5}`, fontSize: i < 10 ? 12 : 11 }}
             aria-pressed={s.theme === name}
             onClick={() => patch({ theme: name })}
           >
+            <i style={{ background, color }} />
             {t(name)}
           </button>
         ))}
       </div>
+      <hr />
       <h3>{t('字体与排版')}</h3>
       <small style={{ marginBottom: 14 }}>
         {t('填写本机字体名，多个用逗号分隔。代码和终端使用等宽字体，终端字重由系统控制。')}
       </small>
+      <div className="st-sliders">
       {sliders.map(([key, label, reset, min, max, step, initial, font, hint, aria]) => {
         const value: number = s[key]
         const family = font && s[font].trim()
@@ -173,14 +185,6 @@ function Appearance({ s, patch }: Editor) {
           </div>
         )
       })}
-      <hr />
-      <div className="st-between">
-        {t('语言')}
-        <Segments
-          labels={['English', '简体中文', '繁體中文']}
-          active={['en', 'zh-CN', 'zh-TW'].indexOf(s.language)}
-          select={(i) => patch({ language: ['en', 'zh-CN', 'zh-TW'][i] })}
-        />
       </div>
     </>
   )
@@ -289,7 +293,7 @@ export function General(
           </button>
         ))}
       </div>
-      <div className="st-scroll" key={group}>
+      <div className="st-scroll st-general" key={group}>
         <div className="st-basics">
           {group === 0 && <Appearance {...props} />}
           {group === 1 && (
