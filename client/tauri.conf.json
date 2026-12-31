@@ -51,7 +51,7 @@
   "bundle": {
     "active": true,
     "targets": ["nsis", "dmg"],
-    "windows": { "nsis": { "installerHooks": "installer.nsh", "languages": ["English", "SimpChinese"] } },
+    "windows": { "nsis": { "installerIcon": "../assets/icon.ico", "installerHooks": "installer.nsh", "languages": ["English", "SimpChinese"] } },
     "icon": ["../assets/icon.png", "../assets/icon.icns", "../assets/icon.ico"],
     "resources": { "../dist/runtime/": "runtime/" }
   }
