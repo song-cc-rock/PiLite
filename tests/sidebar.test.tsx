@@ -78,13 +78,30 @@ test('keyboard and more menus, modifier filtering, unread and collapsed indicato
   const session = screen.getByTitle('任务运行中').closest('.session')!
   expect(session.querySelector('.side-actions')?.hasAttribute('hidden')).toBe(true)
   update({})
-  expect(session.querySelector('.side-actions')?.hasAttribute('hidden')).toBe(false)
-  fireEvent.click(screen.getAllByTitle('更多操作')[1])
+  expect(session.querySelector('.side-actions')?.hasAttribute('hidden')).toBe(true)
+  open('chat')
   click('标为已读')
   expect(screen.queryByTitle('未读')).toBeNull()
+  expect(session.querySelector('.side-actions')?.hasAttribute('hidden')).toBe(false)
+  fireEvent.click(screen.getAllByTitle('更多操作')[1])
+  key('Escape')
   fireEvent.keyDown(screen.getByTitle('chat'), { key: 'ContextMenu' })
   key('Escape')
   expect(screen.queryByRole('menu')).toBeNull()
+})
+
+test('completed unread replaces the trailing spinner and keeps hover actions hidden until read', () => {
+  const done = row('done', { unread: true, completedUnread: true })
+  const { update } = mount([done], { busy: new Set(['done']) })
+  const title = screen.getByTitle('done')
+  expect(title.nextElementSibling?.className).toBe('spin')
+  update({ busy: new Set() })
+  fireEvent.mouseEnter(title)
+  expect(title.nextElementSibling).toBe(screen.getByTitle('未读'))
+  expect(title.parentElement?.querySelector('.side-actions')?.hasAttribute('hidden')).toBe(true)
+  update({ busy: new Set(), sessions: [row('done')] })
+  expect(title.nextElementSibling?.tagName).toBe('SMALL')
+  expect(title.parentElement?.querySelector('.side-actions')?.hasAttribute('hidden')).toBe(false)
 })
 
 test('F2 editor survives running changes; Escape cancels, Enter or blur commits', () => {
@@ -108,7 +125,8 @@ test('F2 editor survives running changes; Escape cancels, Enter or blur commits'
 
 test('archive clears unread/pin, back and restoring last item leave archive view; pin also restores', () => {
   mount([row('chat', { pinned: true, unread: true })])
-  fireEvent.click(screen.getByTitle('归档'))
+  open('chat')
+  click('归档')
   open()
   click('查看已归档 · 1')
   fireEvent.click(screen.getByTitle('返回会话'))

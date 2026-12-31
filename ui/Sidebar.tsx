@@ -392,12 +392,10 @@ export default function Sidebar(p: Props) {
           } else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) actions(e, pj, s)
         }}
       >
-        {!s ? (
+        {!s && (
           <button title={t('展开或收起会话')} aria-expanded={!hidden} onClick={toggle}>
             <Icon name={hidden ? 'chevRight' : 'chevDown'} size={12} />
           </button>
-        ) : (
-          <i>{!busy && unread && <i className="unread-dot" title={signal} />}</i>
         )}
         {(s ?? pj).pinned && <Icon name="pin" size={12} />}
         {rename === id ? (
@@ -429,16 +427,16 @@ export default function Sidebar(p: Props) {
             <span>{name}</span>
           </button>
         )}
-        {!s && unread && <i className="unread-dot" title={signal} />}
-        {s &&
-          (p.pending.has(s.id) ? (
-            <small style={{ color: 'var(--warning)' }}>{t('需要输入')}</small>
-          ) : p.busy.has(s.id) ? (
-            <i className="spin" title={signal} />
-          ) : (
-            <small>{p.drafts.has(s.id) ? t('草稿') : age(s.updated)}</small>
-          ))}
-        <div className="side-actions" hidden={busy}>
+        {s && p.pending.has(s.id) ? (
+          <small style={{ color: 'var(--warning)' }}>{t('需要输入')}</small>
+        ) : busy ? (
+          <i className="spin" title={signal} />
+        ) : unread ? (
+          <i className="unread-dot" title={signal} />
+        ) : s && (
+          <small>{p.drafts.has(s.id) ? t('草稿') : age(s.updated)}</small>
+        )}
+        <div className="side-actions" hidden={busy || !!s?.unread}>
           {s ? (
             <button
               disabled={busy}

@@ -255,8 +255,10 @@ svg {
   color: var(--muted);
   margin-right: 4px;
 }
-.side-row > button:first-child,
-.side-row > i:first-child {
+.side-row.session {
+  padding-left: 20px;
+}
+.side-row.project > button:first-child {
   width: 20px;
   height: 26px;
 }
@@ -284,7 +286,7 @@ svg {
 .side-actions {
   display: none;
 }
-.side-row:is(:hover, :focus-within) .side-actions {
+.side-row:is(:hover, :focus-within) .side-actions:not([hidden]) {
   display: flex;
 }
 .side-actions button {
