@@ -94,9 +94,26 @@
   width: var(--column-width);
   margin-inline-start: calc((100cqi - var(--column-width)) / 2);
   padding: 22px 0 4px;
-  user-select: text;
   overflow-wrap: anywhere;
   font-size: var(--chat-size);
+}
+/* Keep WebKit from selecting the gutters, step headers and gaps between messages. */
+.pilite-chat .ch-scroll,
+.pilite-chat .ch-messages :is(pre, .ch-status, .ch-error, .ch-stats) {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.pilite-chat .ch-messages :is(.ch-text, code) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+/* WebKit also paints selection across block boundaries and trailing whitespace. */
+.pilite-chat .ch-scroll::selection,
+.pilite-chat .ch-scroll *::selection {
+  background: transparent;
+}
+.pilite-chat .ch-messages :is(.ch-text, code, code *)::selection {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
 }
 .pilite-chat .ch-jump {
   position: absolute;
@@ -245,7 +262,7 @@
   font-weight: var(--mono-weight, 400);
   user-select: text;
 }
-.pilite-chat .ch-md code {
+.pilite-chat .ch-md code:not(pre > code) {
   background: var(--paper);
   font-size: 0.92em;
 }

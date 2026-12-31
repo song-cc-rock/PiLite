@@ -269,13 +269,14 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
         >
           <Icon name={expanded ? 'compress' : 'expand'} />
         </button>
-        {!systemControls && !collapsed && paneToggle}
+        {!collapsed && paneToggle}
       </div>
     )
   }
   const [filter, search] = useState<string>(),
     [message, notice] = useState(''),
-    [maximized, max] = useState(false)
+    [maximized, max] = useState(false),
+    [fullscreen, setFullscreen] = useState(false)
   const report = (e: unknown) => notice(String(e))
   function toggleSidebar() {
     if (expanded) updateDock({ mode: 'split' })
@@ -315,8 +316,13 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
     }
   }, [id, tab, expanded, current.completedUnread])
   useEffect(() => {
-    if (!native || systemControls) return
-    const resize = native.onResized(() => void native.isMaximized().then(max))
+    if (!native) return
+    // macOS zoom keeps the traffic lights visible; native full screen hides them.
+    const sync = systemControls
+      ? () => void native.isFullscreen().then(setFullscreen)
+      : () => void native.isMaximized().then(max)
+    if (systemControls) sync()
+    const resize = native.onResized(sync)
     return () => {
       void resize.then((off) => off())
     }
@@ -405,11 +411,25 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
     select(next)
     if (draftText) setTimeout(() => insert(draftText), 100)
   }
+  const writes = useRef<{ busy: boolean; pending?: Settings }>({ busy: false })
   async function save(next: Settings) {
-    await invoke('save_settings', { settings: next })
-    apply(next)
+    // Translations read the document language during render.
+    document.documentElement.lang = next.language
     set(next)
-    settings(undefined)
+    // Serialize writes and coalesce rapid slider/input changes even after the panel closes.
+    const queue = writes.current
+    queue.pending = next
+    if (queue.busy) return
+    queue.busy = true
+    try {
+      while (queue.pending) {
+        const snapshot = queue.pending
+        queue.pending = undefined
+        await invoke('save_settings', { settings: snapshot }).catch(report)
+      }
+    } finally {
+      queue.busy = false
+    }
   }
   useEffect(() => {
     function locate(e: Event) {
@@ -459,7 +479,7 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
       e.preventDefault()
     }
     function config(e: Event) {
-      void save({ ...s, ...(e as CustomEvent).detail }).catch(report)
+      void save({ ...s, ...(e as CustomEvent).detail })
     }
     function clone(e: Event) {
       const { source, title, draft, side } = (e as CustomEvent).detail
@@ -576,9 +596,8 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
           searching={filter !== undefined}
           toggleSearch={() => (filter === undefined ? openSearch() : search(undefined))}
           newTask={() => start()}
-          terminalVisible={terminal && !collapsed}
-          toggleTerminal={() => (terminal && !collapsed ? updateDock({ mode: 'hidden' }) : showTerminal())}
-          paneToggle={path && paneToggle}
+          fullscreen={fullscreen}
+          paneToggle={collapsed && paneToggle}
         >
           <ProjectPicker
             toolbar
@@ -812,12 +831,8 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
           root={root}
           settings={s}
           initialTab={tab}
-          onPreview={apply}
-          onSave={(next) => void save(next).catch(report)}
-          onClose={() => {
-            apply(s)
-            settings(undefined)
-          }}
+          onSave={save}
+          onClose={() => settings(undefined)}
         />
       )}
       {message && (

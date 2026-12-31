@@ -151,7 +151,7 @@ function Appearance({ s, patch }: Editor) {
               value={value}
               onChange={(e) => patch({ [key]: e.target.valueAsNumber })}
               style={{
-                background: `linear-gradient(to right,var(--accent) ${((value - min) / (max - min)) * 100}%,var(--paper) 0)`,
+                background: `linear-gradient(to right,var(--accent-control) ${((value - min) / (max - min)) * 100}%,var(--paper) 0)`,
               }}
             />
           </div>
@@ -273,14 +273,14 @@ function Storage({ s, patch, notify }: Editor) {
   )
 }
 export function General(
-  props: Editor & { original: Settings; group: number; changeGroup: (i: number) => void },
+  props: Editor & { group: number; changeGroup: (i: number) => void },
 ) {
   const { s, patch, group, changeGroup } = props
   const toggle = (key: string, label: string, disabled = false) => (
     <Toggle label={t(label)} checked={s[key]} disabled={disabled} change={() => patch({ [key]: !s[key] })} />
   )
   const pair = (key: string, label: string, a: string, b: string, tips?: string[]) => (
-    <div className="st-between">
+    <div className="st-between st-pair">
       {t(label)}
       <Segments labels={[t(a), t(b)]} tips={tips} active={+s[key]} select={(i) => patch({ [key]: !!i })} />
     </div>
@@ -328,14 +328,13 @@ export function General(
                 '补充到当前任务的上下文',
                 '在当前任务结束后送达',
               ])}
-              <hr />
               {pair('filesTab', '侧边栏文件浏览器', '会话下方', '单独标签页')}
             </>
           )}
           {group === 2 && <Storage {...props} />}
           {group === 3 && (
             <>
-              <b>{toggle('notifications', '桌面通知')}</b>
+              <h3>{toggle('notifications', '桌面通知')}</h3>
               <small>{t('PiLite 在后台时，任务栏图标也会亮起。')}</small>
               {toggle('notifyComplete', '任务完成', !s.notifications)}
               {toggle('notifyInput', '需要输入', !s.notifications)}
@@ -353,9 +352,9 @@ export function General(
               {buttons('tools', tools)}
               {buttons('webTools', web)}
               <small>{t('搜索词会发送给 FreeSerp。网页获取会直接访问公开网址。')}</small>
-              {toggle('usePowerShell', '使用 PowerShell 替代 Bash')}
+              {navigator.platform.startsWith('Win') && toggle('usePowerShell', '使用 PowerShell 替代 Bash')}
               <hr />
-              <b>{toggle('systemProxy', '网络代理')}</b>
+              <h3>{toggle('systemProxy', '网络代理')}</h3>
               <input
                 className="st-mono"
                 id="st-proxy"

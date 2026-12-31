@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState, type ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, SquarePen, SquareTerminal } from 'lucide-react'
+import { ChevronLeft, ChevronRight, SquarePen } from 'lucide-react'
 import { Icon } from './Icon'
 import { t } from './i18n'
 import type { Session } from './types'
@@ -13,8 +13,7 @@ type Props = {
   searching: boolean
   toggleSearch: () => void
   newTask: () => void
-  terminalVisible: boolean
-  toggleTerminal: () => void
+  fullscreen: boolean
   paneToggle: ReactNode
   children: ReactNode
 }
@@ -52,7 +51,7 @@ export function MacToolbar(p: Props) {
   const title = p.current.title || t('新任务')
   return (
     <header className="mac-toolbar" data-tauri-drag-region>
-      <div className="mac-leading" data-tauri-drag-region data-sidebar={sidebar} style={{ width: p.sideWidth }}>
+      <div className="mac-leading" data-tauri-drag-region data-sidebar={sidebar} data-fullscreen={p.fullscreen} style={{ width: p.sideWidth }}>
         <button
           aria-label={t('显示或隐藏侧栏 (Ctrl+B)').replace('Ctrl+', 'Cmd+')}
           aria-expanded={sidebar}
@@ -60,13 +59,6 @@ export function MacToolbar(p: Props) {
         >
           <Icon name="panel" />
         </button>
-        <Navigation sessions={p.sessions} current={p.current} select={p.select} />
-      </div>
-      <div className="mac-context" data-tauri-drag-region>
-        {p.children}
-        <span className="mac-session" data-tip={title} data-tauri-drag-region>{title}</span>
-      </div>
-      <div className="mac-actions" data-tauri-drag-region>
         <button
           data-session-search
           aria-expanded={p.searching}
@@ -78,13 +70,13 @@ export function MacToolbar(p: Props) {
         <button aria-label={t('新建任务 (Ctrl+N)').replace('Ctrl+', 'Cmd+')} onClick={p.newTask}>
           <SquarePen />
         </button>
-        {p.current.root && (
-          <button aria-label={t('终端')} aria-pressed={p.terminalVisible} onClick={p.toggleTerminal}>
-            <SquareTerminal />
-          </button>
-        )}
-        {p.paneToggle}
+        <Navigation sessions={p.sessions} current={p.current} select={p.select} />
       </div>
+      <div className="mac-context" data-tauri-drag-region>
+        {p.children}
+        <span className="mac-session" data-tip={title} data-tauri-drag-region>{title}</span>
+      </div>
+      {p.paneToggle}
     </header>
   )
 }

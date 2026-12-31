@@ -4,7 +4,7 @@ import { Icon } from './Icon'
 import { t } from './i18n'
 import { General } from './settingsGeneral'
 import { AgentsPage, defaultAgents, validateAgents } from './settingsAgents'
-import { AboutPage, McpPage, UsagePage, versionInfo } from './settingsPages'
+import { AboutPage, McpPage, UsagePage } from './settingsPages'
 import { ModelsPage, type ModelEditor } from './settingsModels'
 import { PluginsPage, SkillsPage } from './settingsPackages'
 import './settings.css'
@@ -62,11 +62,11 @@ export const defaultSettings: Settings = {
   plugins: [],
 }
 const tabs = [
-  ['general', 'settings', '常规', '主题和强调色即时预览，字体与排版保存后生效。'],
+  ['general', 'settings', '常规', ''],
   ['models', 'chip', '模型', ''],
   ['usage', 'activity', '用量', '按本地日期汇总 PiLite 各项目的用量，包含缓存读取和写入。'],
   ['skills', 'layers', '技能', '技能开关自动保存，重新打开 Pi 会话后生效。'],
-  ['agents', 'bot', '子代理', '保存后下次请求生效。子代理继承主会话的工具限制和审批规则，独立消耗 Token。'],
+  ['agents', 'bot', '子代理', '下次请求生效。子代理继承主会话的工具限制和审批规则，独立消耗 Token。'],
   ['plugins', 'plug', '插件', '插件更改自动保存，下次连接生效。第三方扩展可执行本地代码，请仅安装可信来源。'],
   ['mcp', 'server', 'MCP', '界面预览 · 此版本不会执行操作或更改配置。'],
   ['about', 'info', '关于', ''],
@@ -76,7 +76,6 @@ type Props = {
   initialTab: string
   onSave: (settings: Settings) => void
   onClose: () => void
-  onPreview: (settings: Settings) => void
   root: string
 }
 function validProxy(proxy: string) {
@@ -88,79 +87,49 @@ function validProxy(proxy: string) {
     return false
   }
 }
-export default function SettingsPanel({ settings, initialTab, onSave, onClose, onPreview, root }: Props) {
+export default function SettingsPanel({ settings, initialTab, onSave, onClose, root }: Props) {
   const [s, set] = useState<Settings>(() => ({ ...defaultSettings, ...settings }))
   const [tab, setTab] = useState(tabs.some((x) => x[0] === initialTab) ? initialTab : 'general')
   const [group, setGroup] = useState(0)
   const [message, notify] = useState('')
   const [visited, setVisited] = useState([tab])
   const models = useRef<ModelEditor>(null)
-  const modelsChanged = useRef(false)
-  const [automatic, setAutomatic] = useState<Partial<Settings>>({})
-  const hint = tab === 'general' && group ? '' : tabs.find((x) => x[0] === tab)![3]
+  const accepted = useRef(s)
+  const hint = tabs.find((x) => x[0] === tab)![3]
   function changeTab(next: string) {
     setTab(next)
     notify('')
     if (!visited.includes(next)) setVisited([...visited, next])
   }
-  function patch(changes: Partial<Settings>) {
+  function patch(changes: Partial<Settings>, modelChange = false) {
+    // Keep incomplete input editable without leaking it into unrelated saves.
     set((prev) => ({ ...prev, ...changes }))
-    if ('theme' in changes || 'accent' in changes || 'customAccent' in changes) {
-      const { theme, accent, customAccent } = { ...s, ...changes }
-      onPreview({ ...settings, theme, accent, customAccent })
-    }
-  }
-  function autoSave(changes: Partial<Settings>) {
-    setAutomatic((prev) => ({ ...prev, ...changes }))
-    patch(changes)
-  }
-  function persist(next: Settings) {
-    try {
-      if (modelsChanged.current) models.current?.applyTo(next)
-    } catch (e) {
-      changeTab('models')
-      notify((e as Error).message)
-      return
-    }
-    onSave(next)
-  }
-  function close() {
-    onPreview(settings)
-    if (Object.keys(automatic).length) persist(structuredClone({ ...settings, ...automatic }))
-    else onClose()
-  }
-  function save() {
-    const next = structuredClone(s)
+    const next = { ...accepted.current, ...changes }
     next.face = next.face.trim()
     next.mono = next.mono.trim()
     next.proxyUrl = next.proxyUrl.trim()
-    if (!validProxy(next.proxyUrl)) {
-      changeTab('general')
-      setGroup(4)
-      patch({ systemProxy: true })
-      notify(t('请填写 HTTP 或 HTTPS 代理地址，不含账号、密码、路径或参数。'))
-      requestAnimationFrame(() => document.getElementById('st-proxy')?.focus())
-      return
-    }
     try {
-      validateAgents(next.subagents, root)
+      if ('proxyUrl' in changes && !validProxy(next.proxyUrl))
+        throw Error(t('请填写 HTTP 或 HTTPS 代理地址，不含账号、密码、路径或参数。'))
+      if (changes.subagents) {
+        next.subagents = structuredClone(changes.subagents)
+        validateAgents(next.subagents, root)
+      }
+      if (modelChange) {
+        next.windows = { ...next.windows }
+        models.current?.applyTo(next)
+        set((prev) => ({ ...prev, defaultProvider: next.defaultProvider, defaultModel: next.defaultModel }))
+      }
     } catch (e) {
-      changeTab('agents')
       notify((e as Error).message)
       return
     }
-    persist(next)
-  }
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(versionInfo)
-      notify(t('已复制'))
-    } catch {
-      notify(t('剪贴板正忙，请重试。'))
-    }
+    notify('')
+    accepted.current = next
+    onSave(next)
   }
   const editor = { s, patch, notify }
-  const packages = { s, patch: autoSave, notify, root }
+  const packages = { ...editor, root }
   const modelIds =
     models.current?.modelIds() ??
     s.providers
@@ -170,7 +139,6 @@ export default function SettingsPanel({ settings, initialTab, onSave, onClose, o
     general: (
       <General
         {...editor}
-        original={settings}
         group={group}
         changeGroup={(i) => {
           setGroup(i)
@@ -182,10 +150,7 @@ export default function SettingsPanel({ settings, initialTab, onSave, onClose, o
       <ModelsPage
         {...editor}
         ref={models}
-        patch={(changes) => {
-          modelsChanged.current = true
-          autoSave(changes)
-        }}
+        patch={(changes) => patch(changes, true)}
       />
     ),
     usage: <UsagePage {...editor} />,
@@ -202,7 +167,7 @@ export default function SettingsPanel({ settings, initialTab, onSave, onClose, o
       onKeyDown={(e) => {
         e.stopPropagation()
         // With base-select, Escape bubbles from the active option before the picker closes.
-        if (e.key === 'Escape' && !(e.target instanceof HTMLOptionElement)) close()
+        if (e.key === 'Escape' && !(e.target instanceof HTMLOptionElement)) onClose()
       }}
     >
       <div role="dialog" aria-modal="true" aria-label={t('设置')} className="st-panel">
@@ -222,33 +187,16 @@ export default function SettingsPanel({ settings, initialTab, onSave, onClose, o
               </button>
             ))}
           </div>
-          <button aria-label={t('关闭设置')} onClick={close}>
+          <button aria-label={t('关闭设置')} onClick={onClose}>
             <Icon name="close" size={14} />
           </button>
         </div>
+        {(message || hint) && <div className="st-status" role="status">{message || t(hint)}</div>}
         {visited.map((id) => (
           <div className="st-page" key={id} hidden={id !== tab} role="tabpanel">
             {pages[id]}
           </div>
         ))}
-        {(tab !== 'models' || message) && (
-          <div className="st-footer">
-            <span role="status" className="st-fill">
-              {message || t(hint)}
-            </span>
-            {['general', 'usage', 'agents'].includes(tab) && (
-              <button className="st-primary" onClick={save}>
-                {t('保存')}
-              </button>
-            )}
-            {tab === 'about' && (
-              <button className="st-quiet" onClick={copy}>
-                <Icon name="copy" size={14} />
-                {t('复制版本信息')}
-              </button>
-            )}
-          </div>
-        )}
       </div>
     </div>
   )

@@ -13,15 +13,38 @@ function panel(tab = 'general') {
   const save = vi.fn(), close = vi.fn()
   const providers = [{ id: 'anthropic', name: 'Anthropic', api: 'api_key', endpoint: 'anthropic', apiKey: 'old', models: [] }]
   render(<SettingsPanel settings={{ ...defaultSettings, providers, defaultProvider: 'anthropic' }}
-    initialTab={tab} onClose={close} onSave={save} onPreview={vi.fn()} root="" />)
+    initialTab={tab} onClose={close} onSave={save} root="" />)
   return { save, close }
 }
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 beforeEach(() => { document.documentElement.lang = 'zh-CN' })
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   vi.resetAllMocks()
   localStorage.clear()
+})
+
+test.each(['MacIntel', 'Win32'])('PowerShell toggle is Windows-only (%s)', (platform) => {
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
+  const { save } = panel()
+  click('工具与网络')
+  const toggle = screen.queryByRole('switch', { name: '使用 PowerShell 替代 Bash' })
+  expect(!!toggle).toBe(platform === 'Win32')
+  if (toggle) {
+    fireEvent.click(toggle)
+    expect(save.mock.lastCall![0].usePowerShell).toBe(true)
+  }
+})
+
+test('invalid proxy input stays local when other settings change', () => {
+  const { save } = panel()
+  click('工具与网络')
+  const proxy = screen.getByLabelText('代理地址')
+  fireEvent.change(proxy, { target: { value: 'http://' } })
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('switch', { name: '网络代理' }))
+  expect(save.mock.lastCall![0]).toMatchObject({ systemProxy: false, proxyUrl: '' })
 })
 
 test('storage measures on demand, serializes clears and refreshes usage without saving settings', async () => {
@@ -51,7 +74,7 @@ test('storage measures on demand, serializes clears and refreshes usage without 
   expect(save).not.toHaveBeenCalled()
 })
 
-test('models have one inline Save, closing persists accepted changes but not drafts or other unsaved tabs', async () => {
+test('settings save immediately while model credentials require inline confirmation', async () => {
   vi.mocked(invoke).mockResolvedValue(catalog)
   const { save } = panel()
   click('对话')
@@ -61,17 +84,19 @@ test('models have one inline Save, closing persists accepted changes but not dra
   expect(document.querySelector('.st-footer')).toBeNull()
   const input = screen.getByLabelText('API 密钥')
   fireEvent.change(input, { target: { value: 'new' } })
+  expect(save.mock.lastCall![0]).toMatchObject({ manualCompaction: true, providers: [{ apiKey: 'old' }] })
   click('保存')
-  expect(save).not.toHaveBeenCalled()
+  expect(save.mock.lastCall![0].providers[0].apiKey).toBe('new')
   fireEvent.change(input, { target: { value: 'unsubmitted' } })
   localStorage.setItem('pilite.chat.defaultModel', 'anthropic/one')
   fireEvent.click(screen.getByRole('switch', { name: '启用 one' }))
   fireEvent.change(screen.getByLabelText('上下文窗口 · two'), { target: { value: '4096' } })
-  click('关闭设置')
-  expect(save).toHaveBeenCalledOnce()
-  expect(save.mock.calls[0][0]).toMatchObject({
-    providers: [{ apiKey: 'new' }], disabled: ['anthropic/one'], windows: { 'anthropic/two': 4096 }, manualCompaction: false,
+  expect(save.mock.lastCall![0]).toMatchObject({
+    providers: [{ apiKey: 'new' }], disabled: ['anthropic/one'], windows: { 'anthropic/two': 4096 }, manualCompaction: true,
   })
+  save.mockClear()
+  click('关闭设置')
+  expect(save).not.toHaveBeenCalled()
   expect(localStorage.getItem('pilite.chat.defaultModel')).toBeNull()
 })
 

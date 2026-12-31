@@ -47,15 +47,14 @@ function panel(settings: Settings = defaultSettings, initialTab = 'plugins') {
       initialTab={initialTab}
       root={root}
       onClose={vi.fn()}
-      onPreview={vi.fn()}
       onSave={save}
     />,
   )
   return () => {
     fireEvent.click(button('关闭设置'))
-    expect(save).toHaveBeenCalledTimes(1)
+    expect(save).toHaveBeenCalled()
     view.unmount()
-    return JSON.parse(JSON.stringify(save.mock.calls[0][0])) as Settings
+    return JSON.parse(JSON.stringify(save.mock.lastCall![0])) as Settings
   }
 }
 

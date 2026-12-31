@@ -151,8 +151,7 @@ svg {
 /* macOS places its real window buttons over the leading 84 pt of this row. */
 .mac-toolbar,
 .mac-leading,
-.mac-context,
-.mac-actions {
+.mac-context {
   display: flex;
   align-items: center;
 }
@@ -172,21 +171,29 @@ svg {
   background: var(--paper);
   border-right: 1px solid var(--line);
 }
-.mac-leading > button:first-child {
-  margin-right: auto;
+.mac-leading[data-fullscreen='true'] {
+  padding-left: 9px;
 }
-.mac-leading[data-sidebar='false'] > button:first-child {
-  margin-right: 12px;
+.mac-leading > button:nth-last-child(2) {
+  margin-left: auto;
 }
-.mac-actions {
-  gap: 3px;
+.mac-leading[data-sidebar='false'] > button:nth-last-child(2) {
+  margin-left: 12px;
 }
-.mac-toolbar :is(.mac-leading, .mac-context, .mac-actions) > button {
+.mac-toolbar .mac-context > button,
+.mac-toolbar > .pane-toggle {
   height: 30px;
   min-width: 30px;
   border-radius: 8px;
 }
-.mac-toolbar :is(.mac-leading, .mac-actions) > button svg {
+.mac-leading > button {
+  flex: 0 1 30px;
+  min-width: 24px;
+  height: 30px;
+  border-radius: 8px;
+}
+.mac-leading > button svg,
+.mac-toolbar > .pane-toggle svg {
   width: 16px;
   height: 16px;
   stroke-width: 1.75;
@@ -194,7 +201,7 @@ svg {
 .mac-toolbar button:disabled {
   opacity: .3;
 }
-.mac-toolbar .mac-actions button:is([aria-expanded='true'], [aria-pressed='true']) {
+.mac-leading [data-session-search][aria-expanded='true'] {
   color: var(--ink);
   background: var(--selected);
 }

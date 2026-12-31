@@ -239,7 +239,7 @@ fn tools(cmd: &mut Command, settings: &Value, root: &str) {
         .filter_map(Value::as_str)
     {
         let name = match name {
-            "bash" if settings["usePowerShell"] == true => "powershell",
+            "bash" if cfg!(windows) && settings["usePowerShell"] == true => "powershell",
             "read" | "edit" | "write" | "grep" | "find" | "ls" | "bash" | "web_search"
             | "web_fetch" => name,
             _ => continue,

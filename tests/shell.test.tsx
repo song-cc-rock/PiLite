@@ -63,7 +63,10 @@ test('macOS 原生窗口按钮保留标题栏拖拽区，Windows 仍显示自绘
   const { container, rerender } = render(<App initial={defaultSettings} systemControls={mac.decorations} />)
   const toolbar = container.querySelector<HTMLElement>('.mac-toolbar[data-tauri-drag-region]')!
   expect(container.querySelector('.titlebar, .side-head, .crumbs')).toBeNull()
-  expect(toolbar.querySelector('.mac-leading[data-tauri-drag-region]')).not.toBeNull()
+  const leading = toolbar.querySelector<HTMLElement>('.mac-leading[data-tauri-drag-region]')!
+  expect(within(leading).getAllByRole('button').slice(0, 3).map((b) => b.getAttribute('aria-label'))).toEqual([
+    '显示或隐藏侧栏 (Cmd+B)', '搜索会话 (Cmd+K)', '新建任务 (Cmd+N)',
+  ])
   fireEvent.click(within(toolbar).getByLabelText('显示或隐藏侧栏 (Cmd+B)'))
   expect(container.querySelector('aside')!.hidden).toBe(true)
   fireEvent.click(within(toolbar).getByLabelText('搜索会话 (Cmd+K)'))
@@ -171,7 +174,7 @@ test('首次打开终端和文本文件时才加载相应模块', async () => {
   fireEvent.click(screen.getByLabelText('关闭 终端'))
   expect(screen.queryByText('终端 A')).toBeNull()
 })
-test('预览区放大、收起和恢复不关闭标签或终端，关闭最后一个标签退出放大', async () => {
+test.each([false, true])('预览区放大、收起和恢复不关闭标签或终端，关闭最后一个标签退出放大 (systemControls=%s)', async (systemControls) => {
   const { App } = await import('../ui/main')
   vi.mocked(invoke).mockImplementation(async (_, args: any) => {
     if (args?.request?.op === 'list') return [{ path: 'a.ts', dir: false }]
@@ -179,15 +182,17 @@ test('预览区放大、收起和恢复不关闭标签或终端，关闭最后�
     return null
   })
   localStorage.setItem('projects', JSON.stringify([{ root: 'A' }]))
-  const { container } = render(<App initial={defaultSettings} />)
+  const { container } = render(<App initial={defaultSettings} systemControls={systemControls} />)
   const pane = container.querySelector<HTMLElement>('.document-host')!
   const chat = container.querySelector('main')!
   const side = container.querySelector('aside')!
   const expand = () => fireEvent.click(screen.getByLabelText('切换放大'))
   const toggle = () => fireEvent.click(screen.getByLabelText('切换文件面板'))
-  fireEvent.click(screen.getByText('选择项目'))
+  fireEvent.click(container.querySelector('.mac-project') ?? screen.getByText('选择项目'))
   fireEvent.click(container.querySelector('.picker [data-tip="A"]')!)
   fireEvent.click(await screen.findByLabelText('打开终端'))
+  expect(container.querySelector('.mac-toolbar [aria-label="终端"]')).toBeNull()
+  expect(screen.getByLabelText('切换放大').nextElementSibling).toBe(screen.getByLabelText('切换文件面板'))
   const terminal = await screen.findByText('终端 A')
   expand()
   expect(side.hidden && chat.hidden).toBe(true)
@@ -195,7 +200,7 @@ test('预览区放大、收起和恢复不关闭标签或终端，关闭最后�
   toggle()
   expect(pane.hidden).toBe(true)
   expect(side.hidden || chat.hidden).toBe(false)
-  expect(chat.querySelector('.pane-toggle')).not.toBeNull()
+  expect(container.querySelector(systemControls ? '.mac-toolbar .pane-toggle' : 'main .pane-toggle')).not.toBeNull()
   fireEvent.keyDown(window, { key: '`', ctrlKey: true })
   expect(pane.hidden).toBe(false)
   expect(screen.getByText('终端 A')).toBe(terminal)
@@ -218,7 +223,7 @@ test('预览区放大、收起和恢复不关闭标签或终端，关闭最后�
   expect(screen.queryByLabelText('切换文件面板')).toBeNull()
 })
 
-test('welcome, settings theme preview and discard, navigation and search', async () => {
+test('welcome, settings theme persists on close, navigation and search', async () => {
   const { App } = await import('../ui/main')
   render(<App initial={defaultSettings} />)
   expect(screen.getByText('选择项目')).toBeTruthy()
@@ -228,8 +233,9 @@ test('welcome, settings theme preview and discard, navigation and search', async
   expect(document.documentElement.style.getPropertyValue('--surface')).toBe('#1A1A1A')
   for (const label of ['对话', '存储与清理', '通知与提示', '工具与网络'])
     fireEvent.click(screen.getByText(label))
+  expect(screen.queryByText('保存')).toBeNull()
   fireEvent.click(screen.getByLabelText('关闭设置'))
-  expect(document.documentElement.style.getPropertyValue('--surface')).toBe('#FFFFFF')
+  expect(document.documentElement.style.getPropertyValue('--surface')).toBe('#1A1A1A')
   fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
   expect(screen.getByPlaceholderText('搜索会话')).toBeTruthy()
   fireEvent.keyDown(window, { key: 'Escape' })
@@ -252,32 +258,42 @@ test('theme cards retain all palettes and expose the current extra theme when co
   expect(themes.getByRole('button', { name: '高对比深色', current: true })).toBeTruthy()
   fireEvent.click(themes.getByText('PiLite White'))
   expect(document.documentElement.style.getPropertyValue('--surface')).toBe('#FFFFFF')
-  fireEvent.click(screen.getByText('保存'))
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  expect(invoke).toHaveBeenCalledWith('save_settings', { settings: expect.objectContaining({ theme: '浅色' }) })
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('save_settings', { settings: expect.objectContaining({ theme: '浅色' }) }))
 })
 
-test('accent previews compose with theme changes, discard together and save valid custom colors only', async () => {
+test('accent and theme persist on Escape and save valid custom colors only', async () => {
   const { App } = await import('../ui/main')
   render(<App initial={defaultSettings} />)
   const css = (key: string) => document.documentElement.style.getPropertyValue('--' + key)
-  const choose = (value: string) => fireEvent.change(screen.getByLabelText('强调色'), { target: { value } })
+  const choose = (name: string) => {
+    fireEvent.click(screen.getByLabelText('强调色'))
+    fireEvent.click(screen.getByRole('option', { name }))
+  }
   fireEvent.click(screen.getByText('设置'))
-  choose('yellow')
+  fireEvent.click(screen.getByLabelText('强调色'))
+  const menu = screen.getByRole('listbox')
+  expect(menu.querySelectorAll('.st-swatch')).toHaveLength(9)
+  expect(within(menu).getByRole('option', { name: '默认', selected: true })).toBe(document.activeElement)
+  fireEvent.keyDown(menu, { key: 'Escape' })
+  expect(screen.queryByRole('listbox')).toBeNull()
+  choose('黄色')
   expect(css('accent-fill')).toBe('#F4BE23')
-  expect(css('on-accent')).toBe('black')
+  expect(css('accent-control')).toBe('#F4BE23')
+  expect(css('on-accent')).toBe('#312607')
   fireEvent.click(screen.getByText('PiLite Dark'))
   expect(css('accent-fill')).toBe('#F4BE23')
-  choose('default')
+  choose('默认')
   expect(css('accent')).toBe('#A4C2F4')
-  choose('purple')
+  choose('紫色')
   expect(css('surface')).toBe('#1A1A1A')
   fireEvent.keyDown(screen.getByLabelText('强调色'), { key: 'Escape' })
-  expect(css('accent')).toBe('#245BCE')
-  expect(css('surface')).toBe('#FFFFFF')
-  expect(invoke).not.toHaveBeenCalledWith('save_settings', expect.anything())
+  expect(css('surface')).toBe('#1A1A1A')
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('save_settings', {
+    settings: expect.objectContaining({ accent: 'purple', theme: '深色' }),
+  }))
   fireEvent.click(screen.getByText('设置'))
-  choose('custom')
+  choose('自定义')
   const input = screen.getByLabelText('十六进制颜色')
   fireEvent.change(input, { target: { value: '900fee' } })
   expect(css('accent-fill')).toBe('#900FEE')
@@ -286,11 +302,10 @@ test('accent previews compose with theme changes, discard together and save vali
   fireEvent.blur(input)
   expect((input as HTMLInputElement).value).toBe('#900FEE')
   fireEvent.change(screen.getByLabelText('自定义强调色'), { target: { value: '#fff000' } })
-  fireEvent.click(screen.getByText('保存'))
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  expect(invoke).toHaveBeenCalledWith('save_settings', {
-    settings: expect.objectContaining({ accent: 'custom', customAccent: '#FFF000', theme: '跟随系统' }),
-  })
+  fireEvent.click(screen.getByLabelText('关闭设置'))
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('save_settings', {
+    settings: expect.objectContaining({ accent: 'custom', customAccent: '#FFF000', theme: '深色' }),
+  }))
   fireEvent.click(screen.getByText('设置'))
   expect((screen.getByLabelText('十六进制颜色') as HTMLInputElement).value).toBe('#FFF000')
 })
@@ -337,11 +352,10 @@ test('manual compaction is opt-in and saved independently of automatic compactio
   const toggle = openChatSettings()
   expect(toggle.getAttribute('aria-checked')).toBe('false')
   fireEvent.click(toggle)
-  fireEvent.click(screen.getByText('保存'))
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(invoke).toHaveBeenCalledWith('save_settings', {
     settings: expect.objectContaining({ manualCompaction: true, autoCompaction: true }),
   })
+  fireEvent.click(screen.getByLabelText('关闭设置'))
   expect(openChatSettings().getAttribute('aria-checked')).toBe('true')
 })
 

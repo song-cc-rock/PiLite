@@ -2,6 +2,7 @@ import { linkComponents, linkTransform } from './markdownLinks'
 import { memo, useState, type ReactNode } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import gfm from 'remark-gfm'
+import type { Root, Element } from 'hast'
 import hljs from 'highlight.js/lib/common'
 import powershell from 'highlight.js/lib/languages/powershell'
 import { Icon } from './Icon'
@@ -199,12 +200,26 @@ const CodeBlock = memo(function CodeBlock({ source, language }: { source: string
   }
   return (
     <div className="ch-code">
-      {html === undefined ? <pre>{source}</pre> : <pre dangerouslySetInnerHTML={{ __html: html }} />}
+      <pre>{html === undefined ? <code>{source}</code> : <code dangerouslySetInnerHTML={{ __html: html }} />}</pre>
       <Copy plain text={source} />
     </div>
   )
 })
 const plugins = [gfm]
+// Only inline text runs participate in selection, never the full-width Markdown blocks.
+// Leave code nodes intact for syntax highlighting and inline file links.
+function textRuns(node: Root | Element) {
+  for (const [index, child] of node.children.entries()) {
+    if (child.type === 'element') {
+      if (child.tagName !== 'pre' && child.tagName !== 'code') textRuns(child)
+    } else if (child.type === 'text' && child.value.trim()) {
+      node.children[index] = {
+        type: 'element', tagName: 'span', properties: { className: ['ch-text'] }, children: [child],
+      }
+    }
+  }
+}
+const rehypePlugins = [() => textRuns]
 // Stable renderer identities preserve horizontal scroll and copy state across stream chunks.
 function markdownComponents(streaming: boolean): Components {
   return {
@@ -239,6 +254,7 @@ export const Answer = memo(function Answer({
     <div className="ch-md">
       <Markdown
         remarkPlugins={plugins}
+        rehypePlugins={rehypePlugins}
         urlTransform={linkTransform}
         components={streaming ? liveComponents : finalComponents}
       >
@@ -249,7 +265,8 @@ export const Answer = memo(function Answer({
 })
 // Only interpret fences in prompts. Paths, HTML and other Markdown stay literal.
 const UserText = memo(function UserText({ text }: { text: string }) {
-  if (!text.includes('```') && !text.includes('~~~')) return <div>{text}</div>
+  const plain = <div><span className="ch-text">{text}</span></div>
+  if (!text.includes('```') && !text.includes('~~~')) return plain
   const lines = text.split(/\r?\n/)
   const blocks: ReactNode[] = []
   let start = 0, fence = ''
@@ -261,7 +278,7 @@ const UserText = memo(function UserText({ text }: { text: string }) {
       if (from === to) return
     }
     const body = lines.slice(from, to).join('\n')
-    blocks.push(fence ? <pre key={from}><code>{body}</code></pre> : <div key={from}>{body}</div>)
+    blocks.push(fence ? <pre key={from}><code>{body}</code></pre> : <div key={from}><span className="ch-text">{body}</span></div>)
   }
   for (const [i, line] of lines.entries()) {
     const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
@@ -274,7 +291,7 @@ const UserText = memo(function UserText({ text }: { text: string }) {
     fence = fence ? '' : marker
     start = i + 1
   }
-  if (!start) return <div>{text}</div>
+  if (!start) return plain
   append(start, lines.length)
   return <div className="ch-user-text">{blocks}</div>
 })
@@ -583,7 +600,7 @@ export const Transcript = memo(function Transcript({
     } else if (m.role === 'hint')
       rows.push(
         <div key={i} className="ch-status">
-          {m.text}
+          <span className="ch-text">{m.text}</span>
         </div>,
       )
     else {
@@ -611,7 +628,7 @@ export const Transcript = memo(function Transcript({
         flush()
         rows.push(
           <div className="ch-error" key={'error' + i}>
-            {m.error}
+            <span className="ch-text">{m.error}</span>
           </div>,
         )
       }

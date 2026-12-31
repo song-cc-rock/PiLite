@@ -27,28 +27,42 @@ function contrast(a: number, b: number) {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
 }
 
-// Keep the chosen fill verbatim. Text, focus rings and small icons need their
-// own readable shade, especially for yellow on white or black on dark themes.
+function mix(from: number[], to: number[], amount: number) {
+  return from.map((v, i) => Math.round(v + (to[i] - v) * amount))
+}
+function hex(color: number[]) {
+  return '#' + color.map((v) => v.toString(16).padStart(2, '0')).join('')
+}
+
+// Keep the swatch exact, but give text, solid buttons and control outlines
+// separate contrast targets so a pale accent doesn't turn every control brown.
 export function accentColors([surface, ink, , , base, paper]: string[], override?: string) {
   const fill = override || base
   const color = rgb(fill), light = luminance(color)
   const backgrounds = [surface, paper].map((hex) => luminance(rgb(hex)))
   const ratio = (l: number) => Math.min(...backgrounds.map((bg) => contrast(l, bg)))
-  let accent = fill
-  if (override) {
-    const target = rgb(ink)
-    const minimum = ink === '#FFFFFF' || ink === '#000000' ? 7 : 5.5
-    let shade = color
-    for (let i = 1; i <= 20 && ratio(luminance(shade)) < minimum; i++) {
-      shade = color.map((v, j) => Math.round(v + (target[j] - v) * i / 20))
+  const target = rgb(ink)
+  function shade(minimum: number) {
+    if (ratio(light) >= minimum) return fill
+    for (let i = 1; i < 40; i++) {
+      const candidate = mix(color, target, i / 40)
+      if (ratio(luminance(candidate)) >= minimum) return hex(candidate)
     }
-    if (shade !== color) accent = '#' + shade.map((v) => v.toString(16).padStart(2, '0')).join('')
+    return ink
   }
+  const accent = override ? shade(ink === '#FFFFFF' || ink === '#000000' ? 7 : 5.5) : fill
+  const edge = shade(3)
+  const darkText = contrast(light, 0) > contrast(light, 1)
+  const foreground = darkText ? '#000000' : '#FFFFFF'
+  const tinted = mix(rgb(foreground), color, darkText ? 0.2 : 0.05)
+  const selected = mix(target, color, 0.15)
   return {
     accent,
     'theme-accent': base,
     'accent-fill': fill,
-    'on-accent': contrast(light, 1) > contrast(light, 0) ? 'white' : 'black',
-    'accent-edge': ratio(light) < 3 ? accent : 'transparent',
+    'on-accent': contrast(light, luminance(tinted)) >= 4.5 ? hex(tinted) : foreground,
+    'accent-selected': ratio(light) < 3 && ratio(luminance(selected)) >= 5.5 ? hex(selected) : accent,
+    'accent-control': shade(1.4),
+    'accent-edge': edge === fill ? 'transparent' : edge,
   }
 }

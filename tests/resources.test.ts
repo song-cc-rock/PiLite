@@ -34,9 +34,10 @@ test('accent overrides keep text and controls legible on every palette', () => {
     for (const fill of [...accents.map(([, , hex]) => hex).filter(Boolean), '#FFFFFF', '#000000', p[0]]) {
       const colors = accentColors(p, fill)
       expect(colors['accent-fill']).toBe(fill)
-      expect(contrast(luminance(fill), colors['on-accent'] === 'black' ? 0 : 1)).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(luminance(fill), luminance(colors['on-accent']))).toBeGreaterThanOrEqual(4.5)
       for (const bg of [p[0], p[5]]) {
         expect(contrast(luminance(colors.accent), luminance(bg))).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(luminance(colors['accent-selected']), luminance(bg))).toBeGreaterThanOrEqual(4.5)
       }
     }
   }

@@ -1,4 +1,4 @@
-import { type CSSProperties, useId, useState } from 'react'
+import { type CSSProperties, useId, useLayoutEffect, useRef, useState } from 'react'
 import { accents, accentOverride, validColor } from './accent'
 import { Check, ChevronDown } from 'lucide-react'
 import { t } from './i18n'
@@ -93,7 +93,25 @@ export function AccentPicker({ s, patch }: Pick<Editor, 's' | 'patch'>) {
   const id = useId()
   const [draft, setDraft] = useState<string>()
   const custom = validColor(s.customAccent) ? s.customAccent : '#245BCE'
-  const selected = accentOverride(s) ? s.accent : 'default'
+  const selected = accents.find(([key]) => key === (accentOverride(s) ? s.accent : 'default'))!
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!open) return
+    const menu = list.current!
+    menu.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus()
+    menu.scrollIntoView?.({ block: 'nearest' })
+    function dismiss(e: PointerEvent) {
+      if (!menu.parentElement?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    return () => document.removeEventListener('pointerdown', dismiss)
+  }, [open])
+  function close() {
+    setOpen(false)
+    trigger.current?.focus()
+  }
   return (
     <div className="st-between st-accent">
       <div>
@@ -101,7 +119,7 @@ export function AccentPicker({ s, patch }: Pick<Editor, 's' | 'patch'>) {
         <small>{t('用于按钮、选中项和高亮提示。默认使用主题配色。')}</small>
       </div>
       <div className="st-row">
-        {selected === 'custom' && (
+        {selected[0] === 'custom' && (
           <div className="st-custom-color">
             <input
               type="color"
@@ -125,25 +143,55 @@ export function AccentPicker({ s, patch }: Pick<Editor, 's' | 'patch'>) {
             />
           </div>
         )}
-        <div className="st-accent-select">
-          <select
+        <div className="st-accent-select" onBlur={(e) => {
+          if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false)
+        }}>
+          <button
             id={id}
-            value={selected}
-            onChange={(e) => {
-              const accent = e.target.value
-              patch(accent === 'custom' ? { accent, customAccent: custom } : { accent })
+            ref={trigger}
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            aria-controls={open ? id + '-list' : undefined}
+            onClick={() => setOpen(!open)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault()
+                setOpen(true)
+              }
             }}
           >
-            {accents.map(([key, label, color]) => (
-              <option
-                key={key}
-                value={key}
-                style={{ '--swatch': color || (key === 'custom' ? custom : 'var(--theme-accent)') } as CSSProperties}
-              >
-                {t(label)}
-              </option>
-            ))}
-          </select>
+            <span className="st-swatch" />{t(selected[1])}<ChevronDown size={14} />
+          </button>
+          {open && (
+            <div ref={list} id={id + '-list'} role="listbox" aria-label={t('强调色')}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.stopPropagation()
+                  close()
+                  return
+                }
+                const items = Array.from(e.currentTarget.querySelectorAll('button'))
+                const index = items.indexOf(document.activeElement as HTMLButtonElement)
+                const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: items.length - 1 }[e.key]
+                if (next === undefined) return
+                e.preventDefault()
+                items[(next + items.length) % items.length].focus()
+              }}
+            >
+              {accents.map(([accent, label, color]) => (
+                <button key={accent} role="option" tabIndex={-1} aria-selected={accent === selected[0]}
+                  onClick={() => {
+                    patch(accent === 'custom' ? { accent, customAccent: custom } : { accent })
+                    close()
+                  }}
+                >
+                  <span className="st-swatch" style={{ background: color || (accent === 'custom' ? custom : 'var(--theme-accent)') }} />
+                  {t(label)}
+                  {accent === selected[0] && <Check size={15} />}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

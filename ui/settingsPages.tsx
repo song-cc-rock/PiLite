@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { openPath, openUrl } from '@tauri-apps/plugin-opener'
 import { t } from './i18n'
+import { Icon } from './Icon'
 import { Segments, Toggle, type Editor } from './settingsGeneral'
 
 const repo = 'https://github.com/song-cc-rock/PiLite'
@@ -16,6 +17,14 @@ const runtime = 'Tauri 2 · ' + (navigator.userAgent.match(/(?:Edg|Chrome)\/[^ ]
 export const versionInfo = `PiLite ${version} (${buildInfo})\n${platform}\n${runtime}`
 export function AboutPage({ notify, s }: Editor) {
   const path = s.configDirectory || ''
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(versionInfo)
+      notify(t('已复制'))
+    } catch {
+      notify(t('剪贴板正忙，请重试。'))
+    }
+  }
   const link = (label: string, suffix: string, title?: string) => (
     <button data-tip={title} onClick={() => openUrl(repo + suffix).catch(() => notify(t('无法打开链接')))}>
       {label}
@@ -33,6 +42,10 @@ export function AboutPage({ notify, s }: Editor) {
             </div>
             {t('基于 Pi 的极简 AI 编程客户端')}
           </div>
+          <button className="st-quiet" onClick={copy}>
+            <Icon name="copy" size={14} />
+            {t('复制版本信息')}
+          </button>
         </div>
         <div className="st-about-info">
           <span>{t('构建')}</span>
