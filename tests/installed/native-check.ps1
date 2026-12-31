@@ -26,9 +26,14 @@ function Find-ItemByName([string]$label) {
   $all | Select-Object -First 60 | ForEach-Object { Write-Host $_.Current.ControlType.ProgrammaticName $_.Current.Name }
   throw "Not found: $label"
 }
+function Invoke-Button([string]$label) {
+  $button = Find-ItemByName $label
+  $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
 function Keys([string]$text) {
-  if ([NativeQA]::GetForegroundWindow() -ne $hwnd) {
+  for ($i = 0; $i -lt 10 -and [NativeQA]::GetForegroundWindow() -ne $hwnd; $i++) {
     [void][NativeQA]::SetForegroundWindow($hwnd)
+    $editor.SetFocus()
     Start-Sleep -Milliseconds 300
   }
   if ([NativeQA]::GetForegroundWindow() -ne $hwnd) { throw 'PiLite not foreground' }
@@ -45,10 +50,10 @@ $settings = -join [char[]](0x8bbe,0x7f6e)
 [void](Find-ItemByName $settings)
 if (!$HistoryOnly) {
 Capture 'welcome'
-Keys '^,'
-$button = Find-ItemByName $save
+Invoke-Button $settings
+[void](Find-ItemByName $save)
 Capture 'settings'
-$button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+Invoke-Button $save
 Start-Sleep -Milliseconds 800
 $editor = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Edit))
 if (!$editor) { throw 'Missing chat editor after saving settings' }
@@ -57,14 +62,14 @@ Keys 'Offline QA'
 Keys '{ENTER}'
 [void](Find-ItemByName 'PiLite QA response')
 Capture 'chat'
-Keys '^n'
+Invoke-Button (-join [char[]](0x65b0,0x5efa))
+$response = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,'PiLite QA response')
+$until = [DateTime]::UtcNow.AddSeconds(10)
+while ($root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$response)) {
+  if ([DateTime]::UtcNow -ge $until) { throw 'New session did not open' }
+  Start-Sleep -Milliseconds 200
 }
-$previous = Find-ItemByName 'Offline QA'
-while ($previous -and !$previous.Current.IsKeyboardFocusable) {
-  $previous = [System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($previous)
 }
-if (!$previous) { throw 'Cannot focus history' }
-$previous.SetFocus()
-Keys '{ENTER}'
+Invoke-Button 'Offline QA'
 [void](Find-ItemByName 'PiLite QA response')
 if ($HistoryOnly) { Capture 'restored-history' } else { Capture 'history' }
