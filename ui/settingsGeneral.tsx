@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { RotateCcw } from 'lucide-react'
 import { Icon } from './Icon'
 import { t } from './i18n'
+import { ThemeCards } from './settingsThemes'
 import type { Settings } from './types'
 
 export type Editor = {
@@ -18,21 +19,6 @@ const categories = [
   ['folder', '存储与清理'],
   ['lightbulb', '通知与提示'],
   ['terminal', '工具与网络'],
-]
-const palettes = [
-  ['浅色', '#FFFFFF', '#245BCE'],
-  ['雾青', '#F4F8F7', '#1E6559'],
-  ['丁香', '#F8F6FC', '#6A43A8'],
-  ['暖沙', '#FAF6EE', '#7A4F10'],
-  ['蔷薇', '#FCF7F8', '#914360'],
-  ['深色', '#1A1A1A', '#A4C2F4'],
-  ['松夜', '#19201F', '#ACCCB7'],
-  ['暮紫', '#1E1A24', '#CDB4F0'],
-  ['余烬', '#1F1A16', '#E8B27A'],
-  ['岩蓝', '#161B26', '#8CCFE0'],
-  ['高对比浅色', '#FFFFFF', '#0034A0'],
-  ['高对比深色', '#000000', '#FFD60A'],
-  ['Zenburn', '#3F3F3F', '#F0DFAF'],
 ]
 export function Toggle({
   label,
@@ -115,22 +101,7 @@ function Appearance({ s, patch }: Editor) {
           />
         </div>
       </div>
-      <div className="st-colors">
-        <button aria-pressed={s.theme === '跟随系统'} onClick={() => patch({ theme: '跟随系统' })}>
-          <Icon name="monitor" />
-          {t('跟随系统')}
-        </button>
-        {palettes.map(([name, background, color]) => (
-          <button
-            key={name}
-            aria-pressed={s.theme === name}
-            onClick={() => patch({ theme: name })}
-          >
-            <i style={{ background, color }} />
-            {t(name)}
-          </button>
-        ))}
-      </div>
+      <ThemeCards s={s} patch={patch} />
       <hr />
       <h3>{t('字体与排版')}</h3>
       <small style={{ marginBottom: 14 }}>
