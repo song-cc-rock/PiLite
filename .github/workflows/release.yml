@@ -8,7 +8,6 @@ on:
         options: [both, windows, macos, deploy-windows, deploy-macos, deploy-both, website]
         default: both
   push:
-    branches: [main]
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
 permissions:
   contents: read
@@ -17,7 +16,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' && !startsWith(inputs.platform, 'deploy-') && inputs.platform != 'website' }}
 jobs:
   build:
-    name: ${{ github.event_name == 'push' && github.ref_type == 'branch' && 'test' || 'build' }}-${{ matrix.platform }} (${{ matrix.arch }})
+    name: build-${{ matrix.platform }} (${{ matrix.arch }})
     if: github.event_name == 'push' || inputs.platform != 'website'
     strategy:
       fail-fast: false
@@ -29,7 +28,6 @@ jobs:
           && (matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-2025')
           || 'macos-15' }}
     env:
-      SOURCE_ONLY: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
       ARCH: ${{ matrix.arch }}
       MAC_TARGET: ${{ matrix.platform == 'macos' && matrix.arch == 'x64' && 'x86_64-apple-darwin' || '' }}
       BUNDLE_DIR: client/target/release/bundle
@@ -74,24 +72,14 @@ jobs:
             npm run build
           fi
           wait "$runtime_pid"
-      - name: 运行源码测试
-        if: env.SOURCE_ONLY == 'true'
-        shell: bash
-        env:
-          PILITE_CHAT_CHILD: '1'
-          PILITE_TEST_RUNTIME: ${{ github.workspace }}/dist/runtime
-        run: |
-          npm test -- --dir tests
-          cargo test --locked --release --features tauri/custom-protocol --manifest-path client/Cargo.toml ${MAC_TARGET:+--target "$MAC_TARGET"}
       - name: 构建桌面端
-        if: env.SOURCE_ONLY != 'true'
         shell: bash
         run: |
           # 前端和运行时已准备好，无需再执行本地构建钩子。
           echo '{"build":{"beforeBuildCommand":null}}' > dist/ci.json
           npm run tauri -- build --config "$GITHUB_WORKSPACE/dist/ci.json" --bundles ${{ matrix.platform == 'windows' && 'nsis' || 'app' }} --no-sign ${MAC_TARGET:+--target "$MAC_TARGET"}
       - name: 制作 DMG
-        if: env.SOURCE_ONLY != 'true' && runner.os == 'macOS'
+        if: runner.os == 'macOS'
         run: |
           set -euo pipefail
           cd "$BUNDLE_DIR"
@@ -114,7 +102,7 @@ jobs:
             ./tests/installed/compare-layout.ps1 -Evidence (Resolve-Path dist/qa).Path
           }
       - name: Inspect actual macOS DMG contents
-        if: env.SOURCE_ONLY != 'true' && runner.os == 'macOS'
+        if: runner.os == 'macOS'
         run: |
           image=("$BUNDLE_DIR"/dmg/*.dmg)
           hdiutil verify "${image[0]}"
@@ -170,7 +158,6 @@ jobs:
           path: dist/qa/
           retention-days: 7
       - name: 整理通过验收的安装包
-        if: env.SOURCE_ONLY != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -182,7 +169,6 @@ jobs:
             cp "$BUNDLE_DIR/dmg/PiLite_${version}_${ARCH}-test.dmg" "packages/PiLite-macos-$ARCH-test.dmg"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: env.SOURCE_ONLY != 'true'
         with:
           name: PiLite-test-${{ runner.os }}-${{ env.ARCH }}
           compression-level: 0

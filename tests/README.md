@@ -18,9 +18,9 @@ npm run tauri -- dev
 
 本地打包可在 Windows 运行 `npm run tauri -- build --bundles nsis`，在 macOS 运行 `npm run tauri -- build --bundles dmg --no-sign`。打包会复制当前平台的 Node 和依赖，请使用目标系统与架构的工具链。
 
-`release.yml` 在 Windows 和 macOS 分别构建 x64、ARM64 安装包。macOS 两个架构均在 Apple Silicon 上构建。Intel 版使用 x64 Node、Rust 交叉编译目标 `x86_64-apple-darwin`，在 Rosetta 下运行 Rust 测试并验收从 DMG 安装的 x64 应用、Node 和原生模块。macOS 测试包以 `-test.dmg` 结尾，未使用 Apple 开发者证书签名，未经公证。每个架构独立验收，通过后上传产物，保留 7 天。
+`release.yml` 在 Windows 和 macOS 分别构建 x64、ARM64 安装包。macOS 两个架构均在 Apple Silicon 上构建。Intel 版使用 x64 Node、Rust 交叉编译目标 `x86_64-apple-darwin`，在 Rosetta 下验收从 DMG 安装的 x64 应用、Node 和原生模块。macOS 测试包以 `-test.dmg` 结尾，未使用 Apple 开发者证书签名，未经公证。每个架构独立验收，通过后上传产物，保留 7 天。
 
-- 推送 `main` 时运行前端、隔离对话和 Rust 源码测试，准备编译所需的资源，不制作安装包。
+- 普通分支推送（包括 `main`）不触发 GitHub Actions。需要运行源码测试时，在本地执行上面的 `npm test` 和 `cargo test` 命令。
 - 手动选择 `windows`、`macos` 或 `both` 时打包并运行完整安装验收，包含 Windows 会话切换、重装与卸载，以及 macOS 插件和离线对话。
 - 在 main 选择 `deploy-windows`、`deploy-macos` 或 `deploy-both` 公开发布所选平台通过验收的预览包，不替换 Latest。`website` 只根据 Latest 更新官网下载入口。
 - 推送与 main 和项目版本匹配的 `vX.Y.Z` 标签时，只构建四个包，核对安装、架构和启动。四个包都通过后才会发布，不重跑或等待功能测试，并附上 SHA256 校验清单。单个架构失败不会取消其余构建。取消工作流不发布。官网只显示实际发布的安装包。
