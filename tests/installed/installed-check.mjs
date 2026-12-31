@@ -33,7 +33,19 @@ for (const path of [exe, join(dir, 'client', 'runtime', 'node.exe')]) {
   assert.equal(pe.readUInt16LE(pe.readUInt32LE(0x3c) + 4), process.arch === 'arm64' ? 0xaa64 : 0x8664, path)
 }
 if (process.argv.includes('--install-only')) {
-  console.log('安装完成，PiLite 和内置 Node 架构正确', process.arch)
+  const runtime = join(dir, 'client', 'runtime')
+  execFileSync(join(runtime, 'node.exe'), ['--check', join(runtime, 'session.mjs')])
+  const app = spawn(exe, [], { cwd: dir, env: { ...process.env, PI_OFFLINE: '1' } })
+  const sessions = join(dir, 'client', 'data', 'sessions')
+  try {
+    for (let i = 0; i < 60 && app.exitCode === null && !existsSync(sessions); i++) await delay(500)
+    assert(existsSync(sessions), '安装后未完成初始化')
+    await delay(1000)
+    assert.equal(app.exitCode, null, '安装后进程意外退出')
+    console.log('安装、架构和启动检查通过', process.arch)
+  } finally {
+    app.kill()
+  }
   process.exit(0)
 }
 execFileSync(join(dir, 'client', 'runtime', 'node.exe'), [join(import.meta.dirname, 'plugin-check.mjs')], {

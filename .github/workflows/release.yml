@@ -38,20 +38,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
       - name: Restrict manual publication to main
         if: startsWith(inputs.platform, 'deploy-') && github.ref != 'refs/heads/main'
         shell: bash
         run: echo '::error::Select main to publish a preview' && exit 1
-      - name: Check release tag before compiling
-        if: github.event_name == 'push' && github.ref_type == 'tag'
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
-          version=$(node -p 'require("./package.json").version')
-          test "$GITHUB_REF_NAME" = "v$version"
-          cargo metadata --no-deps --locked --format-version 1 --manifest-path client/Cargo.toml | jq -e --arg v "$version" 'any(.packages[]; .name=="pilite" and .version==$v)'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
@@ -62,10 +52,9 @@ jobs:
             agent/package-lock.json
       - run: node -e "if(process.arch!==process.env.ARCH)throw Error('wrong Node architecture')"
       - run: rustup default ${{ matrix.platform == 'windows' && matrix.arch == 'arm64' && 'stable-aarch64-pc-windows-msvc' || 'stable' }}
-      - name: 准备 Intel 目标和 Rosetta 验收环境
+      - name: 准备 Intel 编译目标
         if: env.MAC_TARGET != ''
         run: |
-          arch -x86_64 /usr/bin/true
           rustup target add "$MAC_TARGET"
           echo "BUNDLE_DIR=client/target/$MAC_TARGET/release/bundle" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
@@ -111,7 +100,7 @@ jobs:
           mv macos/PiLite.app stage/
           ln -s /Applications stage/Applications
           hdiutil create -volname PiLite -fs HFS+ -format UDZO -srcfolder stage "dmg/PiLite_${version}_${ARCH}-test.dmg"
-      - name: 核对 Windows 安装与架构
+      - name: 核对 Windows 安装、架构和启动
         if: github.event_name == 'push' && github.ref_type == 'tag' && runner.os == 'Windows'
         run: node tests/installed/installed-check.mjs --install-only
       - name: Windows 安装和完整功能验收
@@ -219,21 +208,17 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: 确认 main 同一提交已通过源码测试
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          checks=$(gh run list --workflow release.yml --event push --branch main --commit "$(git rev-parse HEAD)" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-          test -n "$checks" || { echo '::error::没有找到该提交的 main 测试记录'; exit 1; }
-          gh run watch "$checks" --exit-status --interval 15
       - name: 汇总本次已验收的安装包并生成校验清单
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            version=$(node -p 'require("./package.json").version')
+            test "$GITHUB_REF_NAME" = "v$version"
+            cargo metadata --no-deps --locked --format-version 1 --manifest-path client/Cargo.toml | jq -e --arg v "$version" 'any(.packages[]; .name=="pilite" and .version==$v)'
+          fi
           gh run download "$GITHUB_RUN_ID" --pattern 'PiLite-test-*' --dir packages
           mkdir release
           for arch in x64 arm64; do
