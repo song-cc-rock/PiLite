@@ -3,7 +3,7 @@ import { strict as assert } from 'node:assert'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -102,7 +102,7 @@ try {
   assert(downloaded)
   assert.equal(installed.Version, meta.version)
   assert.equal(installed.Name, meta.name)
-  assert(installed.Root.startsWith(slot))
+  assert.equal(realpathSync(installed.Root), join(realpathSync(slot), 'npm', 'node_modules', meta.name))
   assert.equal(installed.Extensions.length, 1)
   assert(existsSync(installed.Extensions[0]))
   const global = { ...installed, Enabled: true, Id: '1'.repeat(32) }

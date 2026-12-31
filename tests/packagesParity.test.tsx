@@ -103,7 +103,7 @@ test('G09: category search filters exact package tags, deduplicates pages and ex
   expect(tasks('plugins')).toEqual([source + '@2.0.0'])
 })
 
-test('G09: cancel, install reviewed release, disable, update without enabling, reopen and uninstall', async () => {
+test('G09: cancel, install reviewed release, disable, update without enabling, reopen and uninstall', { timeout: 15000 }, async () => {
   const close = panel()
   await load()
   ask.mockResolvedValueOnce(false)

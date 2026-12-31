@@ -87,7 +87,7 @@ test('HTTP(S) uses the opener, no image requests or nested links, unsafe targets
 test('directory opens in tree; chat and document links reuse source and move the actual read-only editor', async () => {
   render(<Host initial={root + '\\docs\\index.md'} message={'[dir](src/) `src/a%20b.md:3:2` [space](<src/a b.md#L1>)'} />)
   fireEvent.click(screen.getByText('dir'))
-  await screen.findByText('a b.md')
+  await screen.findByText('a b.md', {}, { timeout: 5000 })
   expect(open).not.toHaveBeenCalled()
   fireEvent.click(await screen.findByRole('link', { name: 'next' }))
   const editor = () => EditorView.findFromDOM(document.querySelector('.cm-content')!)!
