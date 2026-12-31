@@ -8,13 +8,19 @@ A minimalist AI coding client, built on [pi-agent-core](https://github.com/earen
 
 [![PiLite website](assets/website.svg)](https://song-cc-rock.github.io/PiLite/?lang=en)
 
-## Workspace overview
+## Interface overview
 
-Chat about your code, inspect tool calls, edit files, and switch Git worktrees in one window. Expand a tool call in the conversation to see its details without leaving the chat.
+### Workspace
 
-![PiLite showing recent chats, the project file tree, and a conversation about publishing a release](assets/pilite-overview.png)
+![PiLite workspace showing recent chats, changed files, and tool calls for a release](assets/pilite-overview.png)
 
-## Token usage: PiLite vs. Codex Desktop
+> Chat about your code, inspect tool calls, edit files, and switch Git worktrees in one window. Click a tool call in the conversation to see its details.
+
+### Settings
+
+![PiLite settings for language, theme, fonts, and chat width](assets/pilite-setting.png)
+
+## PiLite vs. Codex Desktop
 
 | Client | Input (incl. cached) | Cached input | Output | Total |
 | --- | ---: | ---: | ---: | ---: |
@@ -27,12 +33,9 @@ PiLite used **22,731 fewer tokens (88.6%)** than Codex Desktop on this first tur
 
 ## Get started
 
-1. **Install PiLite.** [Download the x64 or ARM64 build](https://github.com/song-cc-rock/PiLite/releases/latest) for your operating system and processor. The macOS builds are for testing only. They are not signed with an Apple Developer ID or notarized.
+1. **Install PiLite.** [Download the x64 or ARM64 installer](https://github.com/song-cc-rock/PiLite/releases/latest) for your operating system and processor.
 2. **Connect a provider.** If you don’t have a model configured, open **Settings → Models → Add provider**. Authorize a subscription such as ChatGPT (Codex) in your browser, or enter an API key and a custom endpoint if needed.
-3. **Choose models.** Enable the models you want and save. Each provider’s list shows enabled models first, with newer versions first within each family.
-4. **Start a chat.** Send a message or open a project you trust and ask “What changed on this branch?” Type `@` to reference a file or `/` to browse commands.
-
-> **Upgrading?** PiLite does not automatically migrate conversations from the legacy app.
+3. **Start a chat.** Choose a model and send a message, or open a project you trust and ask “What changed on this branch?” Type `@` to reference a file or `/` to browse commands.
 
 ## Run from source
 
