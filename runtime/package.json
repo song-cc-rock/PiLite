@@ -7,8 +7,5 @@
     "html-to-text": "10.0.1",
     "ipaddr.js": "2.5.0",
     "undici": "8.12.4"
-  },
-  "devDependencies": {
-    "@esbuild/win32-x64": "0.28.2"
   }
 }
