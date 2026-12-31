@@ -6,17 +6,20 @@
 
 ## 0.3.0 候选版证据（不是整项通过）
 
-Windows 本地 `cargo test --locked --manifest-path src-tauri/Cargo.toml` 18 项通过，1 项专供隔离 CI 环境的测试凭据初始化跳过；使用候选包内的 Node，设置 `PILITE_CHAT_CHILD=1` 和 `PILITE_TEST_RUNTIME` 后 `npm test` 57/57。以下仅列已覆盖部分，其余步骤和平台仍需验证。
+Windows 本地 `cargo test --locked --manifest-path src-tauri/Cargo.toml` 21 项通过，1 项专供隔离 CI 环境的测试凭据初始化跳过；使用候选包内的 Node，设置 `PILITE_CHAT_CHILD=1` 和 `PILITE_TEST_RUNTIME` 后 `npm test` 72 项通过，另 6 项联网授权测试单独执行。以下仅列已覆盖部分，其余步骤和平台仍需验证。
 
 | 用例 | 证据 | 尚需检查 |
 |---|---|---|
 | A05–A06、G01–G02 | `tests/shell.test.tsx`、`tests/resources.test.ts`，主题预览及取消、搜索、静态翻译、图标、13 色板 | 安装后界面、快捷键与真实 DPI |
 | B01–B05、B09 | `tests/sidebar.test.tsx`、`storage.rs`，未读、折叠、键盘、批量归档删除保护、会话复制冲突 | 系统回收站、重启后切换根目录 |
+| B09–B10 | `storage.rs`、`tests/retention.test.tsx`，切换及重置、离线目录、冲突与中断恢复；7/30/90 天、索引与文件双时间、未读和草稿保护、午夜重试 | 真实系统回收站与用户卷移除 |
 | C01–C07 | `tests/chatComposer.test.tsx`、`tests/chatRuntime.test.ts`，输入法事件、补全、图片与文本限制、命令、附件 RPC | 真实输入法、文件对话框和截图粘贴 |
 | D01–D08 | `tests/chatRuntime.test.ts`，真实 Node 与模拟 SSE；审批、后台流式、重连恢复、队首失败还原、停止屏障、迟到 RPC、队列模式读回 | 真实提供商、真实断网重连及长期后台任务 |
 | E02、E03、E06 | `tests/chatParity.test.tsx`，Markdown、代码复制与滚动、跨轮工具 ID、遮蔽内容、费用和压缩 | 实际模型计费、原生窗口交互 |
+| G03 | `PILITE_LIVE_OAUTH=all npx vitest run tests/oauth.live.test.mjs`（显式联网），OpenAI/Anthropic/Copilot/Kimi 启动后取消，端口冲突与强制终止，共 6 项；未提交授权码 | 真实账号授权、刷新及推理 |
 | G04 | `tests/providerParity.test.ts`，禁止跨地址沿用密钥或请求头、重复名称、控制字符、非法协议 | 系统凭据丢失、真实账号续期 |
 | G08–G09 | `scripts/plugin-check.mjs`，从空 PATH 环境通过临时回环仓库安装固定版本、禁止安装脚本，发现本地技能、项目覆盖、工具冲突和移除 | 真实外部市场及 Git 插件、更新提示、已授权扩展执行 |
+| G08–G09 | `tests/packagesParity.test.tsx` 模拟界面及设置重开；可选 `src-tauri/runtime/node scripts/registry-check.mjs`（Windows 使用 `node.exe`）在隔离目录通过公开 npm 安装 incitaciones 0.14.0、0.14.1，核对完整性、切换活动版本、禁用和从清单移除 | 不执行下载的扩展代码；不等价于完整客户端在线操作 |
 | H02–H03 | `tests/exitGuard.test.ts`、`tests/chatRuntime.test.ts`，退出逐步取消、重复退出、停止或失败不报成功、队列完成只通知一次 | 托盘不可用、窗口隐藏、原生退出确认及子进程清理 |
 | E04–E05 | `tests/markdownLinks.test.tsx`，CodeMirror 行列定位、相对路径、协议过滤、外部文件再次选择确认 | 原生打开与系统文件管理器 |
 | F01、F04–F06、F08–F09 | `workspace.rs`，临时仓库真实 Git 变更、分支切换、工作树、未提交保护、另存冲突、无 Git 读取 | macOS、原生菜单与文件选择器 |

@@ -267,6 +267,31 @@ const history = readdirSync(sessions)
 assert(history, 'Missing recorded assistant response')
 const before = readFileSync(history)
 const installDir = join(dir, 'client')
+// Same-version maintenance exercises installer restart and preservation, not update discovery.
+await delay(1500)
+execFileSync(join(nsis, installer), ['/S', '/UPDATE', '/R', '/D=' + installDir], {
+  env: {
+    ...process.env,
+    WEBVIEW2_USER_DATA_FOLDER: profile,
+    PI_OFFLINE: '1',
+    PI_CODING_AGENT_DIR: join(dir, 'agent'),
+  },
+  timeout: 180000,
+  windowsVerbatimArguments: true,
+  stdio: 'ignore',
+})
+execFileSync(
+  'powershell.exe',
+  ['-NoProfile', '-NonInteractive', '-File', resolve('scripts/restart-check.ps1'), exe, evidence],
+  {
+    timeout: 65000,
+    stdio: 'inherit',
+  },
+)
+assert(readFileSync(config).equals(saved), 'Maintenance changed encrypted settings')
+assert(readFileSync(history).equals(before), 'Maintenance changed chat history')
+console.log('Same-version reinstall with /UPDATE /R preserved encrypted settings and history')
+await delay(1500)
 execFileSync(join(installDir, 'uninstall.exe'), ['/S', '_?=' + installDir], {
   timeout: 120000,
   windowsVerbatimArguments: true,

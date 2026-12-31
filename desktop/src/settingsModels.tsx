@@ -308,7 +308,7 @@ function Picker({
   )
 }
 type LoginStep = { type: string; event: string; url: string; code: string }
-function loginAddress(id: string, step: LoginStep) {
+export function loginAddress(id: string, step: LoginStep) {
   const url = new URL(step.url)
   if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hash) throw Error()
   const path = url.origin + url.pathname

@@ -321,32 +321,47 @@ export function App({ initial }: { initial: Settings }) {
       void resize.then((off) => off())
     }
   }, [])
-  // Run cleanup at idle, never against an active chat or an unsent draft.
-  useEffect(() => {
-    if (!native || ![7, 30, 90].includes(s.retentionDays)) return
+  // Invalidate pending file checks as soon as the active chat or its guards change.
+  useLayoutEffect(() => {
+    const days = s.retentionDays
+    if (!native || ![7, 30, 90].includes(days)) return
     let live = true
-    const timer = setTimeout(async () => {
+    let timer = setTimeout(clean, 3000)
+    async function clean() {
+      const cutoff = Date.now() - days * 86400000
+      const recycled = new Set<Session>()
       for (const item of sessions) {
         if (!live) break
         if (
+          !item.id ||
           item.pinned ||
+          item.unread ||
+          item.completedUnread ||
           connecting.has(item.id) ||
           busy.has(item.id) ||
           pending.has(item.id) ||
           drafts.has(item.id) ||
           item.id === id ||
           !Number.isFinite(item.updated) ||
-          item.updated >= Date.now() - s.retentionDays * 86400000
+          item.updated >= cutoff
         )
           continue
         try {
-          await invoke('recycle_session', { id: item.id })
-          setSessions((prev) => prev.filter((x) => x.id !== item.id))
+          const modified = await invoke<number | null>('session_modified', { id: item.id })
+          if (!live || modified === null || !Number.isFinite(modified) || modified >= cutoff) continue
+          await invoke('recycle_session', { id: item.id, expectedModified: modified })
+          recycled.add(item)
         } catch (e) {
-          report(e)
+          if (live) report(e)
         }
       }
-    }, 3000)
+      // Keep failed entries for retry, and never remove a newer version of a row.
+      if (recycled.size) setSessions((prev) => prev.filter((x) => !recycled.has(x)))
+      if (live) {
+        const midnight = new Date().setHours(24, 0, 0, 0)
+        timer = setTimeout(clean, midnight - Date.now())
+      }
+    }
     return () => {
       live = false
       clearTimeout(timer)

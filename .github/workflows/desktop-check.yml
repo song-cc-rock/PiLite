@@ -80,7 +80,28 @@ jobs:
           mountpoint=$(mktemp -d)
           hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "${image[0]}"
           trap 'hdiutil detach "$mountpoint"' EXIT
-          app="$mountpoint/PiLite.app/Contents"
+          # Copy as an ordinary user. The app must run after the read-only source is detached.
+          install="$HOME/Applications/PiLite.app"
+          test ! -e "$install"
+          mkdir -p "$HOME/Applications"
+          ditto "$mountpoint/PiLite.app" "$install"
+          hdiutil detach "$mountpoint"
+          trap - EXIT
+          app="$install/Contents"
+          echo '### macOS distribution checks (not required for unsigned candidates)' >> "$GITHUB_STEP_SUMMARY"
+          for check in signature gatekeeper notarization; do
+            case "$check" in
+              signature) cmd=(codesign --verify --deep --strict --verbose=2 "$install");;
+              gatekeeper) cmd=(spctl --assess --type execute --verbose=4 "$install");;
+              notarization) cmd=(xcrun stapler validate "$install");;
+            esac
+            if "${cmd[@]}"; then
+              echo "- $check: passed" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::warning::macOS $check did not pass; do not release this candidate"
+              echo "- $check: NOT PASSED" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
           binary="$app/MacOS/$(plutil -extract CFBundleExecutable raw -o - "$app/Info.plist")"
           file "$binary" "$app/Resources/runtime/node"
           lipo "$binary" -verify_arch arm64
@@ -91,13 +112,13 @@ jobs:
           "$node_path" --check "$app/Resources/runtime/session.mjs"
           "$node_path" scripts/plugin-check.mjs
           PILITE_CHAT_CHILD=1 PILITE_TEST_RUNTIME="$app/Resources/runtime" npm test -- tests/chatRuntime.test.ts
-          # Launch the mounted client, not a development binary. Require the
+          # Launch the installed client, not a development binary. Require the
           # WebView to invoke initialize() on first launch and the process to stay up.
           sessions="$HOME/Library/Application Support/com.songccrock.pilite.desktop/sessions"
           test ! -e "$sessions"
           PI_OFFLINE=1 "$binary" &
           pid=$!
-          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true; hdiutil detach "$mountpoint"' EXIT
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
           for i in {1..30}; do
             kill -0 "$pid"
             if test -d "$sessions"; then break; fi

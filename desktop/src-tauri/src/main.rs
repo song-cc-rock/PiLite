@@ -147,8 +147,13 @@ fn fork_session(app: AppHandle, source: String, id: String) -> Result<()> {
     write!(target, "{header}\n{entries}").map_err(err)
 }
 #[tauri::command]
-fn recycle_session(app: AppHandle, id: String) -> Result<()> {
+fn recycle_session(app: AppHandle, id: String, expected_modified: Option<u64>) -> Result<()> {
     uuid::Uuid::parse_str(&id).map_err(err)?;
+    if let Some(expected) = expected_modified {
+        if storage::session_modified(app.clone(), id.clone())? != Some(expected) {
+            return Err("会话文件已更改，请重试".into());
+        }
+    }
     let path = storage::root(&app)?
         .join("sessions")
         .join(format!("pi-{id}.jsonl"));
@@ -187,6 +192,7 @@ fn main() {
             history::activity,
             storage::choose_storage,
             storage::open_sessions,
+            storage::session_modified,
             tray::tray_menu,
             tray::enable_exit_guard,
             tray::quit,

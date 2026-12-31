@@ -218,6 +218,7 @@ export function PluginsPage({ s, root, patch, notify }: Props) {
       options: { systemProxy: s.systemProxy, proxyUrl: s.proxyUrl },
     })
   const get = async (path: string) => JSON.parse(await task('registry', path))
+  const marketQuery = section === 0 ? query.trim() : ''
   const target = project ? root : null
   const installed = all.filter((p) => same(p.Project || '', target || ''))
   const unpinned = (p: Plugin) => p.Source.startsWith('npm:') && p.Source.lastIndexOf('@') <= 4
@@ -244,13 +245,13 @@ export function PluginsPage({ s, root, patch, notify }: Props) {
         if (page === 0) setData([])
         const text =
           'keywords:pi-package ' +
-          [query.trim(), ['', 'extension', 'skill', 'prompt', 'theme'][category]].filter(Boolean).join(' ')
+          [['', 'extension', 'skill', 'prompt', 'theme'][category], marketQuery].filter(Boolean).join(' ')
         const result = await get(
           `-/v1/search?text=${encodeURIComponent(text)}&size=24&from=${page * 24}` +
             (order === 1 ? '&popularity=1&quality=0&maintenance=0' : ''),
         )
         const rows: Item[] = result.objects
-          .filter((r: any) => r.package.keywords?.includes('pi-package'))
+          .filter((r: any) => Array.isArray(r.package?.keywords) && r.package.keywords.includes('pi-package'))
           .map((r: any) => ({
             Name: r.package.name,
             Version: r.package.version,
@@ -260,7 +261,18 @@ export function PluginsPage({ s, root, patch, notify }: Props) {
             downloads: r.downloads?.monthly,
           }))
         if (signal.aborted) return
-        setData((old) => (page ? [...old, ...rows] : rows))
+        setData((old) => {
+          const previous = page ? old : []
+          const seen = new Set(previous.map((item) => item.Name))
+          const next = [...previous]
+          for (const item of rows) {
+            if (!seen.has(item.Name)) next.push(item)
+            seen.add(item.Name)
+          }
+          return next
+        })
+        const versions = Object.fromEntries(rows.map((item) => [item.Name, item.Version]))
+        setLatest((old) => ({ ...old, ...versions }))
         setMore(result.objects.length === 24 && result.total > (page + 1) * 24)
         setStatus('')
       } else {
@@ -275,7 +287,7 @@ export function PluginsPage({ s, root, patch, notify }: Props) {
           }
         }
         if (!signal.aborted) {
-          setLatest(versions)
+          setLatest((old) => ({ ...old, ...versions }))
           setStatus(t(failed ? '部分插件检查失败，请重试。' : '仅检查未锁定版本的 npm 插件。'))
         }
       }
@@ -291,7 +303,7 @@ export function PluginsPage({ s, root, patch, notify }: Props) {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [section, project, query, category, order, page, reload, all])
+  }, [section, project, marketQuery, category, order, page, reload, all])
   const confirm = (verb: string, name: string) =>
     ask(
       `${t(verb)} · ${t(project ? '项目' : '全局')}\n${name}\n${target || ''}\n\n${t('扩展可执行本地代码、访问文件和网络，不受工具审批限制。只安装和启用可信来源。')}`,
@@ -361,7 +373,7 @@ export function PluginsPage({ s, root, patch, notify }: Props) {
         <div className="st-row">
           <button disabled={busy} className="st-fill" onClick={() => setDetail(item)}>
             <b>{item.Name}</b>
-            <small>{item.Version}</small>
+            <small>{upgrade ? `${p.Version} → ${latest[p.Name]}` : item.Version}</small>
           </button>
           {!p ? (
             <button
