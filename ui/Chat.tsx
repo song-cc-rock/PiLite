@@ -354,7 +354,7 @@ function SessionChat(props: Props) {
   const v = useSyncExternalStore(chat.listen, chat.panelSnapshot),
     s = props.settings
   const scroll = useRef<HTMLDivElement>(null),
-    lastTop = useRef(0),
+    lastScroll = useRef({ top: 0, height: 0, viewport: 0, manual: false }),
     content = useRef<HTMLDivElement>(null),
     root = useRef<HTMLDivElement>(null)
   const [jump, setJump] = useState(false),
@@ -410,17 +410,28 @@ function SessionChat(props: Props) {
       document.removeEventListener('keydown', key)
     }
   }, [v.menu, selection, chat])
-  function syncScroll(el: HTMLDivElement, pin: boolean) {
-    if (pin) el.scrollTop = el.scrollHeight
-    lastTop.current = el.scrollTop
-    chat.follow = pin || el.scrollHeight - el.clientHeight - el.scrollTop < 32
+  function markScrollIntent() {
+    lastScroll.current.manual = true
+  }
+  function syncScroll(el: HTMLDivElement, force = false) {
+    const { scrollTop: top, scrollHeight: height, clientHeight: viewport } = el
+    const last = lastScroll.current
+    // Swapping a stream for tool results can briefly clamp scrollTop before the
+    // next resize. Only an upward scroll, not a layout change, breaks the pin.
+    const resized = height !== last.height || viewport !== last.viewport
+    const movedUp = top < last.top - 1 && (last.manual || !resized)
+    const pin = force || (chat.follow && !movedUp)
+    const gap = height - viewport - top
+    if (pin && gap > 1) el.scrollTop = height
+    chat.follow = pin || gap < 32
+    lastScroll.current = { top: el.scrollTop, height, viewport, manual: false }
     setJump(!chat.follow)
   }
   useLayoutEffect(() => {
     if (!props.active) return
     const el = scroll.current!
     function resize() {
-      if (el.clientHeight) syncScroll(el, chat.follow)
+      if (el.clientHeight) syncScroll(el)
     }
     const observer = new ResizeObserver(resize)
     observer.observe(el)
@@ -464,14 +475,15 @@ function SessionChat(props: Props) {
         <div
           className="ch-scroll"
           ref={scroll}
+          onWheel={(e) => { if (e.deltaY < 0) markScrollIntent() }}
+          onPointerDown={markScrollIntent}
+          onKeyDown={markScrollIntent}
           onScroll={(e) => {
             const el = e.currentTarget
             if (!props.active || !el.clientHeight) return
-            // A scroll event from our last pin can arrive after more output, before ResizeObserver.
-            // An unchanged offset isn't a user scrolling away from the bottom.
-            if (chat.follow && el.scrollTop === lastTop.current) return
-            syncScroll(el, false)
-            if (start > 0 && el.scrollTop < 16 && !v.busy) {
+            if (chat.follow && el.scrollTop === lastScroll.current.top) return
+            syncScroll(el)
+            if (!chat.follow && start > 0 && el.scrollTop < 16 && !v.busy) {
               const previous = el.scrollHeight
               setPage(Math.max(0, start - 64))
               requestAnimationFrame(() => {

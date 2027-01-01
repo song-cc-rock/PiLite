@@ -502,16 +502,22 @@ test('jump to latest keeps following when content grows before the pending scrol
   fireEvent.click(jump()!)
   expect(top).toBe(600)
 
-  // Another tool result or a taller composer can precede the browser's scroll event.
-  for (const [contentGrowth, composerGrowth] of [[100, 0], [80, 0], [0, 60]]) {
-    height += contentGrowth
+  // Replacing a stream with a tool result can briefly shrink the transcript and
+  // clamp scrollTop before the next result arrives, all before ResizeObserver.
+  for (const [shrink, growth, composerGrowth] of [[0, 100, 0], [75, 155, 0], [0.5, 90, 0], [40, 40, 60]]) {
+    height -= shrink
+    el.scrollTop = height - viewport
+    height += growth
     viewport -= composerGrowth
     fireEvent.scroll(el)
     act(resize)
     expect(top).toBe(height - viewport)
     expect(jump()).toBeNull()
   }
+  // A real upward gesture still wins if another response arrives in the same frame.
   const reading = top - 150
+  fireEvent.wheel(el, { deltaY: -150 })
+  height += 80
   el.scrollTop = reading
   fireEvent.scroll(el)
   height += 100
