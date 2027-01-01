@@ -88,7 +88,15 @@ pub fn tray_menu(app: AppHandle, labels: [String; 5], recent: Vec<Recent>) -> Re
     Ok(())
 }
 #[tauri::command]
-pub fn quit(app: AppHandle, restart_update: Option<bool>) {
+pub fn quit(app: AppHandle, restart_update: Option<bool>, uninstall: Option<String>) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    if let Some(language) = uninstall {
+        if !crate::mac_uninstall::request(&app, &language)? {
+            return Ok(());
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = uninstall;
     crate::updates::restart(&app, restart_update.unwrap_or(false));
     EXIT.store(true, Ordering::SeqCst);
     // app.exit alone only hides the window. Destroy the last window first so
@@ -99,9 +107,10 @@ pub fn quit(app: AppHandle, restart_update: Option<bool>) {
             .get_webview_window("main")
             .is_some_and(|w| w.destroy().is_ok())
     {
-        return;
+        return Ok(());
     }
-    app.exit(0)
+    app.exit(0);
+    Ok(())
 }
 #[cfg(target_os = "macos")]
 mod dock {

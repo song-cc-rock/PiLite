@@ -206,7 +206,8 @@ function Cache() {
     </>
   )
 }
-function Storage({ s, patch, notify }: Editor) {
+type StorageProps = Editor & { onUninstall?: () => Promise<void> }
+function Storage({ s, patch, notify, onUninstall }: StorageProps) {
   const base = s.defaultChatDirectory || ''
   const path = s.chatDirectory || base
   async function choose() {
@@ -217,6 +218,18 @@ function Storage({ s, patch, notify }: Editor) {
       notify('')
     } catch (err) {
       notify(String(err))
+    }
+  }
+  async function uninstall() {
+    notify('')
+    try {
+      await onUninstall?.()
+    } catch (err) {
+      const code = String(err)
+      notify(t(code === 'mac-location' ? '请从“应用程序”文件夹启动 PiLite 后再卸载。'
+        : code === 'mac-in-use' ? '请先退出其他 PiLite 实例。'
+        : code === 'mac-protected' ? '本机数据中有项目或自选目录，请保留数据或先移出这些文件。'
+        : code))
     }
   }
   async function history() {
@@ -268,11 +281,18 @@ function Storage({ s, patch, notify }: Editor) {
         {t('跳过置顶、使用中、运行中或有草稿的会话。')}
       </small>
       <Cache />
+      {onUninstall && isMac() && <>
+        <hr />
+        <div className="st-row">
+          <button className="st-quiet" onClick={() => void uninstall()}>{t('卸载 PiLite…')}</button>
+          <small>{t('默认保留数据。可在系统确认窗口中选择清理。')}</small>
+        </div>
+      </>}
     </>
   )
 }
 export function General(
-  props: Editor & { group: number; changeGroup: (i: number) => void },
+  props: StorageProps & { group: number; changeGroup: (i: number) => void },
 ) {
   const { s, patch, group, changeGroup } = props
   const toggle = (key: string, label: string, disabled = false) => (

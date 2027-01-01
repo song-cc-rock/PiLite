@@ -551,7 +551,7 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
     exitGuard(
       () => latestExitState.current(),
       ask,
-      (restartUpdate) => invoke<void>('quit', { restartUpdate }),
+      (restartUpdate, uninstall) => invoke<void>('quit', { restartUpdate, uninstall }),
     ),
   )
   const trayAction = useRef<(payload: string) => void>(() => {})
@@ -846,6 +846,7 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
             settings={s}
             initialTab={tab}
             onSave={save}
+            onUninstall={native && systemControls ? () => quit(false, s.language) : undefined}
             onClose={() => settings(undefined)}
           />
         </Suspense>

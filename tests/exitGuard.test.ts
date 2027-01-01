@@ -29,6 +29,18 @@ test('H03 duplicate quit commands share a guard and new work is checked after di
   expect(quit).not.toHaveBeenCalled()
 })
 
+test('uninstall goes through the same work guard, cannot arm an update and never persists after cancellation', async () => {
+  const quit = vi.fn(async () => {})
+  const ask = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true)
+  const attempt = exitGuard(() => all, ask, quit)
+  await attempt(false, 'zh-CN')
+  expect(quit).not.toHaveBeenCalled()
+  await attempt()
+  expect(quit).toHaveBeenLastCalledWith(false)
+  await attempt(true, 'en')
+  expect(quit).toHaveBeenLastCalledWith(false, 'en')
+})
+
 test('H03 clean exit does not prompt; failed command can be retried', async () => {
   const quit = vi.fn(async () => {}).mockRejectedValueOnce(Error('offline'))
   const ask = vi.fn(async () => false)

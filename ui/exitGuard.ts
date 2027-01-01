@@ -6,10 +6,10 @@ export type ExitState = { running: boolean; drafts: boolean; dirty: boolean }
 export function exitGuard(
   state: () => ExitState,
   ask: (question: string) => Promise<boolean>,
-  quit: (restartUpdate?: boolean) => Promise<void>,
+  quit: (restartUpdate?: boolean, uninstall?: string) => Promise<void>,
 ) {
   let checking = false
-  return async (restartUpdate = false) => {
+  return async (restartUpdate = false, uninstall?: string) => {
     if (checking) return
     checking = true
     try {
@@ -22,7 +22,7 @@ export function exitGuard(
       for (;;) {
         const current = state()
         const next = questions.find(([risk]) => current[risk] && !accepted.has(risk))
-        if (!next) return await quit(restartUpdate)
+        if (!next) return uninstall ? await quit(false, uninstall) : await quit(restartUpdate)
         if (!(await ask(t(next[1])))) return
         accepted.add(next[0])
       }

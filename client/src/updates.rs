@@ -255,6 +255,13 @@ pub fn restart(app: &AppHandle, restart: bool) {
 pub fn on_exit(app: &AppHandle) {
     let updates = app.state::<Updates>();
     let mut state = updates.0.lock().unwrap();
+    #[cfg(target_os = "macos")]
+    if crate::mac_uninstall::pending() {
+        // A deferred update must never reinstall an app the user just removed.
+        state.pending.take();
+        state.staging.take();
+        return;
+    }
     let Some(pending) = state.pending.take() else {
         // Tauri may terminate the process without dropping its managed state.
         state.staging.take();

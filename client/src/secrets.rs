@@ -8,9 +8,20 @@ use aes_gcm::{
 use std::sync::Mutex;
 const MAGIC: &[u8] = b"PiLite\x01";
 static LOCK: Mutex<()> = Mutex::new(());
+fn entry() -> Result<keyring::Entry> {
+    keyring::Entry::new("com.songccrock.pilite.desktop", "settings-v1").map_err(err)
+}
+#[cfg(target_os = "macos")]
+pub fn forget() -> Result<()> {
+    let _lock = LOCK.lock().map_err(err)?;
+    match entry()?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) => Err(err(e)),
+    }
+}
 fn cipher(create: bool) -> Result<Aes256Gcm> {
     let _lock = LOCK.lock().map_err(err)?;
-    let entry = keyring::Entry::new("com.songccrock.pilite.desktop", "settings-v1").map_err(err)?;
+    let entry = entry()?;
     let key = match entry.get_secret() {
         Ok(key) => key,
         Err(keyring::Error::NoEntry) if create => {

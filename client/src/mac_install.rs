@@ -17,7 +17,7 @@ use tempfile::{Builder, TempDir};
 
 const BUNDLE: &str = "PiLite.app";
 const BINARY: &str = "Contents/MacOS/pilite";
-const IDENTIFIER: &str = "com.songccrock.pilite.desktop";
+pub const IDENTIFIER: &str = "com.songccrock.pilite.desktop";
 
 pub fn show_error(detail: &str) {
     extern "C" {
@@ -46,7 +46,7 @@ pub fn location(app: &AppHandle) -> Result<PathBuf> {
     )
 }
 
-fn identity(dir: &Path) -> Result<(u64, u64)> {
+pub fn identity(dir: &Path) -> Result<(u64, u64)> {
     let meta = dir.symlink_metadata().map_err(err)?;
     if !meta.is_dir() || dir.canonicalize().map_err(err)? != dir {
         return Err("Invalid application directory".into());

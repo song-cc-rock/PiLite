@@ -10,11 +10,11 @@ const catalog = JSON.stringify({
   Builtins: ['one', 'two'].map((name) => ({ Id: 'anthropic/' + name, Name: name, ContextWindow: 128000 })),
   Auth: {}, Available: [], Reserved: [],
 })
-function panel(tab = 'general') {
+function panel(tab = 'general', onUninstall?: () => Promise<void>) {
   const save = vi.fn(), close = vi.fn()
   const providers = [{ id: 'anthropic', name: 'Anthropic', api: 'api_key', endpoint: 'anthropic', apiKey: 'old', models: [] }]
   render(<SettingsPanel settings={{ ...defaultSettings, providers, defaultProvider: 'anthropic' }}
-    initialTab={tab} onClose={close} onSave={save} root="" />)
+    initialTab={tab} onClose={close} onSave={save} onUninstall={onUninstall} root="" />)
   return { save, close }
 }
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
@@ -52,6 +52,21 @@ test('macOS names the actual cache and uses Finder and Trash for file actions', 
   document.documentElement.lang = 'en'
   expect(t('在资源管理器中打开')).toBe('Open in Finder')
   expect(t('移入回收站')).toBe('Move to Trash')
+})
+
+test.each(['MacIntel', 'Win32'])('only the Mac storage panel can request the native uninstall prompt (%s)', async platform => {
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
+  vi.mocked(invoke).mockResolvedValue({ temp: 0, webview: 0, partial: false })
+  const uninstall = vi.fn().mockRejectedValue('mac-location')
+  panel('general', uninstall)
+  click('存储与清理')
+  await screen.findByText('工具临时文件')
+  const button = screen.queryByRole('button', { name: '卸载 PiLite…' })
+  expect(!!button).toBe(platform === 'MacIntel')
+  if (!button) return
+  fireEvent.click(button)
+  await screen.findByText('请从“应用程序”文件夹启动 PiLite 后再卸载。')
+  expect(uninstall).toHaveBeenCalledWith()
 })
 
 test('invalid proxy input stays local when other settings change', () => {

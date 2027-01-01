@@ -418,7 +418,7 @@ fn run(root: &Path, request: Request, app: Option<&tauri::AppHandle>) -> Result<
             if path.is_empty() {
                 return Err(OUTSIDE.into());
             }
-            trash::delete(resolve(root, &path, false)?).map_err(err)?;
+            crate::recycle(&resolve(root, &path, false)?)?;
         }
     }
     Ok(Value::Null)

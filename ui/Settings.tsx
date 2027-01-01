@@ -25,6 +25,7 @@ type Props = {
   settings: Settings
   initialTab: string
   onSave: (settings: Settings) => void
+  onUninstall?: () => Promise<void>
   onClose: () => void
   root: string
 }
@@ -37,7 +38,7 @@ function validProxy(proxy: string) {
     return false
   }
 }
-export default function SettingsPanel({ settings, initialTab, onSave, onClose, root }: Props) {
+export default function SettingsPanel({ settings, initialTab, onSave, onUninstall, onClose, root }: Props) {
   const [s, set] = useState<Settings>(() => ({ ...defaultSettings, ...settings }))
   const [tab, setTab] = useState(tabs.some((x) => x[0] === initialTab) ? initialTab : 'general')
   const [group, setGroup] = useState(0)
@@ -88,6 +89,7 @@ export default function SettingsPanel({ settings, initialTab, onSave, onClose, r
     general: (
       <General
         {...editor}
+        onUninstall={onUninstall}
         group={group}
         changeGroup={(i) => {
           setGroup(i)

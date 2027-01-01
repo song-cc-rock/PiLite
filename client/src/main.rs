@@ -7,6 +7,8 @@ mod history;
 mod mac_install;
 #[cfg(target_os = "macos")]
 mod mac_proxy;
+#[cfg(target_os = "macos")]
+mod mac_uninstall;
 mod secrets;
 mod storage;
 mod terminal;
@@ -178,6 +180,18 @@ fn fork_session(app: AppHandle, source: String, id: String) -> Result<()> {
     let mut target = fs::File::create_new(dir.join(format!("pi-{id}.jsonl"))).map_err(err)?;
     write!(target, "{header}\n{entries}").map_err(err)
 }
+fn recycle(path: &std::path::Path) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        // NSFileManager does not need permission to automate Finder.
+        use trash::macos::{DeleteMethod, TrashContextExtMacos};
+        let mut context = trash::TrashContext::new();
+        context.set_delete_method(DeleteMethod::NsFileManager);
+        context.delete(path).map_err(err)
+    }
+    #[cfg(not(target_os = "macos"))]
+    trash::delete(path).map_err(err)
+}
 #[tauri::command]
 fn recycle_session(app: AppHandle, id: String, expected_modified: Option<u64>) -> Result<()> {
     uuid::Uuid::parse_str(&id).map_err(err)?;
@@ -190,7 +204,7 @@ fn recycle_session(app: AppHandle, id: String, expected_modified: Option<u64>) -
         .join("sessions")
         .join(format!("pi-{id}.jsonl"));
     if path.exists() {
-        trash::delete(path).map_err(err)?
+        recycle(&path)?
     }
     Ok(())
 }
@@ -270,5 +284,7 @@ fn main() {
         }
     });
     cache::cleanup_offline(profile.as_deref(), true);
+    #[cfg(target_os = "macos")]
+    mac_uninstall::finish();
     std::process::exit(code);
 }

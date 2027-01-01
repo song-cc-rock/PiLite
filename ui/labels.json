@@ -509,6 +509,26 @@
     "工具暫存檔",
     "Temporary tool files"
   ],
+  "卸载 PiLite…": [
+    "解除安裝 PiLite…",
+    "Uninstall PiLite…"
+  ],
+  "默认保留数据。可在系统确认窗口中选择清理。": [
+    "預設保留資料。可在系統確認視窗中選擇清理。",
+    "Data is kept by default. Choose whether to remove it in the confirmation dialog."
+  ],
+  "请从“应用程序”文件夹启动 PiLite 后再卸载。": [
+    "請從「應用程式」資料夾啟動 PiLite 後再解除安裝。",
+    "Start PiLite from the Applications folder to uninstall it."
+  ],
+  "请先退出其他 PiLite 实例。": [
+    "請先結束其他 PiLite 執行個體。",
+    "Quit other instances of PiLite first."
+  ],
+  "本机数据中有项目或自选目录，请保留数据或先移出这些文件。": [
+    "本機資料中有專案或自選目錄，請保留資料或先移出這些檔案。",
+    "A project or custom folder is inside the app data folder. Keep your data or move those files first."
+  ],
   "WebKit 缓存（估算）": [
     "WebKit 快取（估計）",
     "WebKit cache (estimated)"
