@@ -612,25 +612,13 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
         <MacToolbar
           sideWidth={visible && !expanded ? sideWidth : undefined}
           toggleSidebar={toggleSidebar}
-          sessions={rows}
-          current={current}
-          select={select}
+          title={current.title || t('新任务')}
           searching={filter !== undefined}
           toggleSearch={() => (filter === undefined ? openSearch() : search(undefined))}
           newTask={() => start()}
           fullscreen={fullscreen}
           paneToggle={collapsed && paneToggle}
-        >
-          <ProjectPicker
-            toolbar
-            projects={projects}
-            root={root}
-            select={(next) => {
-              if (root !== next) start(next)
-            }}
-            report={report}
-          />
-        </MacToolbar>
+        />
       ) : (
         <div className="titlebar" data-tauri-drag-region>
           <img width={16} height={16} src={logo} />

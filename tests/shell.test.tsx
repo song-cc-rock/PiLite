@@ -75,7 +75,9 @@ test('macOS 原生窗口按钮保留标题栏拖拽区，Windows 仍显示自绘
   expect(screen.getByPlaceholderText('搜索会话')).toBe(document.activeElement)
   fireEvent.keyDown(window, { key: 'Escape' })
   expect(screen.queryByPlaceholderText('搜索会话')).toBeNull()
-  const project = within(toolbar).getByRole('button', { name: '选择项目' })
+  expect(within(leading).getAllByRole('button')).toHaveLength(3)
+  expect(within(toolbar).queryByRole('button', { name: '选择项目' })).toBeNull()
+  const project = screen.getByRole('button', { name: '选择项目' })
   fireEvent.click(project)
   fireEvent.keyDown(screen.getByPlaceholderText('搜索项目'), { key: 'Escape' })
   expect(screen.queryByPlaceholderText('搜索项目')).toBeNull()
@@ -89,28 +91,21 @@ test('macOS 原生窗口按钮保留标题栏拖拽区，Windows 仍显示自绘
     '最小化', '最大化', '关闭',
   ])
 })
-test('macOS 会话后退和前进按访问顺序切换，新建任务清除前进记录', async () => {
+test.each([true, false])('两端只从侧栏切换会话，顶部没有历史导航和项目选择器 (%s)', async systemControls => {
   const { App } = await import('../ui/main')
   localStorage.setItem('sessions', JSON.stringify([
     { id: 'a', root: '', title: '会话甲', created: 1, updated: 2 },
     { id: 'b', root: '', title: '会话乙', created: 1, updated: 1 },
   ]))
-  const { container } = render(<App initial={defaultSettings} systemControls />)
-  const toolbar = within(container.querySelector<HTMLElement>('.mac-toolbar')!)
-  const back = toolbar.getByRole('button', { name: '后退' }) as HTMLButtonElement
-  const next = toolbar.getByRole('button', { name: '前进' }) as HTMLButtonElement
-  expect(back.disabled).toBe(true)
-  fireEvent.click(screen.getByRole('button', { name: '会话甲' }))
-  fireEvent.click(screen.getByRole('button', { name: '会话乙' }))
-  fireEvent.click(back)
-  expect(toolbar.getByText('会话甲')).toBeTruthy()
-  fireEvent.click(next)
-  expect(toolbar.getByText('会话乙')).toBeTruthy()
-  fireEvent.click(back)
-  fireEvent.click(toolbar.getByLabelText('新建任务 (⌘N)'))
-  expect(next.disabled).toBe(true)
-  fireEvent.click(back)
-  expect(toolbar.getByText('会话甲')).toBeTruthy()
+  const { container } = render(<App initial={defaultSettings} systemControls={systemControls} />)
+  const toolbar = within(container.querySelector<HTMLElement>('.mac-toolbar, .crumbs')!)
+  for (const title of ['会话甲', '会话乙']) {
+    fireEvent.click(screen.getByRole('button', { name: title }))
+    expect(toolbar.getByText(title)).toBeTruthy()
+    expect(toolbar.queryByRole('button', { name: /后退|前进|选择项目/ })).toBeNull()
+  }
+  fireEvent.keyDown(window, { key: 'n', ctrlKey: true })
+  expect(screen.getByRole('button', { name: '选择项目' }).closest('.welcome')).toBeTruthy()
 })
 test('divider drags preview the latest width once per frame and persist only on release', async () => {
   const { App } = await import('../ui/main')
@@ -215,7 +210,7 @@ test.each([false, true])('预览区放大、收起和恢复不关闭标签或终
   const side = container.querySelector('aside')!
   const expand = () => fireEvent.click(screen.getByLabelText('切换放大'))
   const toggle = () => fireEvent.click(screen.getByLabelText('切换文件面板'))
-  fireEvent.click(container.querySelector('.mac-project') ?? screen.getByText('选择项目'))
+  fireEvent.click(screen.getByText('选择项目'))
   fireEvent.click(container.querySelector('.picker [data-tip="A"]')!)
   fireEvent.click(await screen.findByLabelText('打开终端'))
   expect(container.querySelector('.mac-toolbar [aria-label="终端"]')).toBeNull()

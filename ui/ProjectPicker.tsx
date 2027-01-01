@@ -11,7 +11,7 @@ export type ProjectPickerProps = {
   report: (error: unknown) => void
 }
 
-export function ProjectPicker({ projects, root, select, report, toolbar }: ProjectPickerProps & { toolbar?: boolean }) {
+export function ProjectPicker({ projects, root, select, report }: ProjectPickerProps) {
   const [open, show] = useState(false),
     [query, search] = useState('')
   const trigger = useRef<HTMLButtonElement>(null)
@@ -33,7 +33,7 @@ export function ProjectPicker({ projects, root, select, report, toolbar }: Proje
     <>
       <button
         ref={trigger}
-        className={toolbar ? 'mac-project' : 'pill'}
+        className="pill"
         data-tip={current?.root}
         aria-expanded={open}
         onClick={() => {
@@ -41,7 +41,7 @@ export function ProjectPicker({ projects, root, select, report, toolbar }: Proje
           show(!open)
         }}
       >
-        <Icon name="folder" size={toolbar ? 16 : 14} />
+        <Icon name="folder" size={14} />
         <span>{current ? projectName(current) : t('选择项目')}</span>
         <Icon name="chevDown" size={toolbar ? 12 : 10} />
       </button>

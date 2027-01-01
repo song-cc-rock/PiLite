@@ -180,8 +180,7 @@ svg {
 }
 /* macOS places its real window buttons over the leading 84 pt of this row. */
 .mac-toolbar,
-.mac-leading,
-.mac-context {
+.mac-leading {
   display: flex;
   align-items: center;
 }
@@ -204,13 +203,7 @@ svg {
 .mac-leading[data-fullscreen='true'] {
   padding-left: 9px;
 }
-.mac-leading > button:nth-last-child(2) {
-  margin-left: auto;
-}
-.mac-leading[data-sidebar='false'] > button:nth-last-child(2) {
-  margin-left: 12px;
-}
-.mac-toolbar .mac-context > button,
+.mac-leading[data-sidebar='true'] > button:last-child { margin-left: auto; }
 .mac-toolbar > .pane-toggle {
   height: 30px;
   min-width: 30px;
@@ -228,52 +221,22 @@ svg {
   height: 16px;
   stroke-width: 1.75;
 }
-.mac-toolbar button:disabled {
-  opacity: .3;
-}
 .mac-leading [data-session-search][aria-expanded='true'] {
   color: var(--ink);
   background: var(--selected);
 }
-.mac-context {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  margin: 0 18px 0 8px;
-  gap: 4px;
-  font-size: max(13px, var(--ui-size));
-}
-.mac-project {
-  flex: none;
-  padding: 0 7px;
-  gap: 6px;
-  max-width: 48%;
-  font-weight: 550;
-  color: var(--ink);
-}
-.mac-project svg {
-  stroke-width: 1.75;
-  color: var(--muted);
-}
 .mac-session,
-.mac-project span,
 .pill span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .mac-session {
-  color: var(--muted);
-}
-.mac-context .shell-menu.picker {
-  top: calc(100% - 3px);
-  bottom: auto;
-}
-.mac-context .picker input {
   flex: 1;
-  background: none;
-  border: 0;
+  min-width: 0;
+  margin: 0 16px;
+  font-size: max(13px, var(--ui-size));
+  color: var(--muted);
 }
 .mac-search {
   padding: 2px 10px 6px;
