@@ -98,6 +98,7 @@ export class ChatRuntime {
   readonly slot: DraftSlot
   view: View
   follow = true
+  sendRevision = 0
   private listener?: () => void
   private pending = new Map<string, ResponseHandler>()
   private expirations = new Map<string, number>()
@@ -824,6 +825,7 @@ export class ChatRuntime {
     const steer = !queued && this.view.busy,
       first = !this.view.messages.length
     this.follow = true
+    this.sendRevision++
     const bubble = userMessage(message, images)
     this.append(bubble)
     this.update({ busy: true, notice: undefined })

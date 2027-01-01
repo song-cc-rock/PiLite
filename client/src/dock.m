@@ -1,6 +1,19 @@
 #import <AppKit/AppKit.h>
 #import <objc/runtime.h>
 
+// Scale the native controls around their centers without moving the title bar.
+void pilite_size_window_buttons(void *handle) {
+    NSWindow *window = (__bridge NSWindow *)handle;
+    for (NSNumber *kind in @[@(NSWindowCloseButton), @(NSWindowMiniaturizeButton), @(NSWindowZoomButton)]) {
+        NSButton *button = [window standardWindowButton:kind.unsignedIntegerValue];
+        if (!button) continue;
+        NSRect bounds = button.bounds;
+        NSRect frame = button.frame;
+        button.frame = NSInsetRect(frame, -frame.size.width / 12, -frame.size.height / 12);
+        button.bounds = bounds;
+    }
+}
+
 // All access is on AppKit's main thread. Keep Tauri's existing delegate intact.
 static NSDictionary *snapshot;
 static void (*dispatchAction)(const char *);

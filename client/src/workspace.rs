@@ -25,9 +25,17 @@ pub enum Request {
         name: String,
         current: String,
     },
+    CreateBranch {
+        name: String,
+        current: String,
+        base: Option<String>,
+    },
     CreateWorktree {
         name: String,
         current: String,
+        base: Option<String>,
+        #[serde(default)]
+        existing: bool,
     },
     OpenWorktree {
         path: String,
@@ -321,9 +329,14 @@ fn run(root: &Path, request: Request, app: Option<&tauri::AppHandle>) -> Result<
     match request {
         Index => return Ok(index(root)),
         SwitchBranch { name, current } => return Git::checked(root)?.switch(&name, &current),
-        CreateWorktree { name, current } => {
-            return Git::checked(root)?
-                .worktree(app.ok_or(OUTSIDE)?, TreeAction::Create(&name, &current))
+        CreateBranch { name, current, base } => {
+            return Git::checked(root)?.create_branch(&name, &current, base.as_deref())
+        }
+        CreateWorktree { name, current, base, existing } => {
+            return Git::checked(root)?.worktree(
+                app.ok_or(OUTSIDE)?,
+                TreeAction::Create(&name, &current, base.as_deref(), existing),
+            )
         }
         OpenWorktree { path } => {
             return Git::checked(root)?.worktree(app.ok_or(OUTSIDE)?, TreeAction::Open(&path))
@@ -641,7 +654,7 @@ struct Tree {
 }
 enum TreeAction<'a> {
     Open(&'a str),
-    Create(&'a str, &'a str),
+    Create(&'a str, &'a str, Option<&'a str>, bool),
 }
 const REPO_ERROR: &str = "无法读取分支";
 
@@ -718,6 +731,24 @@ impl<'a> Git<'a> {
         }
         Ok(())
     }
+    fn base_commit(&self, base: Option<&str>, current: &str) -> Result<String> {
+        let reference = match base {
+            Some(name) => {
+                self.validate(name, current)?;
+                format!("refs/heads/{name}")
+            }
+            None => "HEAD".to_owned(),
+        };
+        self.call(&["rev-parse", "--verify", &format!("{reference}^{{commit}}")])
+            .ok_or(REPO_ERROR.into())
+    }
+    fn create_branch(&self, name: &str, current: &str, base: Option<&str>) -> Result<Value> {
+        self.validate(name, current)?;
+        let commit = self.base_commit(base, current)?;
+        self.execute(&["branch", "--", name, commit.trim()], true)
+            .ok_or("创建分支失败")?;
+        Ok(Value::Null)
+    }
     fn switch(&self, name: &str, current: &str) -> Result<Value> {
         self.validate(name, current)?;
         let failure = "切换分支失败";
@@ -781,12 +812,14 @@ impl<'a> Git<'a> {
                 let tree = trees.iter().find(|tree| tree.path == path).ok_or(OUTSIDE)?;
                 (dunce::canonicalize(&tree.path).map_err(err)?, None)
             }
-            TreeAction::Create(name, current) => {
+            TreeAction::Create(name, current, base, existing) => {
                 self.validate(name, current)?;
                 let refs = self
                     .call(&["for-each-ref", "--format=%(refname:strip=2)", "refs/heads/"])
                     .ok_or(REPO_ERROR)?;
-                if refs.lines().any(|branch| branch == name) {
+                if refs.lines().any(|branch| branch == name) != existing
+                    || (existing && (base.is_some() || trees.iter().any(|t| t.branch.as_deref() == Some(name))))
+                {
                     return Err("分支名无效。".into());
                 }
                 // Keep canonical prefixes consistent inside resolve() on Windows.
@@ -805,10 +838,9 @@ impl<'a> Git<'a> {
                 let dir = dunce::simplified(&dir);
                 let file = name.replace('/', "-");
                 let path = destination(dir, &file)?;
-                let commit = self
-                    .call(&["rev-parse", "--verify", "HEAD^{commit}"])
-                    .ok_or("创建工作树失败")?;
-                (path, Some((name, current, commit)))
+                let source = if existing { Some(name) } else { base };
+                let commit = self.base_commit(source, current)?;
+                (path, Some((name, current, source, commit, existing)))
             }
         };
         let path = target.to_str().ok_or(INVALID)?;
@@ -818,20 +850,17 @@ impl<'a> Git<'a> {
         // Opening a worktree grants project/process access. Require native consent
         // even if a compromised webview sends a direct workspace request.
         let title = match &create {
-            Some((name, _, _)) => format!("创建分支 {name} 和工作树 / Create branch and worktree"),
+            Some((name, _, _, _, true)) => format!("为分支 {name} 创建工作树 / Create worktree"),
+            Some((name, _, _, _, false)) => format!("创建分支 {name} 和工作树 / Create branch and worktree"),
             None => "打开工作树 / Open worktree".into(),
         };
         if !confirm(&title, path) {
             return Ok(None);
         }
-        if let Some((name, current, commit)) = create {
+        if let Some((name, current, source, commit, existing)) = create {
             self.validate(name, current)?;
-            // HEAD can advance on the same branch while consent is pending.
-            if self
-                .call(&["rev-parse", "--verify", "HEAD^{commit}"])
-                .as_ref()
-                != Some(&commit)
-            {
+            // The selected branch can advance while native consent is pending.
+            if self.base_commit(source, current)? != commit {
                 return Err(REPO_ERROR.into());
             }
             let dir = target.parent().ok_or(OUTSIDE)?;
@@ -846,11 +875,15 @@ impl<'a> Git<'a> {
             }
             // Reserve a new empty directory; never reuse, prune or force a worktree.
             fs::create_dir(&target).map_err(err)?;
-            self.execute(
-                &["worktree", "add", "-b", name, "--", path, commit.trim()],
-                true,
-            )
-            .ok_or("创建工作树失败")?;
+            let result = if existing {
+                self.execute(&["worktree", "add", "--", path, name], true)
+            } else {
+                self.execute(&["worktree", "add", "-b", name, "--", path, commit.trim()], true)
+            };
+            if result.is_none() {
+                let _ = fs::remove_dir(&target);
+                return Err("创建工作树失败".into());
+            }
         }
         let canonical = target.canonicalize().map_err(err)?;
         if dunce::canonicalize(&target).map_err(err)? != target
@@ -1335,7 +1368,7 @@ mod git_tests {
         let root = &repo.0;
         assert_eq!(index(root)["branches"], json!({"main":""}));
         let git = Git::checked(root).unwrap();
-        let create = TreeAction::Create("feat/中文", "main");
+        let create = TreeAction::Create("feat/中文", "main", None, false);
         assert!(git.select_tree(create, |_, _| true).is_err());
         fs::write(root.join("file"), "initial").unwrap();
         repo.commit();
@@ -1352,10 +1385,10 @@ mod git_tests {
         assert!(git.switch("main", "main").is_err());
         for bad in ["bad..name", "main", "../bad"] {
             assert!(git
-                .select_tree(TreeAction::Create(bad, "base"), |_, _| true)
+                .select_tree(TreeAction::Create(bad, "base", None, false), |_, _| true)
                 .is_err());
         }
-        let create = || TreeAction::Create("feat/中文", "base");
+        let create = || TreeAction::Create("feat/中文", "base", None, false);
         assert_eq!(git.select_tree(create(), |_, _| false).unwrap(), None);
         assert!(git
             .select_tree(create(), |_, _| {
@@ -1380,7 +1413,7 @@ mod git_tests {
         );
         assert!(git.switch("feat/中文", "base").is_err());
         assert!(git
-            .select_tree(TreeAction::Create("feat-中文", "base"), |_, _| true)
+            .select_tree(TreeAction::Create("feat-中文", "base", None, false), |_, _| true)
             .is_err());
         assert_eq!(fs::read(target.join("file")).unwrap(), b"remote");
         repo.git(&["switch", "--detach"]);
@@ -1388,6 +1421,30 @@ mod git_tests {
             .as_str()
             .unwrap()
             .starts_with("detached HEAD · "));
+    }
+
+    #[test]
+    fn create_branch_then_link_existing_without_switching() {
+        let repo = Repo::new();
+        let root = &repo.0;
+        fs::write(root.join("file"), "original").unwrap();
+        repo.commit();
+        repo.git(&["branch", "base"]);
+        fs::write(root.join("file"), "new").unwrap();
+        repo.commit();
+        let git = Git::checked(root).unwrap();
+        git.create_branch("topic", "main", Some("base")).unwrap();
+        assert_eq!(git.current().1, "main");
+        assert_eq!(git.trees().unwrap().len(), 1);
+        assert!(git.create_branch("topic", "main", None).is_err());
+        assert!(git.create_branch("bad", "main", Some("../bad")).is_err());
+        let existing = |name| TreeAction::Create(name, "main", None, true);
+        assert!(git.select_tree(existing("main"), |_, _| true).is_err());
+        assert!(git.select_tree(existing("missing"), |_, _| true).is_err());
+        let target = git.select_tree(existing("topic"), |_, _| true).unwrap().unwrap();
+        assert_eq!(fs::read(target.join("file")).unwrap(), b"original");
+        assert_eq!(fs::read(root.join("file")).unwrap(), b"new");
+        assert_eq!(index(&target.canonicalize().unwrap())["current"], "topic");
     }
 
     #[test]

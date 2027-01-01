@@ -469,6 +469,10 @@ function SessionChat(props: Props) {
     resize()
     return () => observer.disconnect()
   }, [props.active, chat])
+  // Pin the outgoing bubble before paint, even if the content size didn't change.
+  useLayoutEffect(() => {
+    if (props.active && chat.follow) syncScroll(scroll.current!, true)
+  }, [props.active, chat, chat.sendRevision])
   let start = page ?? Math.max(0, v.messages.length - 64)
   while (start > 0 && v.messages[start]?.role !== 'user') start--
   useLayoutEffect(() => {

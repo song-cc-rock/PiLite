@@ -2291,13 +2291,24 @@
     "無法讀取目錄",
     "Cannot read folder"
   ],
-  "新建分支和工作树…": [
-    "新增分支和工作樹…",
-    "New branch and worktree…"
-  ],
-  "新分支名（基于当前提交创建工作树）": [
-    "新分支名稱（從目前提交建立工作樹）",
-    "New branch name for a worktree based on the current commit"
+  "新建分支…": ["新增分支…", "New branch…"],
+  "搜索分支…": ["搜尋分支…", "Search branches…"],
+  "没有匹配的分支": ["沒有符合的分支", "No matching branches"],
+  "分支来源": ["分支來源", "Branch source"],
+  "创建新分支": ["建立新分支", "Create a new branch"],
+  "使用已有分支": ["使用現有分支", "Use an existing branch"],
+  "新分支名": ["新分支名稱", "New branch name"],
+  "分支已存在。": ["分支已存在。", "Branch already exists."],
+  "创建分支失败": ["建立分支失敗", "Could not create branch"],
+  "基于分支": ["基於分支", "Base branch"],
+  "创建后自动打开": ["建立後自動開啟", "Open after creation"],
+  "仅创建分支，不切换当前目录中的代码。": ["僅建立分支，不切換目前目錄中的程式碼。", "Create the branch without switching the current folder."],
+  "创建": ["建立", "Create"],
+  "每个工作树使用独立目录，可并行开发。": ["每個工作樹使用獨立目錄，可平行開發。", "Work in parallel in separate folders."],
+  "当前工作树": ["目前工作樹", "Current worktree"],
+  "新建工作树…": [
+    "新增工作樹…",
+    "New worktree…"
   ],
   "创建工作树失败": [
     "建立工作樹失敗",

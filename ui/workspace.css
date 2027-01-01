@@ -309,18 +309,61 @@
   color: var(--muted);
   font-size: 11px;
 }
-.ws-create-tree {
-  flex-wrap: wrap;
+.ws-popup > .ws-branches {
+  width: auto;
+  margin: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--hover);
 }
-.ws-create-tree label {
-  flex-basis: 100%;
-  color: var(--muted);
+.ws-branches button { flex: 1; padding: 6px; color: var(--muted); }
+.ws-branches button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: 0 1px 3px #0001;
+  font-weight: 600;
 }
-.ws-popup > button.current:disabled {
+.ws-popup > .ws-git-list {
+  display: block;
+  padding: 2px;
+  max-height: 164px;
+  overflow: auto;
+}
+.ws-git-list button {
+  width: 100%;
+  justify-content: start;
+  padding: 8px;
+  gap: 8px;
+  text-align: left;
+}
+.ws-git-list button.current:disabled {
   opacity: 1;
-  background: var(--selected);
-  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
 }
+.ws-git-list button.current > small { color: inherit; }
+.ws-git-list button > small { flex-shrink: 0; }
+.ws-git-list span small { display: block; max-width: 100%; margin-top: 2px; }
+.ws-git-list > small { display: block; margin: 8px auto; text-align: center; }
+.ws-branch-filter { color: var(--muted); }
+.ws-branch-filter input { flex: 1; background: transparent; border: 0; color: var(--ink); font: inherit; }
+.ws-git-form { display: grid; gap: 10px; padding: 10px; }
+.ws-git-form label, .ws-git-form footer { display: flex; align-items: center; gap: 8px; }
+.ws-git-form select, .ws-git-form > input {
+  flex: 1;
+  min-width: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px;
+}
+.ws-git-form input { accent-color: var(--accent-control); }
+.ws-popup .ws-git-form small { margin: 0; max-width: none; white-space: normal; }
+.ws-git-form footer { justify-content: end; }
+.ws-git-form footer button { padding: 5px 12px; }
+.ws-git-form footer button:last-child { background: var(--accent-control); color: var(--on-accent); }
 .ws-popup hr {
   margin: 4px;
   border: 0;

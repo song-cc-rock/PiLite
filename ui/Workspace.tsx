@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Popup } from './workspacePopup'
+import { GitMenu, type GitOperation } from './workspaceGit'
 import type { LocationEvent } from './markdownLinks'
 import { ask } from '@tauri-apps/plugin-dialog'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
@@ -60,7 +61,7 @@ type Props = {
   onTerminal: () => void
   onMention: (path: string) => void
 }
-type Index = {
+export type Index = {
   top: boolean
   current: string
   branches: Record<string, string>
@@ -152,8 +153,6 @@ export default function Workspace(props: Props) {
   return props.root ? <Browser key={props.root} {...props} /> : null
 }
 function Browser({ root, onOpen, onMention, busy, onWorktree, onBranch, onIndexError }: Props) {
-  const [creating, setCreating] = useState(false)
-  const [branchName, setBranchName] = useState('')
   const [gitPending, setGitPending] = useState(false)
   const available = useRef(false)
   useLayoutEffect(() => {
@@ -394,7 +393,7 @@ function Browser({ root, onOpen, onMention, busy, onWorktree, onBranch, onIndexE
       if (!canMove(root, path)) throw t('有未保存的修改')
     }
   }
-  async function gitAction(op: 'switchBranch' | 'openWorktree' | 'createWorktree', value: string) {
+  async function gitAction(op: GitOperation, value: string, base?: string, existing = false, open = true) {
     if (!index?.top || gitPending || working) return
     setMenu(undefined)
     setError('')
@@ -416,14 +415,14 @@ function Browser({ root, onOpen, onMention, busy, onWorktree, onBranch, onIndexE
         select('')
         setExpanded(new Set())
         showSearch(false)
+      } else if (op === 'createBranch') {
+        await request(root, { op, name: value, current, base })
       } else if (onWorktree) {
         const path = await request<string | null>(
           root,
-          op === 'openWorktree' ? { op, path: value } : { op, name: value, current },
+          op === 'openWorktree' ? { op, path: value } : { op, name: value, current, base, existing },
         )
-        if (path) {
-          setCreating(false)
-          setBranchName('')
+        if (path && open) {
           checkReady()
           onWorktree(path)
         }
@@ -439,64 +438,9 @@ function Browser({ root, onOpen, onMention, busy, onWorktree, onBranch, onIndexE
     if (branches) {
       if (!index) return <strong>{t(index === undefined ? '正在读取…' : '无法读取分支')}</strong>
       const locked = busy || working || gitPending || !index.top
-      const occupied = new Map(index.trees.filter((tree) => tree.branch).map((tree) => [tree.branch, tree]))
-      const extraTrees = index.trees.filter((tree) =>
-        !tree.branch || !Object.hasOwn(index.branches, tree.branch) || occupied.get(tree.branch) !== tree,
-      )
       return (
-        <>
-          <strong className="ws-branches">{t('本地分支和工作树')}</strong>
-          {!index.top && <strong>{t('请重新选择项目文件夹')}</strong>}
-          {busy && <strong>{t('请等待当前任务结束，或先停止任务。')}</strong>}
-          {Object.entries(index.branches)
-            .sort(([a], [b]) => Number(b === index.current) - Number(a === index.current))
-            .map(([name, track]) => {
-              const current = name === index.current,
-                tree = occupied.get(name)
-              return (
-                <button
-                  key={name}
-                  data-tip={tree ? `${name}\n${tree.path}` : name}
-                  className={current ? 'current' : ''}
-                  disabled={locked || current || (!!tree && !onWorktree)}
-                  onClick={() =>
-                    void (tree ? gitAction('openWorktree', tree.path) : gitAction('switchBranch', name))
-                  }
-                >
-                  <Icon name="branch" />
-                  <span>{name}</span>
-                  <small>{current ? t('当前分支') : tree ? t('打开工作树') : track}</small>
-                </button>
-              )
-            })}
-          {!!extraTrees.length && <hr />}
-          {extraTrees.map((tree) => (
-            <button
-              key={tree.path}
-              data-tip={tree.path}
-              className={tree.current ? 'current' : ''}
-              disabled={locked || tree.current || !onWorktree}
-              onClick={() => void gitAction('openWorktree', tree.path)}
-            >
-              <Icon name="folder" />
-              <span>{tree.name}</span>
-              <small>{tree.path}</small>
-            </button>
-          ))}
-          <hr />
-          <button
-            disabled={locked || !onWorktree}
-            onClick={() => {
-              setMenu(undefined)
-              setEdit(undefined)
-              setError('')
-              setCreating(true)
-            }}
-          >
-            <Icon name="folderPlus" size={14} />
-            {t('新建分支和工作树…')}
-          </button>
-        </>
+        <GitMenu index={index} locked={locked} canOpen={!!onWorktree} run={gitAction}
+          warning={!index.top ? t('请重新选择项目文件夹') : busy ? t('请等待当前任务结束，或先停止任务。') : ''} />
       )
     }
     function item(icon: string, title: string, fn: () => void | Promise<void>, key?: string) {
@@ -679,32 +623,6 @@ function Browser({ root, onOpen, onMention, busy, onWorktree, onBranch, onIndexE
         <div className="ws-info" role="status">
           Git…
         </div>
-      )}
-      {creating && (
-        <form
-          className="ws-edit ws-create-tree"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void gitAction('createWorktree', branchName)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape' && !gitPending) setCreating(false)
-          }}
-        >
-          <label htmlFor="ws-branch-name">{t('新分支名（基于当前提交创建工作树）')}</label>
-          <input
-            id="ws-branch-name"
-            autoFocus
-            required
-            disabled={gitPending}
-            value={branchName}
-            onChange={(e) => setBranchName(e.target.value)}
-          />
-          <button type="button" disabled={gitPending} onClick={() => setCreating(false)}>
-            {t('取消')}
-          </button>
-          <button disabled={busy || working || gitPending || !branchName.trim()}>{t('确定')}</button>
-        </form>
       )}
       {working && !edit && <div className="ws-info">{t('正在上传…')}</div>}
       {edit && (

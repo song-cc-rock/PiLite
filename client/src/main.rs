@@ -198,6 +198,14 @@ fn main() {
         .manage(agent::Agents::default())
         .manage(terminal::Terminals::default())
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            if let Some(window) = app.get_webview_window("main") {
+                extern "C" {
+                    fn pilite_size_window_buttons(window: *mut std::ffi::c_void);
+                }
+                // Setup runs on the main thread while the window is alive.
+                unsafe { pilite_size_window_buttons(window.ns_window()?) };
+            }
             if let Err(e) = tray::init(app.handle()) {
                 eprintln!("Tray unavailable: {e}")
             }
