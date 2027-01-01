@@ -167,12 +167,13 @@ export function UsagePage({ s, patch, notify }: Editor) {
   const peak = Math.max(1, ...totals),
     maxWeek = Math.max(1, ...buckets)
   const tip = (period: string, n: number) => `${period} · ${n.toLocaleString()} Token`
-  const dark =
-    ['深色', '松夜', '暮紫', '余烬', '岩蓝', '高对比深色', 'Zenburn'].includes(s.theme) ||
-    (s.theme === '跟随系统' && matchMedia('(prefers-color-scheme:dark)').matches)
-  const shades = dark
-    ? ['#303338', '#194877', '#176EB5', '#319BFA', '#9DD3FF']
-    : ['#F1F2F4', '#CBE5FF', '#68B6FF', '#0087FA', '#00529E']
+  const shades = [
+    'var(--selected)',
+    'color-mix(in srgb, var(--accent) 25%, var(--selected))',
+    'color-mix(in srgb, var(--accent) 50%, var(--selected))',
+    'color-mix(in srgb, var(--accent) 75%, var(--selected))',
+    'var(--accent)',
+  ]
   let longest = 0,
     current = 0,
     previous = 0

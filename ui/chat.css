@@ -411,24 +411,17 @@
   width: 30px;
   height: 30px;
   margin: 2px 0;
-  --send-bg: var(--accent-control);
-  background: var(--send-bg);
+  background: var(--accent-control);
   color: var(--on-accent);
   border-radius: 50%;
   padding: 0;
 }
-.pilite-chat .ch-entry .ch-stop {
-  --send-bg: var(--ink);
-  color: var(--surface);
-}
 .pilite-chat .ch-entry .ch-send:hover:not(:disabled) {
-  background: var(--send-bg);
+  background: var(--accent-control);
   opacity: 0.88;
 }
 .pilite-chat .ch-entry .ch-send:disabled {
-  background: var(--selected);
-  color: var(--muted);
-  opacity: 0.65;
+  opacity: 0.5;
 }
 .pilite-chat .ch-send i {
   height: 10px;
