@@ -139,8 +139,18 @@ jobs:
           "$node_path" -e 'if(process.arch!==process.env.ARCH)process.exit(1)'
           "$node_path" --check "$app/Resources/runtime/session.mjs"
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            # Exercise the copy installed from the detached DMG, not dist/runtime.
             "$node_path" tests/installed/plugin-check.mjs
-            PILITE_CHAT_CHILD=1 PILITE_TEST_RUNTIME="$app/Resources/runtime" ./node_modules/.bin/vitest run --dir tests tests/chatRuntime.test.ts
+            "$node_path" tests/agent/pi.mjs --installed
+            "$node_path" tests/agent/subagents.mjs "$app/Resources/runtime"
+            PILITE_CHAT_CHILD=1 PILITE_TEST_RUNTIME="$app/Resources/runtime" ./node_modules/.bin/vitest run tests/chatRuntime.test.ts tests/chatPerformance.test.tsx tests/shell.test.tsx tests/settingsStorage.test.tsx tests/updateButton.test.tsx tests/exitGuard.test.ts
+            # A throwaway WKWebView exercises the actual WebKit CSS and cache API.
+            xcrun clang -arch "$cpu" -fobjc-arc -framework AppKit -framework WebKit -framework SystemConfiguration \
+              tests/installed/webkit-check.m client/src/platform.m -o "$RUNNER_TEMP/webkit-check"
+            "$RUNNER_TEMP/webkit-check"
+            # Use a disposable install root, never the running app or a runner profile.
+            export PILITE_TEST_DMG="$GITHUB_WORKSPACE/${image[0]}"
+            cargo test --locked --release --manifest-path client/Cargo.toml --features tauri/custom-protocol ${MAC_TARGET:+--target "$MAC_TARGET"} -- --include-ignored mac_install:: mac_uninstall:: mac_proxy:: cache:: terminal::
           fi
           # Launch the installed client, not a development binary. Require the
           # WebView to invoke initialize() on first launch and the process to stay up.

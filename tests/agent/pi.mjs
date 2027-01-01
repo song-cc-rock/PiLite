@@ -15,6 +15,11 @@ if (process.argv.includes('--packaged')) {
   execFileSync(node, [import.meta.filename, '--installed'], { stdio: 'inherit', timeout: 120000 })
   process.exit(0)
 }
+const windows = process.platform === 'win32'
+const shellTool = windows ? 'powershell' : 'bash'
+const allowedCommand = windows
+  ? "if ($env:PILITE_API_KEY_0) { throw '凭据未隔离' }; Write-Output 'pilite-ok'"
+  : 'test -z "$PILITE_API_KEY_0" && printf "%s" pilite-ok'
 const temp = resolve(tmpdir())
 const cwd = mkdtempSync(join(temp, "pilite-pi-"))
 const target = join(cwd, "禁止写入.txt")
@@ -106,9 +111,9 @@ const server = createServer(async (req, res) => {
     res.setHeader("Content-Type", "text/event-stream")
     if (++calls === 1) {
       assert.deepEqual(data.messages.at(-1).content, [imagePart])
-      assert.deepEqual(data.tools.map(t => t.function.name).sort(), ["powershell", "read", "web_fetch", "web_search", "write"])
-      const actions = [["write", { path: target, content: "测试" }], ["powershell", { command: "Write-Output '禁止执行'" }],
-        ["powershell", { command: "if ($env:PILITE_API_KEY_0) { throw '凭据未隔离' }; Write-Output 'pilite-ok'" }]]
+      assert.deepEqual(data.tools.map(t => t.function.name).sort(), [shellTool, "read", "web_fetch", "web_search", "write"])
+      const actions = [["write", { path: target, content: "测试" }], [shellTool, { command: "echo '禁止执行'" }],
+        [shellTool, { command: allowedCommand }]]
       chunk({ role: "assistant", tool_calls: actions.map(([name, args], index) => ({
         index, id: "call_" + index, type: "function", function: { name, arguments: JSON.stringify(args) }
       })) })
@@ -159,7 +164,7 @@ try {
   await once(server, "listening")
   // 只传入运行所需的环境变量，避免加载真实账号或模型配置。
   const start = (...args) => spawn(process.execPath, [
-    join(runtime, "session.mjs"), "--no-extensions", "--tools", "read,write,powershell,web_search,web_fetch", "--cache-miss",
+    join(runtime, "session.mjs"), "--no-extensions", "--tools", `read,write,${shellTool},web_search,web_fetch`, "--cache-miss",
     "--no-skills", "--skill", skill, ...args
   ], { cwd, windowsHide: true, stdio: ["pipe", "pipe", "inherit"], env: {
     PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, COMSPEC: process.env.COMSPEC,
@@ -206,7 +211,7 @@ try {
         if (event.statusKey === "pilite-approval") ready = event.statusText === "ready"
         if (event.statusKey === "pilite-cache-miss") missed = true
         if (event.method === "confirm") {
-          if (event.title.includes("powershell") && event.message.endsWith("if ($env:PILITE_API_KEY_0) { throw '凭据未隔离' }; Write-Output 'pilite-ok'")) {
+          if (event.title.includes(shellTool) && event.message.endsWith(allowedCommand)) {
             approved = event.id
             send({ type: "prompt", message: "立即引导", streamingBehavior: "steer" })
             send({ type: "prompt", message: "后续消息一", images: [image], streamingBehavior: "followUp" })
@@ -264,7 +269,7 @@ try {
     assert.equal(readFileSync(settings, "utf8"), "{}")
     assert.deepEqual(readFileSync(saved), before)
     assert.equal(calls, 3)
-    console.log("Pi 离线验证通过。覆盖独立会话存储与恢复、纯图与图文、三档工具审批、项目边界、自定义模型、技能、PowerShell、消息队列、流式响应、缓存提示和配置隔离。")
+    console.log(`Pi 离线验证通过。覆盖独立会话存储与恢复、纯图与图文、三档工具审批、项目边界、自定义模型、技能、${shellTool}、消息队列、流式响应、缓存提示和配置隔离。`)
   } finally {
     clearTimeout(timer)
     if (pi.exitCode == null) pi.kill()

@@ -8,7 +8,7 @@ npm run resources
 npm run build
 npm test
 cargo test --locked --manifest-path client/Cargo.toml
-npm run test:runtime   # Windows 离线 Pi 验收
+npm run test:runtime   # Windows / macOS 离线 Pi 验收
 npm run tauri -- dev
 ```
 
@@ -23,15 +23,29 @@ Tauri 配置中的 `bundle.macOS.signingIdentity` 已设为 `-`，用于给整�
 `release.yml` 在 Windows 和 macOS 分别构建 x64、ARM64 安装包。macOS 两个架构均在 Apple Silicon 上构建。Intel 版使用 x64 Node、Rust 交叉编译目标 `x86_64-apple-darwin`，在 Rosetta 下验收从 DMG 安装的 x64 应用、Node 和原生模块。macOS 安装包以 `-unsigned.dmg` 结尾，未使用 Developer ID 证书签名，未经 Apple 公证。每个架构独立验收，通过后上传产物，保留 7 天。
 
 - 普通分支推送（包括 `main`）不触发 GitHub Actions。需要运行源码测试时，在本地执行上面的 `npm test` 和 `cargo test` 命令。
-- 手动选择 `windows`、`macos` 或 `both` 时打包并运行完整安装验收，包含 Windows 会话切换、重装与卸载，以及 macOS 插件和离线对话。
+- 手动选择 `windows`、`macos` 或 `both` 时打包并运行完整安装验收，包含 Windows 会话切换、重装与卸载。在 Mac 上从挂载的 DMG 复制后先卸载磁盘映像，再用已安装的 Node 离线检查插件、模型、图片、Bash、审批、队列、子代理与会话恢复。原生客户端另做启动检查。
 - 在 main 选择 `deploy-windows`、`deploy-macos` 或 `deploy-both` 公开发布所选平台通过验收的预览包，不替换 Latest。`website` 只根据 Latest 更新官网下载入口。
 - 推送与 main 和项目版本匹配的 `vX.Y.Z` 标签时，只构建四个包，核对安装、架构和启动。四个包都通过后才会发布，不重跑或等待功能测试，并附上 SHA256 校验清单。单个架构失败不会取消其余构建。取消工作流不发布。官网只显示实际发布的安装包。
+
+### macOS 隔离验收
+
+运行 `npm run build` 后可以在项目根目录执行以下检查。WebKit 测试加载生产前端、模拟 Tauri RPC，使用非持久化 WKWebView 验证工具栏、多行输入时的模型弹窗、设置和缓存清理后会话索引保留。原生测试仅在临时位置替换测试包，模拟启动失败回滚与卸载，不打开、删除或替换真实应用和用户数据。
+
+```sh
+xcrun clang -fobjc-arc -framework AppKit -framework WebKit -framework SystemConfiguration \
+  tests/installed/webkit-check.m client/src/platform.m -o dist/qa-webkit-check
+dist/qa-webkit-check
+# 指定与当前源码版本、Rust 目标架构相同的受信任测试 DMG 的绝对路径。
+PILITE_TEST_DMG=/absolute/path/to/PiLite.dmg cargo test --locked --manifest-path client/Cargo.toml -- --include-ignored mac_install:: mac_uninstall:: mac_proxy:: cache:: terminal::
+```
+
+自动更新仅替换 `/Applications/PiLite.app` 或 `~/Applications/PiLite.app`，需要目录可写。更新就绪后选择重启、关闭，或稍后在退出时安装。自动化测试不代表已验证真实 Launch Services 重启、Gatekeeper、钥匙串访问或卸载确认交互；这些请使用临时 macOS 账号手动验收。卸载入口在「设置 → 常规 → 存储与清理」，默认保留数据。
 
 ## 桌面端行为对照清单：WPF v0.2.34 → Rust / Tauri / React
 
 基准：Git 标签 `v0.2.34`（`40ab66f00432777d05d6d420822f0d0143a4e74c`）的 `README.md`、`src/` 和 `tests/`。可用 `git show v0.2.34:src/Sidebar.cs` 等命令复查，不以当前分支的同名文件代替。下文箭头左侧为该标签源码，右侧为 `ui/`；Rust 文件位于 `client/src/`。
 
-**以整项端到端验收为准。** 空框是待执行用例，不表示新版已有该能力，也不表示完全没做过模块测试。`tests/shell.test.tsx` 覆盖设置、侧栏和快捷键，Rust 测试覆盖文件和会话处理，`npm run test:runtime` 在 Windows 上验证离线 Pi 协议；这些都不等价于两端截图和实际交互对照。用户允许不迁移本地历史，因此 B08 的旧数据导入不是发布要求，但必须避免删除原文件。
+**以整项端到端验收为准。** 空框是待执行用例，不表示新版已有该能力，也不表示完全没做过模块测试。`tests/shell.test.tsx` 覆盖设置、侧栏和快捷键，Rust 测试覆盖文件和会话处理，`npm run test:runtime` 在 Windows 和 macOS 上验证离线 Pi 协议；这些都不等价于两端截图和实际交互对照。用户允许不迁移本地历史，因此 B08 的旧数据导入不是发布要求，但必须避免删除原文件。
 
 ## 0.3.0 候选版证据（不是整项通过）
 
