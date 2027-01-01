@@ -25,6 +25,18 @@ const ai = join(modules, "@earendil-works/pi-ai/dist")
 const files = globSync("{api,providers}/**/*.js", { cwd: ai })
 assert(files.length > 0)
 for (const file of files) await import(pathToFileURL(join(ai, file)))
+
+// Rust reads one provider's JSON before Pi starts. Catch catalog layout changes on SDK upgrades.
+const { MODELS } = await import(pathToFileURL(join(ai, 'models.generated.js')).href)
+for (const [provider, models] of Object.entries(MODELS)) {
+  if (!Object.keys(models).length) continue
+  const groups = Object.values(require(join(ai, 'providers/data', provider + '.json')))
+  for (const [id, model] of Object.entries(models)) {
+    const row = groups.find(group => group['chat:' + id])?.['chat:' + id]
+    assert.equal(row?.provider, provider, `${provider}/${id}`)
+    assert.equal(row.name, model.name, `${provider}/${id}`)
+  }
+}
 for (const name of ["openai", "@anthropic-ai/sdk", "@google/genai", "typebox", "typebox/compile", "typebox/value"])
   assert(require(name), name)
 console.log("安装包模型依赖验证通过")

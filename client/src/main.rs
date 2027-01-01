@@ -238,6 +238,7 @@ fn main() {
             save_settings,
             recycle_session,
             fork_session,
+            agent::bundled_model_name,
             agent::agent_rpc,
             agent::agent_stop,
             agent::runtime_task,

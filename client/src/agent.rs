@@ -41,6 +41,77 @@ fn data(app: &AppHandle) -> Result<PathBuf> {
     directory(app.path().app_data_dir().map_err(err)?)
 }
 
+fn runtime_dir(app: &AppHandle, _resource: &str) -> Result<PathBuf> {
+    let runtime = app.path().resource_dir().map_err(err)?.join("runtime");
+    #[cfg(debug_assertions)]
+    if !runtime.join(_resource).is_file() {
+        return Ok(Path::new(env!("CARGO_MANIFEST_DIR")).join("../agent"));
+    }
+    Ok(runtime)
+}
+
+// Only the provider selects a bundled file. Model IDs may themselves contain
+// slashes; use them solely as catalog keys, never as paths.
+#[tauri::command]
+pub fn bundled_model_name(app: AppHandle, model: String) -> Option<String> {
+    let runtime = runtime_dir(&app, "session.mjs").ok()?;
+    catalog_name(&runtime, &model)
+}
+
+fn catalog_name(runtime: &Path, model: &str) -> Option<String> {
+    let (provider, id) = model.split_once('/')?;
+    if !valid_id(provider) || id.is_empty() {
+        return None;
+    }
+    let path = runtime
+        .join("node_modules/@earendil-works/pi-ai/dist/providers/data")
+        .join(format!("{provider}.json"));
+    if !path.symlink_metadata().ok()?.is_file() {
+        return None;
+    }
+    let catalog: Value = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
+    let key = format!("chat:{id}");
+    let row = catalog
+        .as_object()?
+        .values()
+        .find_map(|group| group.get(&key))?;
+    // Provider IDs are case-sensitive even on case-insensitive file systems.
+    if row["provider"] != provider {
+        return None;
+    }
+    let name = row["name"].as_str()?.trim();
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
+#[test]
+fn preview_uses_only_the_matching_chat_name_from_bundled_data() {
+    let root = tempfile::tempdir().unwrap();
+    let data = root
+        .path()
+        .join("node_modules/@earendil-works/pi-ai/dist/providers/data");
+    fs::create_dir_all(&data).unwrap();
+    fs::write(
+        data.join("qa-provider.json"),
+        br#"{"api": {
+            "chat:org/name": {"provider":"qa-provider", "name":"Display Name"},
+            "image:only": {"provider":"qa-provider", "name":"Image"}
+        }}"#,
+    )
+    .unwrap();
+    let lookup = |id| catalog_name(root.path(), id);
+    assert_eq!(lookup("qa-provider/org/name").as_deref(), Some("Display Name"));
+    for key in [
+        "qa-provider/only",
+        "QA-provider/org/name",
+        "other/org/name",
+        "qa-provider/",
+        "../org/name",
+        "..\\qa-provider/org/name",
+    ] {
+        assert_eq!(lookup(key), None);
+    }
+}
+
 // Never search for an executable or a script relative to the project. In dev
 // resolve PATH before changing cwd; release builds require our bundled Node.
 fn node(app: &AppHandle, script: &'static str) -> Result<Command> {
@@ -48,13 +119,7 @@ fn node(app: &AppHandle, script: &'static str) -> Result<Command> {
         "skills" | "registry" => "plugins.mjs",
         _ => script,
     };
-    let runtime = app.path().resource_dir().map_err(err)?.join("runtime");
-    #[cfg(debug_assertions)]
-    let runtime = if runtime.join(resource).is_file() {
-        runtime
-    } else {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../agent")
-    };
+    let runtime = runtime_dir(app, resource)?;
     let name = if cfg!(windows) { "node.exe" } else { "node" };
     let exe = runtime.join(name);
     #[cfg(debug_assertions)]
