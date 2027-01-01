@@ -16,6 +16,7 @@ import Sidebar, { type Project, insert, projectName } from './Sidebar'
 import Workspace, { WorkspaceActions, FilePane } from './Workspace'
 import Chat from './Chat'
 import { defaultSettings } from './defaultSettings'
+import { cachedModelName, preferredModel, rememberModelName } from './modelPreferences'
 import { kind, notify } from './workspaceShared'
 import { hasFileDraft, hasPendingFiles } from './workspaceDocument'
 import { exitGuard } from './exitGuard'
@@ -866,6 +867,12 @@ async function boot() {
     native?.isDecorated().catch(() => navigator.platform.startsWith('Mac')),
   ])
   const settings = { ...defaultSettings, ...saved }
+  // Older versions only saved the ID. Fill the label before the first paint, without starting Pi.
+  const model = preferredModel(settings)
+  if (native && model && !cachedModelName(model)) {
+    const name = await invoke<string | null>('bundled_model_name', { model }).catch(() => null)
+    if (name) rememberModelName(model, name)
+  }
   apply(settings)
   createRoot(document.getElementById('root')!).render(<App initial={settings} systemControls={systemControls} />)
 }

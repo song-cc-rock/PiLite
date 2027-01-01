@@ -2,6 +2,7 @@ import { LinkBase } from './markdownLinks'
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Check, Search, Settings2, ShieldAlert } from 'lucide-react'
 import { EffortMenu, effortName } from './chatEffort'
+import { cachedModelName } from './modelPreferences'
 import { ask } from '@tauri-apps/plugin-dialog'
 import { Icon } from './Icon'
 import { compareModelNames, compareNames, ProviderIcon } from './ProviderIcon'
@@ -111,7 +112,9 @@ function Tools({ chat }: { chat: ChatRuntime }) {
   const { model, effort } = chat.previewSelection()
   const activeModel = v.models.find(m => modelId(m) === model)
   const reasoning = !!model && !model.startsWith('pilite') && (activeModel?.levels?.length ?? 2) > 1
-  const name = activeModel?.name || model.slice(model.indexOf('/') + 1) || t('选择模型')
+  const name = activeModel
+    ? activeModel.name || activeModel.id
+    : cachedModelName(model) || model.slice(model.indexOf('/') + 1) || t('选择模型')
   const expanded = v.menu === 'model' || v.menu === 'level' || v.menu === 'permission'
   const choose = async (mode: string) => {
     if (

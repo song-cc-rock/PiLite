@@ -3,6 +3,7 @@ import { ask } from '@tauri-apps/plugin-dialog'
 import { Icon } from './Icon'
 import { compareModelNames, compareNames, ProviderIcon } from './ProviderIcon'
 import { t } from './i18n'
+import { defaultModelKey, preferredModel, rememberModelName } from './modelPreferences'
 import { invoke } from '@tauri-apps/api/core'
 import { emit, listen } from '@tauri-apps/api/event'
 import { openUrl } from '@tauri-apps/plugin-opener'
@@ -441,6 +442,11 @@ export function ModelsPage({ s, patch, notify, ref }: Editor & { ref: Ref<ModelE
       const data = await readCatalog(s, list, refresh)
       if (generation !== request.current) return
       setCatalog(data)
+      const preferred = preferredModel(s)
+      if (preferred) {
+        const model = data.Available.find(m => m.Id === preferred) || data.Builtins.find(m => m.Id === preferred)
+        if (model) rememberModelName(model.Id, model.Name)
+      }
       if (s.importPi && !data.ImportFailed) {
         const imported = [...new Set(data.Available.map((m) => m.Id.split('/')[0]))]
           .filter((id) => !list.some((v) => v.id === id))
@@ -583,14 +589,14 @@ export function ModelsPage({ s, patch, notify, ref }: Editor & { ref: Ref<ModelE
         next.windows[id] = Number(v)
       }
       // Chat also caches a pinned model; don't let it override a new default provider.
-      const pinned = localStorage.getItem('pilite.chat.defaultModel')
+      const pinned = localStorage.getItem(defaultModelKey)
       if (
         pinned &&
         (!pinned.startsWith(next.defaultProvider + '/') ||
           next.disabled.includes(pinned) ||
           (active.some((m) => belongs(m, next.defaultProvider)) && !active.some((m) => m.Id === pinned)))
       )
-        localStorage.removeItem('pilite.chat.defaultModel')
+        localStorage.removeItem(defaultModelKey)
     },
   }))
   async function pick(provider: Provider) {

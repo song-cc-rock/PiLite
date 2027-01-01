@@ -1,5 +1,6 @@
 import { rpc, subscribe, stop } from './rpc'
 import { t } from './i18n'
+import { defaultEffortKey, defaultModelKey, preferredModel, rememberModelName } from './modelPreferences'
 import type { Session, Settings } from './types'
 import { builtins, draftFor, prepare, type DraftSlot, type Command, type Draft } from './chatComposer'
 import { branch, fmt, parseMessage, toolInput, userMessage, type Message, type Stats } from './chatMessages'
@@ -34,8 +35,6 @@ export function supportedLevels(m: Model) {
   })
 }
 export const modelId = (m?: Model) => (m ? m.provider + '/' + m.id : '')
-const defaultModelKey = 'pilite.chat.defaultModel'
-const defaultEffortKey = (model: string) => 'pilite.chat.defaultEffort:' + model
 export interface RequestUI {
   id: string
   method: string
@@ -168,10 +167,7 @@ export class ChatRuntime {
   // initialize() still resolves the actual model and supported effort before use.
   previewSelection() {
     if (this.view.model || !this.props.welcome || this.online) return this.view
-    const s = this.props.settings
-    const model = [localStorage.getItem(defaultModelKey), s.defaultModel].find(id =>
-      id && !s.disabled?.includes(id) && (s.importPi || s.providers?.some((p: { id: string }) => id.startsWith(p.id + '/'))),
-    ) || ''
+    const model = preferredModel(this.props.settings)
     return { model, effort: model && localStorage.getItem(defaultEffortKey(model)) || '' }
   }
   bindDraft = () => {
@@ -368,7 +364,9 @@ export class ChatRuntime {
           available.find((m) => modelId(m) === this.currentModel) ||
           available[0],
       )
-    const effort = this.resolveEffort(models.find(m => modelId(m) === model), !saved && !this.view.effort)
+    const selected = models.find(m => modelId(m) === model)
+    if (selected) rememberModelName(model, selected.name || selected.id)
+    const effort = this.resolveEffort(selected, !saved && !this.view.effort)
     this.update({ models, model, effort })
     this.auto = state.autoCompactionEnabled
     if (typeof s.autoCompaction === 'boolean' && s.autoCompaction !== this.auto) {
@@ -385,7 +383,7 @@ export class ChatRuntime {
     if (!this.approved) throw Error(t('Pi 工具审批未启用。'))
     this.online = true
     if (!models.length) this.notify(t('暂无已启用的模型，请在设置中连接供应商或启用模型。'), true)
-    else if (!models.some((m) => modelId(m) === model)) this.notify(t('原模型不可用，请重新选择模型。'), true)
+    else if (!selected) this.notify(t('原模型不可用，请重新选择模型。'), true)
     else if (this.view.activity === 'connecting') {
       if (this.view.busy) this.progress('working', t('处理中'))
       else this.notify('')
@@ -443,6 +441,7 @@ export class ChatRuntime {
   choose = (m: Model, pin = false) => {
     const model = modelId(m)
     const effort = this.resolveEffort(m, model !== this.view.model)
+    rememberModelName(model, m.name || m.id)
     this.remember(model, effort)
     if (pin) {
       window.dispatchEvent(

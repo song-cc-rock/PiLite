@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { invoke } from '@tauri-apps/api/core'
 import SettingsPanel, { defaultSettings } from '../ui/Settings'
 import { t } from '../ui/i18n'
+import { cachedModelName } from '../ui/modelPreferences'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
 const catalog = JSON.stringify({
@@ -103,6 +104,19 @@ test('storage measures on demand, serializes clears and refreshes usage without 
   await screen.findByText('27 B')
   expect(screen.queryByText('WebView2 缓存')).toBeNull()
   click('关闭设置')
+  expect(save).not.toHaveBeenCalled()
+})
+
+test('the settings catalog refreshes the preferred label without changing the selection', async () => {
+  localStorage.setItem('pilite.chat.defaultModel', 'anthropic/one')
+  vi.mocked(invoke).mockResolvedValue(JSON.stringify({
+    ...JSON.parse(catalog), Available: [{ Id: 'anthropic/one', Name: 'Model One' }],
+  }))
+  const { save } = panel('models')
+  await screen.findByText('two')
+  expect(cachedModelName('anthropic/one')).toBe('Model One')
+  expect(cachedModelName('anthropic/two')).toBeNull()
+  expect(localStorage.getItem('pilite.chat.defaultModel')).toBe('anthropic/one')
   expect(save).not.toHaveBeenCalled()
 })
 

@@ -4,14 +4,17 @@
   const report = text => window.webkit.messageHandlers.qa.postMessage(text)
   window.addEventListener('error', e => report(`error: ${e.message}`))
   window.addEventListener('unhandledrejection', e => report(`rejection: ${e.reason}`))
-  const model = { provider: 'qa', id: 'mock', name: 'Offline model', reasoning: true }
-  let emit
+  const model = { provider: 'openai', id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', reasoning: true }
+  const defaultModel = `${model.provider}/${model.id}`
+  let emit, started = false
   window.isTauri = true
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} }
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: 'main' } }, transformCallback: f => f,
     async invoke(name, args) {
-      if (name === 'initialize') return { providers: [{ id: 'qa', name: 'QA', models: ['mock'] }], defaultModel: 'qa/mock' }
+      if (name === 'initialize') return { providers: [{ id: model.provider, name: 'QA', models: [model.id] }], defaultModel }
+      if (name === 'bundled_model_name') return args.model === defaultModel ? model.name : null
+      if (name === 'agent_rpc' || name === 'runtime_task') started = true
       if (name.endsWith('|is_decorated')) return true
       if (name === 'update_status') return {}
       if (name === 'plugin:event|listen' && args.event.startsWith('pi:')) emit = payload => args.handler({ payload })
@@ -36,6 +39,8 @@
   async function anchored(button) {
     button.click()
     const popup = await wait('.ch-level')
+    if (button.querySelector('.ch-truncate').textContent !== model.name || find('.ch-level-model').textContent !== model.name)
+      throw Error('Model button and popup labels differ')
     const a = button.getBoundingClientRect(), b = popup.getBoundingClientRect()
     const gap = Math.min(Math.abs(b.top - a.bottom), Math.abs(a.top - b.bottom))
     if (Math.abs(gap - 5) > 1 || b.top < 0 || b.bottom > innerHeight || b.left < find('main').getBoundingClientRect().left)
@@ -54,6 +59,8 @@
     // The React effect registers RPC after the first paint.
     for (let i = 0; !emit && i < 50; i++) await sleep(30)
     if (!emit) throw Error('Chat subscription missing')
+    if (started || button.querySelector('.ch-truncate').textContent !== model.name)
+      throw Error('Welcome must show the display name without starting Pi')
     await anchored(button)
     const input = find('.ch-compose textarea')
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, 'Long draft\n'.repeat(10))

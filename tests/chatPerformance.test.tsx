@@ -61,6 +61,41 @@ test('blank welcome previews preferences without starting or stopping a child; o
   expect(chat.view).toMatchObject({ menu: 'level', model: 'qa/mock', effort: 'high' })
   close()
   expect(stop).toHaveBeenCalledOnce()
+
+  // Merely loading the catalog (no explicit choice) fills the next welcome preview.
+  expect(localStorage.getItem('pilite.chat.defaultModel')).toBeNull()
+  vi.mocked(rpc).mockClear()
+  const next = render(<Chat {...props()} />)
+  const button = next.container.querySelector<HTMLButtonElement>('.ch-model')!
+  const label = () => button.querySelector('.ch-truncate')?.textContent
+  expect(label()).toBe(model.name)
+  expect(rpc).not.toHaveBeenCalled()
+  await act(async () => { button.click(); await vi.advanceTimersByTimeAsync(1) })
+  expect(label()).toBe(model.name)
+  expect(next.container.querySelector('.ch-level-model')?.textContent).toBe(model.name)
+  expect(types()).toEqual(['get_state', 'get_available_models'])
+})
+
+test('labels follow the qualified selection, skip disabled defaults and refresh from the live catalog', async () => {
+  const previous = new ChatRuntime(props())
+  previous.choose({ ...model, name: 'Old name' })
+  previous.choose({ ...model, provider: 'other', name: 'Another mock' })
+  const p = props()
+  p.settings.providers.push({ id: 'other' })
+  const { container, rerender } = render(<Chat {...p} />)
+  const label = () => container.querySelector('.ch-model .ch-truncate')?.textContent
+  expect(label()).toBe('Another mock')
+  rerender(<Chat {...p} settings={{ ...p.settings, disabled: ['other/mock'] }} />)
+  expect(label()).toBe('Old name')
+  expect(rpc).not.toHaveBeenCalled()
+  await act(async () => {
+    container.querySelector<HTMLButtonElement>('.ch-model')!.click()
+    await vi.advanceTimersByTimeAsync(1)
+  })
+  expect(label()).toBe(model.name)
+  expect(localStorage.getItem('pilite.chat.defaultModel')).toBe('other/mock')
+  const next = render(<Chat {...props()} />)
+  expect(next.container.querySelector('.ch-model .ch-truncate')?.textContent).toBe(model.name)
 })
 
 test.each(['MacIntel', 'Win32'])('%s fresh tasks share full access across warm-up and send, not across saved choices', async platform => {
