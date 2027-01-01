@@ -63,12 +63,12 @@ test('blank welcome previews preferences without starting or stopping a child; o
   expect(stop).toHaveBeenCalledOnce()
 })
 
-test('macOS asks before arbitrary commands by default, preserves saved choices, and shares the input warm-up with send', async () => {
-  vi.stubGlobal('navigator', { platform: 'MacIntel' })
+test.each(['MacIntel', 'Win32'])('%s fresh tasks share full access across warm-up and send, not across saved choices', async platform => {
+  vi.stubGlobal('navigator', { platform })
   const p = props()
   const chat = new ChatRuntime(p)
-  expect(chat.view.approval).toBe('auto')
-  expect(new ChatRuntime({ ...p, settings: { ...p.settings, approval: 'ask' } }).view.approval).toBe('ask')
+  expect(chat.view.approval).toBe('full')
+  expect(new ChatRuntime({ ...p, welcome: undefined, settings: { ...p.settings, approval: 'ask' } }).view.approval).toBe('ask')
   const close = chat.mount()
   chat.slot.update({ text: '   ' })
   await vi.advanceTimersByTimeAsync(1)
@@ -79,10 +79,11 @@ test('macOS asks before arbitrary commands by default, preserves saved choices, 
   chat.slot.update({ text: '' })
   await vi.advanceTimersByTimeAsync(0)
   expect(types()).toEqual(['get_state', 'get_available_models', 'prompt'])
-  expect(vi.mocked(rpc).mock.calls.every(([, , options]) => options.approval === 'auto')).toBe(true)
+  expect(vi.mocked(rpc).mock.calls.every(([, , options]) => options.approval === 'full')).toBe(true)
   close()
-  localStorage.setItem(`pilite.chat.${p.session.id}.approval`, 'full')
-  expect(new ChatRuntime({ ...p, welcome: undefined }).view.approval).toBe('full')
+  localStorage.setItem(`pilite.chat.${p.session.id}.approval`, 'ask')
+  expect(new ChatRuntime(p).view.approval).toBe('ask')
+  expect(new ChatRuntime({ ...p, welcome: undefined }).view.approval).toBe('ask')
 })
 
 test('batched deltas render only the live answer, not the composer or transcript; inactive tools stay quiet', async () => {

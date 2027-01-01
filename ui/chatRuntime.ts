@@ -1,5 +1,5 @@
 import { rpc, subscribe, stop } from './rpc'
-import { isMac, t } from './i18n'
+import { t } from './i18n'
 import type { Session, Settings } from './types'
 import { builtins, draftFor, prepare, type DraftSlot, type Command, type Draft } from './chatComposer'
 import { branch, fmt, parseMessage, toolInput, userMessage, type Message, type Stats } from './chatMessages'
@@ -142,9 +142,7 @@ export class ChatRuntime {
     this.slot = draftFor(props.session, !!props.welcome, props.active)
     const approval =
       this.slot.approval || localStorage.getItem(this.key + 'approval') ||
-      // macOS attributes a child shell's privacy requests to PiLite. Ask before
-      // arbitrary commands on new tasks, without changing saved permissions.
-      (props.welcome && !isMac() ? 'full' : props.settings.approval || 'auto')
+      (props.welcome ? 'full' : props.settings.approval || 'auto')
     this.view = {
       messages: [],
       stream: '',
