@@ -404,7 +404,7 @@ export class ChatRuntime {
   }
   effort = (level: string) => {
     localStorage.setItem(this.key + 'effort', level)
-    this.update({ effort: level, menu: '' })
+    this.update({ effort: level, menu: this.view.menu === 'level' ? 'level' : '' })
   }
   private async select(version: number) {
     if (!this.approved) throw Error(t('Pi 工具审批未启用。'))

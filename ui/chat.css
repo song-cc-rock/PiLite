@@ -373,17 +373,22 @@
   flex: none;
 }
 .pilite-chat .ch-compose {
-  border-radius: 14px;
+  border-radius: 23px;
   background: var(--surface);
-  padding: 9px 10px 9px 12px;
+  padding: 8px 9px;
   border: 1px solid var(--line);
   box-shadow: 0 3px 13px #0001;
 }
 .pilite-chat .ch-entry {
   display: flex;
-  align-items: flex-end;
-  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 4px;
 }
+.pilite-chat .ch-entry:is(:not(.ch-single), .ch-wrap) textarea {
+  flex-basis: 100%; order: -1; padding-inline: 6px;
+}
+.pilite-chat .ch-entry .ch-add { width: 30px; height: 30px; border-radius: 50%; color: var(--ink); }
 .pilite-chat .ch-entry textarea {
   display: block;
   min-width: 0;
@@ -393,9 +398,9 @@
   background: transparent;
   font-size: var(--chat-size);
   line-height: 1.5;
-  min-height: 34px;
+  min-height: 30px;
   max-height: 130px;
-  padding: max(0px, calc(17px - var(--chat-size) * 0.75)) 3px;
+  padding: max(0px, calc(15px - var(--chat-size) * 0.75)) 3px;
   outline: none;
   border: 0;
   overflow-y: auto;
@@ -410,9 +415,9 @@
 .pilite-chat .ch-entry .ch-send {
   width: 30px;
   height: 30px;
-  margin: 2px 0;
+  margin-left: 4px;
   background: var(--accent-control);
-  color: var(--on-accent-icon, var(--on-accent));
+  color: white;
   border-radius: 50%;
   padding: 0;
 }
@@ -429,25 +434,16 @@
   border-radius: 2px;
   background: currentColor;
 }
-.pilite-chat .ch-tools {
-  height: 31px;
-  margin: 6px 2px 0;
-  display: flex;
-  align-items: stretch;
-  position: relative;
+.pilite-chat .ch-entry .ch-model {
+  min-width: 0; max-width: 46%; margin-left: auto; flex: 0 1 auto;
+  color: var(--ink); border-radius: 16px; height: 30px; padding: 0 9px;
+  transition: background-color .15s;
 }
-.pilite-chat .ch-tools > button {
-  padding: 0 8px;
-  font-size: var(--ui-size);
-}
-.pilite-chat .ch-tools > button > svg {
-  width: var(--icon-size);
-  height: var(--icon-size);
-}
-.pilite-chat .ch-tools .ch-model {
-  min-width: 0;
-  margin-right: auto;
-  flex: 0 1 auto;
+.ch-model strong { color: var(--accent); font-weight: 500; }
+.ch-model svg { transition: opacity .15s, transform .15s; }
+.ch-model[aria-expanded='true'] svg { transform: rotate(180deg); }
+@media (hover: hover) {
+  .ch-model:not(:hover, :focus-visible) svg { opacity: 0; }
 }
 .pilite-chat .ch-attachments {
   display: flex;
@@ -666,26 +662,33 @@
 }
 .pilite-chat :is(.ch-level, .ch-models) {
   border-radius: 16px;
-  --ch-tint: color-mix(in srgb, var(--accent) 10%, transparent);
+  --ch-tint: color-mix(in srgb, var(--accent-fill) 10%, transparent);
 }
-.pilite-chat .ch-level { right: 0; width: 288px; padding: 14px 16px; }
-.ch-level header, .ch-effort-name, .ch-energy-scale, .ch-energy { display: flex; align-items: center; }
-.ch-level header, .ch-energy-scale { justify-content: space-between; }
-.pilite-chat .ch-level header button { font-size: 11px; color: var(--muted); }
-.ch-effort-name { gap: 8px; margin: 15px 0 7px; color: var(--accent); font-size: 18px; font-weight: 600; }
-.ch-effort-name svg { width: 19px; height: 19px; }
-.ch-effort-name code { margin-left: auto; font: 12px var(--mono); color: var(--muted); }
-.ch-energy { cursor: pointer; touch-action: none; user-select: none; border-radius: 6px; height: 30px; }
-.ch-energy:focus-visible { outline: 2px solid var(--accent-control); outline-offset: 1px; }
-.ch-energy span { flex: 1; display: grid; place-items: center; color: var(--muted); }
-.ch-energy span:not([data-level='off'])::before {
-  content: ''; width: calc(100% - 4px); height: 12px; border-radius: 4px; background: var(--selected);
-  transition: background .12s;
+.pilite-chat .ch-level { right: min(46px, max(0px, 100% - 272px)); width: 272px; padding: 12px 14px 15px; text-align: center; }
+.ch-level header { display: grid; grid-template-columns: 26px 1fr 26px; align-items: center; font-size: 16px; }
+.ch-level header b { grid-column: 2; }
+.pilite-chat .ch-level :is(header button,.ch-level-model) { color: var(--muted); max-width: 100%; }
+.ch-energy { position: relative; margin: 11px 11px 0; display: flex; align-items: center; justify-content: space-between; height: 20px; }
+.ch-energy::before,.ch-fill { position: absolute; inset: 0 -10px; border-radius: 12px; background: var(--selected); content: ''; }
+.ch-fill { right: auto; background: linear-gradient(110deg,color-mix(in srgb,var(--accent-control) 50%,white),var(--accent-control)); }
+.ch-energy i { z-index: 1; width: 3px; height: 3px; border-radius: 50%; background: white; }
+.ch-energy b { position: absolute; z-index: 2; width: 24px; height: 24px; transform: translateX(-50%); border-radius: 50%; background: white; box-shadow: 0 1px 6px #0003; }
+.ch-energy[data-drag='false'] :is(.ch-fill,b) { transition: left .16s ease-out,width .16s ease-out; }
+.pilite-chat .ch-energy input { position: absolute; z-index: 3; inset: -6px -12px; width: calc(100% + 24px); height: 32px; margin: 0; padding: 0; border: none; opacity: 0; appearance: none; touch-action: none; cursor: pointer; }
+.ch-energy input::-webkit-slider-thumb { appearance: none; width: 24px; height: 24px; }
+.ch-energy:has(:focus-visible)::before { outline: 2px solid var(--accent-control); outline-offset: 4px; }
+.ch-energy[data-max='true'] .ch-fill {
+  width: calc(100% + 20px) !important;
+  background: radial-gradient(circle at 8px 6px,white 1px,transparent 1.5px) 0 0/49px 20px,
+    radial-gradient(circle at 21px 14px,#fffc 1px,transparent 1.5px) 0 0/37px 20px,
+    linear-gradient(110deg,var(--accent-control),color-mix(in srgb,var(--accent-control) 60%,white),var(--accent-control));
+  animation: ch-stars 6s linear infinite;
 }
-.ch-energy span[data-filled='true'] { color: var(--accent); }
-.ch-energy span[data-filled='true']:not([data-level='off'])::before { background: var(--accent-control); }
-.ch-energy-scale { color: var(--muted); font-size: 11px; margin: 2px 0 14px; }
-.ch-level p { border-top: 1px solid var(--line); padding-top: 12px; font-size: 12px; line-height: 1.5; margin: 0; }
+.ch-energy[data-max='true'] b { box-shadow: 0 0 10px var(--accent-control),0 1px 4px #0002; }
+@keyframes ch-stars { to { background-position: 49px 0,37px 0,0 0; } }
+@media (prefers-reduced-motion: reduce) { .ch-energy[data-max='true'] .ch-fill { animation: none; } }
+.ch-level p { font-size: 12px; line-height: 1.5; margin: 11px 0 -5px; color: var(--muted); }
+.pilite-chat:has(> .welcome) .ch-entry .ch-popup { top: calc(100% + 5px); bottom: auto; max-height: min(36vh, 360px); }
 .pilite-chat .ch-permissions {
   left: min(30px, max(0px, 100% - 310px));
   width: 310px;
@@ -703,14 +706,19 @@
   flex: none;
 }
 .pilite-chat .ch-models {
-  left: min(126px, max(0px, 100% - 320px));
-  width: 320px;
+  right: min(46px, max(0px, 100% - 280px));
+  width: 280px;
   padding: 10px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.ch-model-search, .ch-model-tabs, .ch-model-group, .ch-model-row, .ch-models footer {
+.ch-bottom { container-type: inline-size; }
+@container (min-width: 606px) {
+  .pilite-chat .ch-level + .ch-models { right: 326px; }
+}
+.pilite-chat .ch-models .ch-model-scope { order: 1; justify-content: space-between; }
+.ch-model-search, .ch-model-group, .ch-model-row, .ch-models footer {
   display: flex; align-items: center; gap: 6px;
 }
 .ch-model-search { padding: 0 10px; color: var(--muted); border-radius: 9px; background: var(--hover); }
@@ -718,9 +726,6 @@
 .pilite-chat .ch-models input {
   flex: 1; min-width: 0; height: 34px; border: none; background: transparent; outline: none; padding: 0; color: var(--ink); font: inherit;
 }
-.ch-model-tabs { padding: 3px; gap: 2px; border-radius: 9px; background: var(--hover); }
-.pilite-chat .ch-model-tabs button { flex: 1; font-size: 12px; color: var(--muted); }
-.pilite-chat .ch-model-tabs button[aria-pressed='true'] { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px #0001; font-weight: 600; }
 .ch-model-group { font-size: 11px; color: var(--muted); padding: 7px 8px 5px; font-weight: 600; overflow-wrap: anywhere; }
 .ch-model-group span { margin-left: auto; font-weight: 400; }
 .ch-models footer { justify-content: space-between; border-top: 1px solid var(--line); padding: 6px 0 0 6px; color: var(--muted); font-size: 11px; }
@@ -735,12 +740,6 @@
 .pilite-chat .ch-model-row button:first-child { flex: 1; min-width: 0; justify-content: space-between; padding: 8px 9px; }
 .pilite-chat .ch-model-row button:first-child:hover:enabled { background: transparent; }
 .pilite-chat .ch-model-row[data-current='true'] button:first-child { color: var(--accent); font-weight: 600; }
-.pilite-chat .ch-model-row button + button { color: var(--muted); width: 28px; height: 28px; }
-.pilite-chat .ch-model-row .ch-star[aria-pressed='true'] { background: transparent; color: #d9971c; }
-.pilite-chat .ch-model-row .ch-pin[aria-pressed='true'] { background: transparent; color: var(--accent); }
-@media (hover: hover) {
-  .ch-model-row:not(:hover, :focus-within, [data-highlight='true']) [aria-pressed='false'] { opacity: 0; }
-}
 .pilite-chat .ch-suggestions {
   width: 100%;
   bottom: calc(100% + 8px);
@@ -885,15 +884,13 @@
 .pilite-chat .ch-dialog button {
   color: var(--ink);
   background: var(--paper);
-  border: 1px solid var(--line);
   padding: 6px 14px;
   white-space: normal;
   overflow-wrap: anywhere;
 }
 .pilite-chat .ch-dialog button[type='submit'] {
-  background: var(--accent-fill);
-  border-color: var(--accent-edge);
-  color: var(--on-accent);
+  background: var(--accent-control);
+  color: var(--on-action);
 }
 .pilite-chat .ch-code :is(.hljs-comment, .hljs-quote) {
   color: var(--muted);

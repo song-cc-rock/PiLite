@@ -34,8 +34,7 @@ function hex(color: number[]) {
   return '#' + color.map((v) => v.toString(16).padStart(2, '0')).join('')
 }
 
-// Keep the swatch exact, but give text, solid buttons and control outlines
-// separate contrast targets so a pale accent doesn't turn every control brown.
+// Keep swatches exact. Controls need separation from the surface even without outlines.
 export function accentColors([surface, ink, , , base, paper]: string[], override?: string) {
   const fill = override || base
   const color = rgb(fill), light = luminance(color)
@@ -51,20 +50,21 @@ export function accentColors([surface, ink, , , base, paper]: string[], override
     return ink
   }
   const accent = override ? shade(ink === '#FFFFFF' || ink === '#000000' ? 7 : 5.5) : fill
-  const edge = shade(3)
-  const control = shade(1.4)
+  const control = shade(luminance(target) > luminance(rgb(surface)) ? 2.5 : 1.4)
+  const controlLight = luminance(rgb(control))
+  const actionText = contrast(controlLight, 1) >= 4.5 ? '#FFFFFF' : hex(mix([0, 0, 0], rgb(control), .16))
   const darkText = contrast(light, 0) > contrast(light, 1)
   const foreground = darkText ? '#000000' : '#FFFFFF'
   const tinted = mix(rgb(foreground), color, darkText ? 0.2 : 0.05)
-  const selected = mix(target, color, 0.15)
+  const selected = shade(4.5)
   return {
     accent,
     'theme-accent': base,
     'accent-fill': fill,
     'on-accent': contrast(light, luminance(tinted)) >= 4.5 ? hex(tinted) : foreground,
-    'accent-selected': ratio(light) < 3 && ratio(luminance(selected)) >= 5.5 ? hex(selected) : accent,
+    'accent-selected': selected,
     'accent-control': control,
     'on-accent-icon': contrast(luminance(rgb(control)), 1) >= 3 ? '#FFFFFF' : hex(mix([0, 0, 0], rgb(control), 0.26)),
-    'accent-edge': edge === fill ? 'transparent' : edge,
+    'on-action': contrast(controlLight, luminance(rgb(actionText))) >= 4.5 ? actionText : '#000000',
   }
 }

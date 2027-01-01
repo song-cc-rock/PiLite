@@ -64,24 +64,24 @@
   outline-offset: -1px;
 }
 .st-panel button.st-primary {
-  color: var(--on-accent);
-  background: var(--accent-fill);
-  box-shadow: inset 0 0 0 1px var(--accent-edge);
-  font-weight: 600;
+  color: var(--on-action);
+  background: var(--accent-control);
+  font-weight: 500;
+  border-radius: 8px;
   padding: 6px 14px;
   min-height: 32px;
 }
 .st-panel button.st-quiet {
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--hover);
+  border-radius: 8px;
   min-height: 30px;
   padding-inline: 12px;
 }
 .st-panel button.st-danger {
   color: var(--danger);
   background: var(--danger-bg);
-  border: 1px solid transparent;
 }
+.st-panel button:is(.st-quiet,.st-primary,.st-danger):hover:enabled { filter: brightness(.95); }
 .st-panel .st-error {
   color: var(--danger);
   overflow-wrap: anywhere;
@@ -440,7 +440,8 @@
   width: 100%;
 }
 .st-switch > span {
-  background: var(--selected);
+  background: color-mix(in srgb, var(--muted) 30%, var(--surface));
+  transition: background-color .15s;
   width: 32px;
   flex: none;
   height: 18px;
@@ -450,18 +451,18 @@
 .st-switch > span::before {
   display: block;
   content: '';
-  background: var(--muted);
-  border-radius: 100%;
+  background: white;
+  border-radius: 50%;
   height: 12px;
   width: 12px;
+  box-shadow: 0 1px 2px #0002;
+  transition: transform .15s;
 }
 .st-switch[aria-checked='true'] > span {
-  background: var(--accent-fill);
-  box-shadow: inset 0 0 0 1px var(--accent-edge);
+  background: var(--accent-control);
 }
 .st-switch[aria-checked='true'] > span::before {
-  margin-left: auto;
-  background: var(--on-accent);
+  transform: translateX(14px);
 }
 .st-segments {
   display: flex;
@@ -805,7 +806,7 @@
   appearance: none;
 }
 .st-model-total progress::-webkit-progress-bar { background: var(--line); }
-.st-model-total progress::-webkit-progress-value { background: var(--accent); }
+.st-model-total progress::-webkit-progress-value { background: var(--accent-control); }
 .st-side .st-enable-all { color: var(--muted); margin: 0 10px; }
 .st-provider-head {
   border-bottom: 1px solid var(--st-rule);

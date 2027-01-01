@@ -10,7 +10,7 @@ import {
 } from 'react'
 import { atHistoryEdge, fileSuggestions } from './chatInput'
 import { open } from '@tauri-apps/plugin-dialog'
-import { ArrowUp } from 'lucide-react'
+import { ArrowUp, Plus } from 'lucide-react'
 import { isMac, t } from './i18n'
 import { Icon } from './Icon'
 import type { Session, Settings } from './types'
@@ -355,9 +355,20 @@ export function Composer(p: Props) {
   useLayoutEffect(() => {
     const el = input.current
     if (!el || !p.active) return
-    el.style.height = 'auto'
-    el.style.height = Math.min(130, Math.max(34, el.scrollHeight)) + 'px'
-  }, [text, p.active, p.settings.size, p.settings.width])
+    const entry = el.parentElement!
+    function resize() {
+      if (!el) return
+      entry.classList.remove('ch-wrap')
+      el.style.height = 'auto'
+      if (text && el.scrollHeight > el.clientHeight + 1) entry.classList.add('ch-wrap')
+      el.style.height = Math.min(130, Math.max(30, el.scrollHeight)) + 'px'
+    }
+    resize()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(resize)
+    observer.observe(entry)
+    return () => observer.disconnect()
+  }, [text, p.active, p.settings.size, p.settings.width, attachments.length, p.messages.length])
   useLayoutEffect(() => {
     active.current = p.active
     if (p.active) input.current?.focus()
@@ -676,7 +687,14 @@ export function Composer(p: Props) {
             ))}
           </div>
         )}
-        <div className="ch-entry">
+        <div className={'ch-entry' + (!p.messages.length && !attachments.length && !p.busy ? ' ch-single' : '')}>
+          <input hidden ref={picker} type="file" multiple onChange={e => {
+            void add([...(e.target.files || [])])
+            e.target.value = ''
+          }} />
+          <button className="ch-add" disabled={sending} aria-label={t('添加图片或文件')} onClick={() => picker.current?.click()}>
+            <Plus size={19} />
+          </button>
           <textarea
             ref={input}
             rows={1}
@@ -733,6 +751,7 @@ export function Composer(p: Props) {
               }
             }}
           />
+          {p.children}
           {p.busy ? (
             <button
               className="ch-send ch-stop"
@@ -753,26 +772,6 @@ export function Composer(p: Props) {
             </button>
           )}
         </div>
-      </div>
-      <div className="ch-tools">
-        <input
-          hidden
-          ref={picker}
-          type="file"
-          multiple
-          onChange={(e) => {
-            void add([...(e.target.files || [])])
-            e.target.value = ''
-          }}
-        />
-        <button
-          disabled={sending}
-          aria-label={t('添加图片或文件')}
-          onClick={() => picker.current?.click()}
-        >
-          <Icon name="paperclip" size={14} />
-        </button>
-        {p.children}
       </div>
     </>
   )

@@ -1526,6 +1526,8 @@
     "預覽",
     "Preview"
   ],
+  "全部模型": ["全部模型", "All models"],
+  "已启用模型": ["已啟用模型", "Enabled models"],
   "启用全部模型": [
     "啟用全部模型",
     "Enable all models"
@@ -2381,6 +2383,12 @@
   "均衡": ["均衡", "Balanced"],
   "深度": ["深度", "High"],
   "超深": ["超深", "Extra high"],
+  "极低": ["極低", "Minimal"],
+  "低": ["低", "Low"],
+  "中": ["中", "Medium"],
+  "高": ["高", "High"],
+  "极高": ["極高", "Extra high"],
+  "推理更深入，可能消耗更多额度。": ["推理更深入，可能消耗更多額度。", "Deeper reasoning may use more of your quota."],
   "极致": ["極致", "Max"],
   "更快响应": ["更快回應", "Faster"],
   "更深推理": ["更深推理", "Deeper reasoning"],

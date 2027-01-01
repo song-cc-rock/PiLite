@@ -97,9 +97,8 @@
   min-width: 14px;
   padding: 0 3px;
   border-radius: 7px;
-  background: var(--accent-fill);
-  box-shadow: inset 0 0 0 1px var(--accent-edge);
-  color: var(--on-accent);
+  background: var(--accent-control);
+  color: var(--on-action);
   font-size: 10px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -363,7 +362,7 @@
 .ws-popup .ws-git-form small { margin: 0; max-width: none; white-space: normal; }
 .ws-git-form footer { justify-content: end; }
 .ws-git-form footer button { padding: 5px 12px; }
-.ws-git-form footer button:last-child { background: var(--accent-control); color: var(--on-accent); }
+.ws-git-form footer button:last-child { background: var(--accent-control); color: var(--on-action); }
 .ws-popup hr {
   margin: 4px;
   border: 0;

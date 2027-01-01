@@ -1,7 +1,7 @@
 import { LinkBase } from './markdownLinks'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { Check, Pin, Search, Settings2, ShieldAlert, Star } from 'lucide-react'
-import { EffortIcon, EffortMenu, effortName } from './chatEffort'
+import { Check, Search, Settings2, ShieldAlert } from 'lucide-react'
+import { EffortMenu, effortName } from './chatEffort'
 import { ask } from '@tauri-apps/plugin-dialog'
 import { Icon } from './Icon'
 import { compareModelNames, compareNames, ProviderIcon } from './ProviderIcon'
@@ -20,26 +20,15 @@ const permissions = [
 function Models({ chat }: { chat: ChatRuntime }) {
   const { models, model } = chat.view,
     s = chat.props.settings
-  const disabled: string[] = s.disabled || [],
-    scoped = models.some((m) => disabled.includes(modelId(m)))
-  const [tab, setTab] = useState(!scoped || disabled.includes(model) || models.every(m => disabled.includes(modelId(m))) ? '全部' : '已限定')
-  const [favorites, setFavorites] = useState(() => new Set((localStorage.getItem('pilite.chat.favorites') || '').split('\n').filter(Boolean)))
-  const pinned = localStorage.getItem('pilite.chat.defaultModel') || s.defaultModel
-  function favorite(id: string) {
-    const next = new Set(favorites)
-    if (next.has(id)) next.delete(id)
-    else next.add(id)
-    localStorage.setItem('pilite.chat.favorites', [...next].join('\n'))
-    setFavorites(next)
-  }
+  const disabled: string[] = s.disabled || []
+  const [all, setAll] = useState(false)
   const [query, setQuery] = useState(''),
     [selected, setSelected] = useState(model)
   const rows = useRef<HTMLDivElement>(null)
   const vendor = (id: string) => s.providers?.find((p: { id: string }) => p.id === id)?.name || id
   const matches = models.filter(
     (m) =>
-      (tab !== '已限定' || !disabled.includes(modelId(m))) &&
-      (tab !== '收藏' || favorites.has(modelId(m))) &&
+      (all || !disabled.includes(modelId(m))) &&
       `${m.name} ${modelId(m)} ${vendor(m.provider)}`.toLowerCase().includes(query.trim().toLowerCase()),
   )
   matches.sort((a, b) =>
@@ -54,7 +43,7 @@ function Models({ chat }: { chat: ChatRuntime }) {
   )
   useLayoutEffect(() => {
     rows.current?.children[index]?.scrollIntoView?.({ block: 'nearest' })
-  }, [index, query, tab])
+  }, [index, query, all])
   return (
     <div
       className="ch-popup ch-models"
@@ -77,16 +66,12 @@ function Models({ chat }: { chat: ChatRuntime }) {
         <input autoFocus value={query} placeholder={t('筛选模型')} aria-label={t('筛选模型')}
           onChange={e => { setQuery(e.target.value); setSelected(model) }} />
       </label>
-      <div className="ch-model-tabs">
-        {(scoped ? ['已限定', '全部', '收藏'] : ['全部', '收藏']).map(label => (
-          <button key={label} aria-pressed={tab === label} onClick={() => { setTab(label); setSelected(model) }}>
-            {t(label)}
-          </button>
-        ))}
-      </div>
+      <button className="ch-model-scope" onClick={() => { setAll(!all); setSelected(model) }}>
+        {t(all ? '已启用模型' : '全部模型')}<Icon name="arrowRight" size={12} />
+      </button>
       {!matches.length && (
         <p>{t(!models.length ? '登录订阅账号、填写 API Key，或连接自定义端点。' :
-          tab === '收藏' && !favorites.size ? '点击模型旁的星标即可收藏。' : '未找到匹配的模型。')}</p>
+          '未找到匹配的模型。')}</p>
       )}
       <div ref={rows} className="ch-model-list">
         {matches.map((m, i) => {
@@ -101,22 +86,14 @@ function Models({ chat }: { chat: ChatRuntime }) {
                   <span className="ch-truncate">{m.name || m.id}</span>
                   {model === id && <Check size={15} />}
                 </button>
-                {!disabled.includes(id) && (
-                  <button className="ch-pin" aria-label={t('设为默认')} data-tip={t(pinned === id ? '默认模型' : '设为默认')}
-                    aria-pressed={pinned === id} onClick={() => chat.choose(m, true)}>
-                    <Pin size={13} fill={pinned === id ? 'currentColor' : 'none'} />
-                  </button>
-                )}
-                <button className="ch-star" aria-label={t(favorites.has(id) ? '取消收藏' : '收藏模型')}
-                  data-tip={t(favorites.has(id) ? '取消收藏' : '收藏模型')} aria-pressed={favorites.has(id)} onClick={() => favorite(id)}>
-                  <Star size={14} fill={favorites.has(id) ? 'currentColor' : 'none'} />
-                </button>
               </div>
             </div>
           )
         })}
       </div>
-      <footer><span>↑ ↓　↵</span><button onClick={() => { chat.menu(); chat.props.onSettings('models') }}>
+      <footer><button className={chat.view.approval === 'full' ? 'ch-warning' : ''} onClick={() => chat.menu('permission')}>
+        <ShieldAlert size={13} />{t('工具权限')}
+      </button><button onClick={() => { chat.menu(); chat.props.onSettings('models') }}>
         <Settings2 size={13} />{t('模型设置')}
       </button></footer>
     </div>
@@ -127,7 +104,9 @@ function Tools({ chat }: { chat: ChatRuntime }) {
     disable = v.busy || v.connecting,
     full = v.approval === 'full'
   const activeModel = v.models.find(m => modelId(m) === v.model)
-  const toggle = (key: string) => chat.menu(v.menu === key ? '' : key)
+  const reasoning = !!v.model && !v.model.startsWith('pilite') && (activeModel?.levels?.length ?? 2) > 1
+  const name = activeModel?.name || v.model.slice(v.model.indexOf('/') + 1) || t('选择模型')
+  const expanded = v.menu === 'model' || v.menu === 'level'
   const choose = async (mode: string) => {
     if (
       mode === 'full' &&
@@ -144,37 +123,12 @@ function Tools({ chat }: { chat: ChatRuntime }) {
   }
   return (
     <>
-      <button
-        data-ch-menu
-        disabled={disable}
-        className={full ? 'ch-warning' : ''}
-        data-tip={t('工具权限')}
-        onClick={() => toggle('permission')}
-      >
-        {full && <ShieldAlert size={14} />}
-        {t(permissions.find((x) => x[0] === v.approval)?.[1] || '请求批准')}
+      <button data-ch-menu disabled={disable} className="ch-model" aria-expanded={expanded}
+        onClick={() => chat.menu(expanded ? '' : reasoning ? 'level' : 'model')}>
+        <span className="ch-truncate">{name}</span>
+        {reasoning && <strong>{effortName(v.effort)}</strong>}
+        <Icon name="chevDown" size={11} />
       </button>
-      <button
-        data-ch-menu
-        disabled={disable}
-        className="ch-model"
-        data-tip={v.model || t('切换模型')}
-        onClick={() => toggle('model')}
-      >
-        <ProviderIcon id={v.model.split('/')[0]} size={14} />
-        <span className="ch-truncate">
-          {activeModel?.name ||
-            v.model.slice(v.model.indexOf('/') + 1) ||
-            `Pi  ·  ${t('选择模型')}`}
-        </span>
-        <Icon name="chevDown" size={10} />
-      </button>
-      {v.model && !v.model.startsWith('pilite') && (activeModel?.levels?.length ?? 2) > 1 && (
-        <button data-ch-menu disabled={disable} data-tip={t('思考强度')} onClick={() => toggle('level')}>
-          <EffortIcon level={v.effort} />
-          {effortName(v.effort)}
-        </button>
-      )}
       {chat.props.settings.manualCompaction && !!v.messages.length && (
         <button disabled={disable} data-tip={t('压缩上下文')} onClick={() => void chat.compact().catch(chat.error)}>
           <Icon name="compress" size={11} />
@@ -194,7 +148,7 @@ function Tools({ chat }: { chat: ChatRuntime }) {
           ))}
         </div>
       )}
-      {v.menu === 'level' && <EffortMenu key={v.model} chat={chat} levels={activeModel?.levels} />}
+      {reasoning && expanded && <EffortMenu key={v.model} chat={chat} model={name} levels={activeModel?.levels} />}
       {v.menu === 'model' && <Models chat={chat} />}
     </>
   )
