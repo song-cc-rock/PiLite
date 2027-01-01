@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { rpc, subscribe } from '../ui/rpc'
-import { ChatRuntime, type Props } from '../ui/chatRuntime'
+import { ChatRuntime, type Model, type Props } from '../ui/chatRuntime'
 
 const bridge = vi.hoisted(() => ({ listen: vi.fn(), invoke: vi.fn() }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: bridge.listen }))
@@ -34,6 +34,11 @@ const delta = (delta: string) => ({
 let unmount: (() => void) | undefined
 function setup(
   options: {
+    id?: string
+    settings?: Partial<Props['settings']>
+    models?: Model[]
+    thinkingLevel?: string
+    history?: boolean
     missing?: boolean
     streaming?: boolean
     write?: (command: any) => void
@@ -44,7 +49,7 @@ function setup(
   } = {},
 ) {
   const props: Props = {
-    session: { id: crypto.randomUUID(), root: '', title: '', created: 1, updated: 1 },
+    session: { id: options.id || crypto.randomUUID(), root: '', title: '', created: 1, updated: 1 },
     active: true,
     settings: {
       theme: '',
@@ -57,6 +62,7 @@ function setup(
       webTools: [],
       approval: 'ask',
       queueWhileBusy: true,
+      ...options.settings,
     },
     onTitle: vi.fn(),
     onBusy: vi.fn(),
@@ -69,6 +75,7 @@ function setup(
     throw Error('listener not installed')
   }
   const writes: any[] = []
+  let current = model, thinkingLevel = options.thinkingLevel
   bridge.listen.mockImplementation(async (channel, callback) => {
     expect(channel).toBe(`pi:${props.session.id}`)
     emit = (payload) => callback({ payload })
@@ -87,15 +94,18 @@ function setup(
       case 'get_state':
         if (!options.missing) emit(ready)
         return reply(command, {
-          model,
+          model: current,
+          thinkingLevel,
           isStreaming: options.streaming,
           steeringMode: options.mode || 'one-at-a-time',
           followUpMode: options.mode || 'one-at-a-time',
         })
       case 'get_entries':
-        return reply(command, { entries: [], leafId: null })
+        return reply(command, options.history
+          ? { entries: [{ id: '1', message: { role: 'user', content: 'previous' } }], leafId: '1' }
+          : { entries: [], leafId: null })
       case 'get_available_models':
-        return reply(command, { models: [options.textOnly ? { ...model, input: ['text'] } : model] })
+        return reply(command, { models: options.models || [options.textOnly ? { ...model, input: ['text'] } : model] })
       case 'get_last_assistant_text':
         return reply(command, { text: options.answer })
       case 'get_commands':
@@ -106,6 +116,11 @@ function setup(
       case 'prompt':
         return reply(command, { disposition: 'started' })
       case 'set_model':
+        current = { ...model, provider: command.provider, id: command.modelId }
+        return reply(command)
+      case 'set_thinking_level':
+        thinkingLevel = command.level
+        return reply(command)
       case 'set_steering_mode':
       case 'set_follow_up_mode':
       case 'clear_queue':
@@ -126,6 +141,89 @@ afterEach(() => {
   vi.useRealTimers()
   vi.clearAllMocks()
   localStorage.clear()
+})
+
+const other = { provider: 'other', id: 'mock', name: 'Other', reasoning: true, thinkingLevelMap: { max: 'max' } }
+async function openChat(options: Parameters<typeof setup>[0] = {}) {
+  unmount?.()
+  const next = setup({ models: [model, other], thinkingLevel: 'medium', ...options })
+  await vi.advanceTimersByTimeAsync(0)
+  return next
+}
+
+test('G05 new tasks inherit the last selection even before sending; the first prompt uses both settings', async () => {
+  vi.useFakeTimers()
+  const first = await openChat()
+  first.chat.choose(other)
+  first.chat.effort('max')
+
+  const next = await openChat()
+  expect(next.chat.view).toMatchObject({ model: 'other/mock', effort: 'max' })
+  await next.chat.submit(draft('start'))
+  expect(next.writes.filter(c => ['set_model', 'set_thinking_level', 'prompt'].includes(c.type))).toMatchObject([
+    { type: 'set_model', provider: 'other', modelId: 'mock' },
+    { type: 'set_thinking_level', level: 'max' },
+    { type: 'prompt' },
+  ])
+  next.emit({ type: 'agent_settled', aborted: false })
+  next.chat.resetEffort()
+  expect(next.chat.view.effort).toBe('medium')
+
+  const reset = await openChat()
+  expect(reset.chat.view).toMatchObject({ model: 'other/mock', effort: 'medium' })
+})
+
+test('G05 changing only effort remembers the model; saved sessions and Pi history override new task defaults', async () => {
+  vi.useFakeTimers()
+  const original = await openChat()
+  original.chat.effort('low')
+
+  const another = await openChat({ settings: { defaultProvider: 'other' } })
+  expect(another.chat.view).toMatchObject({ model: 'pilite/mock', effort: 'low' })
+  another.chat.choose(other)
+  another.chat.effort('high')
+
+  const reopened = await openChat({ id: original.props.session.id })
+  expect(reopened.chat.view).toMatchObject({ model: 'pilite/mock', effort: 'low' })
+  const history = await openChat({ history: true })
+  expect(history.chat.view).toMatchObject({ model: 'pilite/mock', effort: 'medium' })
+  const fresh = await openChat()
+  expect(fresh.chat.view).toMatchObject({ model: 'other/mock', effort: 'high' })
+})
+
+test('G05 sending updates defaults, but a later background level change stays local to that session', async () => {
+  vi.useFakeTimers()
+  const first = await openChat()
+  first.chat.choose(other)
+  const history = await openChat({ history: true })
+  await history.chat.submit(draft('continue'))
+  history.props.active = false
+  history.emit({ type: 'thinking_level_changed', level: 'high' })
+
+  const fresh = await openChat()
+  expect(fresh.chat.view).toMatchObject({ model: 'pilite/mock', effort: 'medium' })
+  const reopened = await openChat({ id: history.props.session.id })
+  expect(reopened.chat.view).toMatchObject({ model: 'pilite/mock', effort: 'high' })
+})
+
+test('G05 effort is scoped to provider/model and invalid levels or disabled defaults are skipped', async () => {
+  vi.useFakeTimers()
+  const { chat } = await openChat()
+  chat.effort('off')
+  chat.choose(other)
+  chat.effort('max')
+  chat.choose(model)
+  expect(chat.view.effort).toBe('off')
+  chat.choose(other)
+  expect(chat.view.effort).toBe('max')
+
+  const changed = await openChat({ models: [model, { ...other, thinkingLevelMap: {} }] })
+  expect(changed.chat.view.effort).not.toBe('max')
+  await changed.chat.submit(draft('start'))
+  expect(changed.writes.some(c => c.type === 'set_thinking_level')).toBe(false)
+
+  const disabled = await openChat({ settings: { disabled: ['other/mock'] } })
+  expect(disabled.chat.view).toMatchObject({ model: 'pilite/mock', effort: 'off' })
 })
 
 test('C04/C05 text-only models reject images before prompt; file payload and bubble keep distinct representations', async () => {

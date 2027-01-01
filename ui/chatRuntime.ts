@@ -432,19 +432,28 @@ export class ChatRuntime {
     if (preferred && levels.includes(preferred)) return preferred
     return model === this.currentModel && levels.includes(this.currentEffort) ? this.currentEffort : ''
   }
+  private remember(model: string, effort: string, asDefault = true) {
+    if (!model) return
+    localStorage.setItem(this.key + 'model', model)
+    localStorage.setItem(this.key + 'effort', effort)
+    // Background activity and temporary selections from “All models” stay session-local.
+    if (!asDefault || !this.props.active || this.props.settings.disabled?.includes(model)) return
+    localStorage.setItem(defaultModelKey, model)
+    if (effort) localStorage.setItem(defaultEffortKey(model), effort)
+    else localStorage.removeItem(defaultEffortKey(model))
+  }
   choose = (m: Model, pin = false) => {
     const model = modelId(m)
+    const effort = this.resolveEffort(m, model !== this.view.model)
+    this.remember(model, effort)
     if (pin) {
-      localStorage.setItem('pilite.chat.defaultModel', model)
       window.dispatchEvent(
         new CustomEvent('pilite:chat-settings', {
           detail: { defaultModel: model, defaultProvider: m.provider },
         }),
       )
     }
-    if (model !== this.view.model) this.effort('')
-    localStorage.setItem(this.key + 'model', model)
-    this.update({ model, menu: '', status: '', activity: undefined, error: false })
+    this.update({ model, effort, menu: '', status: '', activity: undefined, error: false })
   }
   resetEffort = () => {
     const levels = this.view.models.find(m => modelId(m) === this.view.model)?.levels || effortLevels
@@ -453,7 +462,7 @@ export class ChatRuntime {
     this.effort(initial && levels.includes(initial) ? initial : fallback)
   }
   effort = (level: string) => {
-    localStorage.setItem(this.key + 'effort', level)
+    this.remember(this.view.model, level)
     this.update({ effort: level, menu: this.view.menu === 'level' ? 'level' : '' })
   }
   private async select(version: number) {
@@ -466,16 +475,17 @@ export class ChatRuntime {
     if (this.currentModel !== this.view.model) {
       await this.request('set_model', { provider: m.provider, modelId: m.id })
       if (version !== this.stopVersion) throw Error(t('已停止。'))
+      // Pi may adjust the level when switching models. Read it before applying an override.
+      this.currentModel = this.currentEffort = ''
+      const { thinkingLevel } = await this.request('get_state')
+      if (version !== this.stopVersion) throw Error(t('已停止。'))
       this.currentModel = modelId(m)
-      this.currentEffort = ''
+      this.currentEffort = thinkingLevel || ''
+      if (!this.view.effort && m.levels?.includes(this.currentEffort)) this.update({ effort: this.currentEffort })
     }
     if (this.view.effort && this.view.effort !== this.currentEffort) {
       const baseline = this.key + 'initial-effort:' + this.view.model
-      if (!localStorage.getItem(baseline)) {
-        const initial = this.currentEffort || (await this.request('get_state')).thinkingLevel
-        if (version !== this.stopVersion) throw Error(t('已停止。'))
-        if (initial) localStorage.setItem(baseline, initial)
-      }
+      if (this.currentEffort && !localStorage.getItem(baseline)) localStorage.setItem(baseline, this.currentEffort)
       await this.request('set_thinking_level', { level: this.view.effort })
       if (version !== this.stopVersion) throw Error(t('已停止。'))
       this.currentEffort = this.view.effort
@@ -679,7 +689,10 @@ export class ChatRuntime {
         break
       case 'thinking_level_changed':
         this.currentEffort = e.level || ''
-        if (this.currentModel === this.view.model) this.update({ effort: this.currentEffort })
+        if (this.currentModel && this.currentModel === this.view.model) {
+          this.remember(this.currentModel, this.currentEffort, false)
+          this.update({ effort: this.currentEffort })
+        }
         break
       case 'auto_retry_start':
         this.progress('retrying', `${t('正在重试')} ${e.attempt}/${e.maxAttempts}`)
@@ -909,6 +922,7 @@ export class ChatRuntime {
     try {
       if (!steer) await this.select(version)
       if (version !== this.stopVersion || !this.approved) throw Error(t('已停止。'))
+      if (!steer && !queued) this.remember(this.view.model, this.view.effort)
       const result = await this.request('prompt', {
         message,
         images,
