@@ -3,11 +3,14 @@ use std::{env, fs, path::Path};
 fn main() {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rerun-if-changed=src/dock.m");
+        println!("cargo:rerun-if-changed=src/platform.m");
         cc::Build::new()
-            .file("src/dock.m")
+            .files(["src/dock.m", "src/platform.m"])
             .flag("-fobjc-arc")
             .compile("pilite_dock");
         println!("cargo:rustc-link-lib=framework=AppKit");
+        println!("cargo:rustc-link-lib=framework=SystemConfiguration");
+        println!("cargo:rustc-link-lib=framework=WebKit");
     }
     let dist = Path::new("../dist");
     if env::var("PROFILE").as_deref() == Ok("debug") {

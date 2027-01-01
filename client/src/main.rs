@@ -3,6 +3,8 @@ mod agent;
 mod cache;
 mod chat_events;
 mod history;
+#[cfg(target_os = "macos")]
+mod mac_proxy;
 mod secrets;
 mod storage;
 mod terminal;

@@ -1,4 +1,4 @@
-//! Only disposable tool output and WebView2 caches. Never clear browsing data
+//! Only disposable tool output and WebView caches. Never clear browsing data
 //! wholesale: Local Storage contains the project and conversation indexes.
 use crate::{err, storage, Result};
 use std::{
@@ -198,6 +198,7 @@ pub fn profile(app: &AppHandle) -> Option<PathBuf> {
     Some(app.path().app_local_data_dir().ok()?.join("EBWebView"))
 }
 
+#[cfg(any(test, not(target_os = "macos")))]
 fn web_cache(dir: &Path, clean: bool) -> Scan {
     let mut scan = Scan::default();
     for name in [
@@ -286,6 +287,52 @@ async fn clear_live(app: &AppHandle) -> bool {
         )
 }
 
+#[cfg(target_os = "macos")]
+async fn clear_live(app: &AppHandle) -> bool {
+    use std::ffi::c_void;
+    use tokio::sync::oneshot;
+    extern "C" {
+        fn pilite_clear_web_cache(
+            view: *mut c_void,
+            ctx: *mut c_void,
+            done: extern "C" fn(*mut c_void),
+        );
+    }
+    extern "C" fn complete(ctx: *mut c_void) {
+        // WebKit invokes the completion handler once, including after a timeout.
+        let tx = unsafe { Box::from_raw(ctx.cast::<oneshot::Sender<()>>()) };
+        let _ = tx.send(());
+    }
+    let Some(window) = app.get_webview_window("main") else {
+        return false;
+    };
+    let (tx, rx) = oneshot::channel::<()>();
+    window
+        .with_webview(move |view| {
+            let ctx = Box::into_raw(Box::new(tx)).cast();
+            unsafe { pilite_clear_web_cache(view.inner(), ctx, complete) };
+        })
+        .is_ok()
+        && matches!(
+            tokio::time::timeout(std::time::Duration::from_secs(5), rx).await,
+            Ok(Ok(()))
+        )
+}
+
+// WKWebsiteDataRecord has no public size API. Count only the app's network
+// cache, never cookies, local storage, IndexedDB or other apps' WebKit data.
+#[cfg(target_os = "macos")]
+fn webkit_size(cache: &Path, webkit: &Path) -> Scan {
+    let mut scan = Scan::default();
+    for path in [
+        cache.join("WebKit/NetworkCache"),
+        webkit.join("WebsiteData/Default/NetworkCache"),
+    ] {
+        scan.tree(&path, false, None, 16);
+    }
+    scan
+}
+
 #[derive(serde::Serialize)]
 pub struct CacheInfo {
     temp: u64,
@@ -296,14 +343,28 @@ pub struct CacheInfo {
 #[tauri::command]
 pub async fn cache_info(app: AppHandle, clean: bool) -> Result<CacheInfo> {
     let root = storage::initialized().ok_or("Storage not initialized")?;
+    #[cfg(not(target_os = "macos"))]
     let profile = profile(&app);
     #[cfg(windows)]
     let failed = clean && profile.is_some() && !clear_live(&app).await;
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    let (cache, webkit, failed) = (
+        app.path().app_cache_dir().map_err(err)?,
+        app.path()
+            .home_dir()
+            .map_err(err)?
+            .join("Library/WebKit")
+            .join(&app.config().identifier),
+        clean && !clear_live(&app).await,
+    );
+    #[cfg(not(any(windows, target_os = "macos")))]
     let failed = false;
     tokio::task::spawn_blocking(move || {
         let temp = tools(root, clean);
+        #[cfg(not(target_os = "macos"))]
         let web = profile.map(|p| web_cache(&p, false));
+        #[cfg(target_os = "macos")]
+        let web = Some(webkit_size(&cache, &webkit));
         CacheInfo {
             temp: temp.bytes,
             webview: web.as_ref().map(|s| s.bytes),
@@ -317,6 +378,25 @@ pub async fn cache_info(app: AppHandle, clean: bool) -> Result<CacheInfo> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn webkit_counts_only_scoped_network_cache_and_never_follows_links() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path().canonicalize().unwrap();
+        let folder = root.join("WebKit/NetworkCache/Version 16");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("entry"), b"cache").unwrap();
+        fs::write(root.join("WebKit/LocalStorage"), b"history").unwrap();
+        std::os::unix::fs::symlink(root.join("WebKit/LocalStorage"), folder.join("alias")).unwrap();
+        let scan = webkit_size(&root, &root);
+        assert_eq!(scan.bytes, 5);
+        assert!(scan.partial);
+        assert_eq!(
+            fs::read(root.join("WebKit/LocalStorage")).unwrap(),
+            b"history"
+        );
+    }
 
     fn sandbox() -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().unwrap();

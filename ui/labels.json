@@ -31,10 +31,6 @@
     "關於",
     "About"
   ],
-  "基于 Pi 的开源 Windows 编程助手": [
-    "基於 Pi 的開源 Windows 程式設計助手",
-    "An open-source coding assistant for Windows, powered by Pi"
-  ],
   "构建": [
     "建置",
     "Build"
@@ -175,7 +171,7 @@
   ],
   "填写本机字体名，多个用逗号分隔。代码和终端使用等宽字体，终端字重由系统控制。": [
     "輸入本機字型名稱，多個名稱以逗號分隔。程式碼和終端機使用等寬字型，終端機字重由系統控制。",
-    "Separate installed font names with commas. Code and terminals use the monospace font. Windows controls the terminal font weight."
+    "Separate installed font names with commas. Code and terminals use the monospace font. The system controls the terminal font weight."
   ],
   "重置界面字体": [
     "重設介面字型",
@@ -248,14 +244,6 @@
   "已打开的会话，重选该模型后生效。": [
     "已開啟的對話需重新選取模型才會套用變更。",
     "For open chats, reselect the model to apply changes."
-  ],
-  "后退": [
-    "返回",
-    "Back"
-  ],
-  "前进": [
-    "前進",
-    "Forward"
   ],
   "搜索会话 (Ctrl+K)": [
     "搜尋對話 (Ctrl+K)",
@@ -520,6 +508,14 @@
   "工具临时文件": [
     "工具暫存檔",
     "Temporary tool files"
+  ],
+  "WebKit 缓存（估算）": [
+    "WebKit 快取（估計）",
+    "WebKit cache (estimated)"
+  ],
+  "工具临时文件在退出时自动清理。手动清理也会清除 WebKit 缓存，保留会话、工作区和设置。": [
+    "結束時自動清理工具暫存檔。手動清理也會清除 WebKit 快取，保留對話、工作區和設定。",
+    "Temporary tool files are cleared on quit. Manual cleanup also clears WebKit caches, keeping chats, workspaces and settings."
   ],
   "WebView2 缓存": [
     "WebView2 快取",
@@ -2045,6 +2041,10 @@
     "Proxy 位址",
     "Proxy address"
   ],
+  "留空时优先沿用环境变量，否则读取 macOS 的 HTTP 和 HTTPS 代理。不执行自动代理脚本。": [
+    "留空時優先沿用環境變數，否則讀取 macOS 的 HTTP 和 HTTPS 代理伺服器。不執行自動代理指令碼。",
+    "Leave blank to use environment variables, then the macOS HTTP and HTTPS proxy settings. Automatic proxy scripts are not run."
+  ],
   "留空使用系统代理。关闭后沿用命令行环境。": [
     "留空使用系統 Proxy。關閉後沿用命令列環境。",
     "Leave blank for the system proxy. When off, use the shell environment."
@@ -2133,9 +2133,9 @@
     "Zenburn",
     "Zenburn"
   ],
-  "PiLite 在后台时，任务栏图标也会亮起。": [
-    "PiLite 在背景執行時，工作列圖示也會亮起。",
-    "When PiLite is in the background, its taskbar icon will also flash."
+  "PiLite 在后台时发送系统通知。": [
+    "PiLite 在背景執行時傳送系統通知。",
+    "Send system notifications while PiLite is in the background."
   ],
   "已启用": [
     "已啟用",

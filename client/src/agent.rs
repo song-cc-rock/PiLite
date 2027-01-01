@@ -156,16 +156,13 @@ fn windows_update_proxy() -> Option<(String, String)> {
 pub fn release_command(app: &AppHandle) -> Result<Command> {
     let mut cmd = node(app, "release.mjs")?;
     let settings = crate::read_settings(app.clone())?;
-    // The UI defaults to system proxy even before the first settings save.
+    proxy(&mut cmd, &settings);
     // NODE_USE_ENV_PROXY alone does not read Windows Internet Settings.
+    #[cfg(windows)]
     if settings["systemProxy"] != false && settings["proxyUrl"].as_str().unwrap_or("").is_empty() {
-        cmd.env("NODE_USE_ENV_PROXY", "1");
-        #[cfg(windows)]
         if let Some((url, bypass)) = windows_update_proxy() {
             cmd.env("HTTPS_PROXY", url).env("NO_PROXY", bypass);
         }
-    } else {
-        proxy(&mut cmd, &settings);
     }
     // Never inherit a shell's development-only TLS bypass for installers.
     cmd.env_remove("NODE_TLS_REJECT_UNAUTHORIZED")
@@ -214,9 +211,12 @@ fn providers(cmd: &mut Command, settings: &Value) {
     proxy(cmd, settings);
 }
 fn proxy(cmd: &mut Command, settings: &Value) {
-    if settings["systemProxy"] == true {
+    // Match the UI default, including before the first settings save.
+    if settings["systemProxy"] != false {
         cmd.env("NODE_USE_ENV_PROXY", "1");
         if let Some(url) = settings["proxyUrl"].as_str().filter(|s| !s.is_empty()) {
+            #[cfg(target_os = "macos")]
+            cmd.env_remove("http_proxy").env_remove("https_proxy").env_remove("no_proxy");
             cmd.env("HTTPS_PROXY", url)
                 .env("HTTP_PROXY", url)
                 .env("PILITE_PROXY", url)
@@ -227,6 +227,9 @@ fn proxy(cmd: &mut Command, settings: &Value) {
                         env::var("NO_PROXY").unwrap_or_default()
                     ),
                 );
+        } else {
+            #[cfg(target_os = "macos")]
+            crate::mac_proxy::apply(cmd);
         }
     }
 }

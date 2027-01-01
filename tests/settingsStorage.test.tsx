@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { invoke } from '@tauri-apps/api/core'
 import SettingsPanel, { defaultSettings } from '../ui/Settings'
+import { t } from '../ui/i18n'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
 const catalog = JSON.stringify({
@@ -35,6 +36,22 @@ test.each(['MacIntel', 'Win32'])('PowerShell toggle is Windows-only (%s)', (plat
     fireEvent.click(toggle)
     expect(save.mock.lastCall![0].usePowerShell).toBe(true)
   }
+})
+
+test('macOS names the actual cache and uses Finder and Trash for file actions', async () => {
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+  vi.mocked(invoke).mockResolvedValue({ temp: 0, webview: 1024, partial: false })
+  panel()
+  click('存储与清理')
+  await screen.findByText('WebKit 缓存（估算）')
+  expect(screen.queryByText('WebView2 缓存')).toBeNull()
+  click('立即清理缓存')
+  await screen.findByText('已清理可用缓存。')
+  expect(t('在资源管理器中显示')).toBe('在访达中显示')
+  expect(t('移入回收站')).toBe('移入废纸篓')
+  document.documentElement.lang = 'en'
+  expect(t('在资源管理器中打开')).toBe('Open in Finder')
+  expect(t('移入回收站')).toBe('Move to Trash')
 })
 
 test('invalid proxy input stays local when other settings change', () => {

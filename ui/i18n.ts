@@ -9,9 +9,14 @@ export function shortcutLabel(label: string, mac = isMac()) {
 }
 export function t(label: string) {
   const pair = Object.hasOwn(labels, label) ? labels[label as keyof typeof labels] : undefined
-  return pair && document.documentElement.lang === 'en'
+  const text = pair && document.documentElement.lang === 'en'
     ? pair[1]
     : pair && document.documentElement.lang === 'zh-TW'
       ? pair[0]
       : label
+  if (pair && (label.includes('回收站') || label.includes('资源管理器')) && isMac()) {
+    return text.replace('回收站', '废纸篓').replace('資源回收筒', '垃圾桶').replace('Recycle Bin', 'Trash')
+      .replace('资源管理器', '访达').replace('檔案總管', 'Finder').replace('File Explorer', 'Finder')
+  }
+  return text
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { RotateCcw } from 'lucide-react'
 import { Icon } from './Icon'
-import { shortcutLabel, t } from './i18n'
+import { isMac, shortcutLabel, t } from './i18n'
 import { AccentPicker, ThemeCards } from './settingsThemes'
 import type { Settings } from './types'
 import { tools, web } from './defaultSettings'
@@ -199,10 +199,10 @@ function Cache() {
       {info && (
         <div className="st-cache-sizes">
           <span>{t('工具临时文件')} <b>{cacheSize(info.temp)}</b></span>
-          {info.webview !== null && <span>{t('WebView2 缓存')} <b>{cacheSize(info.webview)}</b></span>}
+          {info.webview !== null && <span>{t(isMac() ? 'WebKit 缓存（估算）' : 'WebView2 缓存')} <b>{cacheSize(info.webview)}</b></span>}
         </div>
       )}
-      <small>{t('退出时自动清理，下次启动时重试。手动清理会跳过使用中的文件，保留会话、工作区和设置。')}</small>
+      <small>{t(isMac() ? '工具临时文件在退出时自动清理。手动清理也会清除 WebKit 缓存，保留会话、工作区和设置。' : '退出时自动清理，下次启动时重试。手动清理会跳过使用中的文件，保留会话、工作区和设置。')}</small>
     </>
   )
 }
@@ -334,7 +334,7 @@ export function General(
           {group === 3 && (
             <>
               <h3>{toggle('notifications', '桌面通知')}</h3>
-              <small>{t('PiLite 在后台时，任务栏图标也会亮起。')}</small>
+              <small>{t('PiLite 在后台时发送系统通知。')}</small>
               {toggle('notifyComplete', '任务完成', !s.notifications)}
               {toggle('notifyInput', '需要输入', !s.notifications)}
               <hr />
@@ -362,7 +362,7 @@ export function General(
                 disabled={!s.systemProxy}
                 onChange={(e) => patch({ proxyUrl: e.target.value })}
               />
-              <small>{t('留空使用系统代理。关闭后沿用命令行环境。')}</small>
+              <small>{t(isMac() ? '留空时优先沿用环境变量，否则读取 macOS 的 HTTP 和 HTTPS 代理。不执行自动代理脚本。' : '留空使用系统代理。关闭后沿用命令行环境。')}</small>
             </>
           )}
         </div>
