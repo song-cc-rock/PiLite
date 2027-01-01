@@ -1625,6 +1625,14 @@
     "稍後更新",
     "Update later"
   ],
+  "请将 PiLite 放在可写的“应用程序”文件夹后重试，或从 Releases 手动更新。": [
+    "請將 PiLite 放在可寫入的「應用程式」資料夾後重試，或從 Releases 手動更新。",
+    "Move PiLite to a writable Applications folder and try again, or update manually from Releases."
+  ],
+  "无法准备或验证 Mac 应用，原版本未更改。请重新下载或从 Releases 手动更新。": [
+    "無法準備或驗證 Mac 應用程式，原版本未變更。請重新下載或從 Releases 手動更新。",
+    "Could not prepare or verify the Mac app. The installed version is unchanged. Retry or update manually from Releases."
+  ],
   "请从已登记的安装目录启动 PiLite 后再更新。": [
     "請從已登記的安裝目錄啟動 PiLite 後再更新。",
     "Start PiLite from its registered installation folder to update."

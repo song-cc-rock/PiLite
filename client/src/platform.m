@@ -2,6 +2,17 @@
 #import <SystemConfiguration/SystemConfiguration.h>
 #import <WebKit/WebKit.h>
 
+// The Tauri event loop is already exiting, so don't enqueue a new WebView dialog.
+void pilite_install_error(const char *message) {
+    @autoreleasepool {
+        NSAlert *alert = [[NSAlert alloc] init];
+        alert.alertStyle = NSAlertStyleWarning;
+        alert.messageText = @"PiLite";
+        alert.informativeText = [NSString stringWithUTF8String:message];
+        [alert runModal];
+    }
+}
+
 // Read the effective manual HTTP(S) routes, without launching scutil or fetching PAC scripts.
 char *pilite_proxy_settings(void) {
     @autoreleasepool {

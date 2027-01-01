@@ -63,6 +63,16 @@ test('hidden until available, then download, pause, resume and defer; ready dial
   expect(quit).toHaveBeenLastCalledWith(true)
 })
 
+test.each([['mac-location', /可写的“应用程序”/], ['mac-bundle', /原版本未更改/]])('Mac update failures explain the recovery path: %s', async (error, name) => {
+  invoke.mockResolvedValue({ phase: 'failed', version: '0.4.0', error, progress: null })
+  listen.mockResolvedValue(() => {})
+  const quit = vi.fn()
+  render(<UpdateButton directory="" quit={quit} />)
+  fireEvent.click(await screen.findByRole('button', { name }))
+  expect(invoke).toHaveBeenLastCalledWith('update_click')
+  expect(quit).not.toHaveBeenCalled()
+})
+
 test('canceling an update exit does not arm restart for the next normal exit', async () => {
   const quit = vi.fn()
   const ask = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true)

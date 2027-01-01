@@ -17,6 +17,8 @@ type Status = { version: string | null; phase: keyof typeof stages; progress: nu
 type Props = { directory: string; quit: (restart: boolean) => void }
 
 function failure(error: string) {
+  if (error === 'mac-location') return t('请将 PiLite 放在可写的“应用程序”文件夹后重试，或从 Releases 手动更新。')
+  if (error === 'mac-bundle') return t('无法准备或验证 Mac 应用，原版本未更改。请重新下载或从 Releases 手动更新。')
   if (error === 'install') return t('请从已登记的安装目录启动 PiLite 后再更新。')
   if (error === 'checksum') return t('安装包 SHA256 校验失败，已取消更新。')
   if (error === 'manifest' || error === 'HTTP 404') return t('未找到对应的安装包或校验文件。')

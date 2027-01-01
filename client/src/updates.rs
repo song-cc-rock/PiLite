@@ -5,10 +5,11 @@ use std::{
     fs::{self, File},
     io::Read,
     path::{Path, PathBuf},
-    process::Command,
     sync::Mutex,
     time::{Duration, SystemTime},
 };
+#[cfg(not(target_os = "macos"))]
+use std::process::Command;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::{io::{AsyncBufReadExt, BufReader}, sync::mpsc, time::timeout};
 
@@ -31,7 +32,10 @@ struct Pending {
 struct State {
     status: Status,
     input: Option<mpsc::UnboundedSender<bool>>,
+    #[cfg(not(target_os = "macos"))]
     pending: Option<Pending>,
+    #[cfg(target_os = "macos")]
+    pending: Option<crate::mac_install::Prepared>,
     restart: bool,
     staging: Option<tempfile::TempDir>,
 }
@@ -89,7 +93,7 @@ fn install_directory() -> Result<PathBuf> {
     Ok(dir)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn install_directory() -> Result<PathBuf> {
     Ok(PathBuf::new())
 }
@@ -126,7 +130,10 @@ async fn run(app: &AppHandle, status: &mut Status, download: bool, rx: &mut mpsc
     let mut dir = PathBuf::new();
     let mut directory = PathBuf::new();
     if download {
-        directory = install_directory()?;
+        #[cfg(target_os = "macos")]
+        { directory = crate::mac_install::location(app)?; }
+        #[cfg(not(target_os = "macos"))]
+        { directory = install_directory()?; }
         let updates = app.state::<Updates>();
         let mut state = updates.0.lock().unwrap();
         if state.staging.is_none() {
@@ -182,8 +189,24 @@ async fn run(app: &AppHandle, status: &mut Status, download: bool, rx: &mut mpsc
         let digest = digest.ok_or("manifest")?;
         status.phase = "verifying";
         publish(app, status);
-        let pending = tauri::async_runtime::spawn_blocking(move || verify(&dir, digest, directory)).await.map_err(err)??;
-        app.state::<Updates>().0.lock().unwrap().pending = Some(pending);
+        #[cfg(target_os = "macos")]
+        let version = status.version.clone().ok_or("manifest")?;
+        let pending = tauri::async_runtime::spawn_blocking(move || {
+            let package = verify(&dir, digest, directory)?;
+            #[cfg(target_os = "macos")]
+            return crate::mac_install::Prepared::prepare(package.directory, &package.installer, version)
+                .map_err(|e| {
+                    eprintln!("PiLite update preparation failed: {e}");
+                    if e == "mac-location" { e } else { "mac-bundle".into() }
+                });
+            #[cfg(not(target_os = "macos"))]
+            Ok::<_, String>(package)
+        }).await.map_err(err)??;
+        let updates = app.state::<Updates>();
+        let mut state = updates.0.lock().unwrap();
+        state.pending = Some(pending);
+        #[cfg(target_os = "macos")]
+        state.staging.take();
         status.phase = "ready";
     }
     Ok(())
@@ -237,6 +260,14 @@ pub fn on_exit(app: &AppHandle) {
         state.staging.take();
         return;
     };
+    #[cfg(target_os = "macos")]
+    {
+        let restart = state.restart;
+        drop(state);
+        if let Err(error) = pending.install(restart) {
+            crate::mac_install::show_error(&error);
+        }
+    }
     #[cfg(windows)]
     let result = {
         let mut cmd = Command::new(&pending.installer);
@@ -246,8 +277,9 @@ pub fn on_exit(app: &AppHandle) {
         use std::os::windows::process::CommandExt;
         cmd.raw_arg(format!("/D={}", pending.directory.display())).spawn()
     };
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     let result = Command::new("open").arg(&pending.installer).spawn();
+    #[cfg(not(target_os = "macos"))]
     match result {
         Ok(_) => {
             if let Some(dir) = state.staging.take() { let _ = dir.keep(); }
