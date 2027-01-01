@@ -434,8 +434,13 @@
   border-radius: 2px;
   background: currentColor;
 }
-.pilite-chat .ch-entry .ch-model {
+.ch-model-anchor {
+  position: relative;
+  display: flex;
   min-width: 0; max-width: 46%; margin-left: auto; flex: 0 1 auto;
+}
+.pilite-chat .ch-entry .ch-model {
+  min-width: 0; max-width: 100%;
   color: var(--ink); border-radius: 16px; height: 30px; padding: 0 9px;
   transition: background-color .15s;
 }
@@ -664,7 +669,18 @@
   border-radius: 16px;
   --ch-tint: color-mix(in srgb, var(--accent-fill) 10%, transparent);
 }
-.pilite-chat .ch-level { right: min(46px, max(0px, 100% - 272px)); width: 272px; padding: 12px 14px 15px; text-align: center; }
+/* Keep the popovers attached to the button even with a tall draft or attachments. */
+.pilite-chat .ch-model-anchor > .ch-popup {
+  --menu-end: clamp(-38px, 50% - 136px, 0px);
+  right: var(--menu-end);
+  bottom: calc(100% + 5px);
+  max-width: calc(100cqi - 48px);
+}
+.pilite-chat .ch-model-anchor:has(+ .ch-compact) > .ch-popup {
+  --menu-end: clamp(-96px, 50% - 136px, 0px);
+  max-width: calc(100cqi - 80px);
+}
+.pilite-chat .ch-level { width: 272px; padding: 12px 14px 15px; text-align: center; }
 .ch-level header { display: grid; grid-template-columns: 26px 1fr 26px; align-items: center; font-size: 16px; }
 .ch-level header b { grid-column: 2; }
 .pilite-chat .ch-level :is(header button,.ch-level-model) { color: var(--muted); max-width: 100%; }
@@ -687,11 +703,11 @@
 @keyframes ch-stars { to { background-position: 49px 0,37px 0,0 0; } }
 @media (prefers-reduced-motion: reduce) { .ch-energy[data-max='true'] .ch-fill { animation: none; } }
 .ch-level p { font-size: 12px; line-height: 1.5; margin: 11px 0 -5px; color: var(--muted); }
-.pilite-chat:has(> .welcome) .ch-entry .ch-popup { top: calc(100% + 5px); bottom: auto; max-height: min(36vh, 360px); }
-.pilite-chat .ch-permissions {
-  left: min(30px, max(0px, 100% - 310px));
-  width: 310px;
+.pilite-chat:has(> .welcome) .ch-model-anchor .ch-popup { max-height: min(43vh, 360px); }
+.pilite-chat:has(> .welcome) .ch-single:not(.ch-wrap) .ch-model-anchor .ch-popup {
+  top: calc(100% + 5px); bottom: auto; max-height: min(50vh - 100px, 360px);
 }
+.pilite-chat .ch-permissions { width: 310px; }
 .pilite-chat .ch-permissions button {
   display: flex;
   width: 100%;
@@ -705,7 +721,6 @@
   flex: none;
 }
 .pilite-chat .ch-models {
-  right: min(46px, max(0px, 100% - 280px));
   width: 280px;
   padding: 10px;
   display: flex;
@@ -713,8 +728,11 @@
   gap: 8px;
 }
 .ch-bottom { container-type: inline-size; }
-@container (min-width: 606px) {
-  .pilite-chat .ch-level + .ch-models { right: 326px; }
+@container (min-width: 700px) {
+  .pilite-chat .ch-model-anchor .ch-level + .ch-models { right: calc(var(--menu-end) + 280px); }
+}
+@container (width < 700px) {
+  .ch-model-anchor .ch-level:has(+ .ch-models) { display: none; }
 }
 .pilite-chat .ch-models .ch-model-scope { order: 1; justify-content: space-between; }
 .ch-model-search, .ch-model-group, .ch-model-row, .ch-models footer {

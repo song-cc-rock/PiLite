@@ -112,7 +112,7 @@ function Tools({ chat }: { chat: ChatRuntime }) {
   const activeModel = v.models.find(m => modelId(m) === model)
   const reasoning = !!model && !model.startsWith('pilite') && (activeModel?.levels?.length ?? 2) > 1
   const name = activeModel?.name || model.slice(model.indexOf('/') + 1) || t('选择模型')
-  const expanded = v.menu === 'model' || v.menu === 'level'
+  const expanded = v.menu === 'model' || v.menu === 'level' || v.menu === 'permission'
   const choose = async (mode: string) => {
     if (
       mode === 'full' &&
@@ -129,33 +129,35 @@ function Tools({ chat }: { chat: ChatRuntime }) {
   }
   return (
     <>
-      <button data-ch-menu disabled={disable} className="ch-model" aria-expanded={expanded}
-        onClick={() => expanded ? chat.menu() : void chat.openSelector().catch(chat.error)}>
-        <span className="ch-truncate">{name}</span>
-        {reasoning && <strong>{effortName(effort)}</strong>}
-        <Icon name="chevDown" size={11} />
-      </button>
+      <div className="ch-model-anchor">
+        <button data-ch-menu disabled={disable} className="ch-model" aria-expanded={expanded}
+          onClick={() => expanded ? chat.menu() : void chat.openSelector().catch(chat.error)}>
+          <span className="ch-truncate">{name}</span>
+          {reasoning && <strong>{effortName(effort)}</strong>}
+          <Icon name="chevDown" size={11} />
+        </button>
+        {v.menu === 'permission' && (
+          <div className="ch-popup ch-permissions">
+            {permissions.map(([mode, title, description]) => (
+              <button key={mode} onClick={() => void choose(mode).catch(chat.error)}>
+                <span>{v.approval === mode ? '✓' : ''}</span>
+                <div className={mode === 'full' ? 'ch-warning' : ''}>
+                  {t(title)}
+                  <small>{t(description)}</small>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+        {reasoning && (v.menu === 'level' || v.menu === 'model') && <EffortMenu key={v.model} chat={chat} model={name} levels={activeModel?.levels} />}
+        {v.menu === 'model' && <Models chat={chat} />}
+      </div>
       {chat.props.settings.manualCompaction && !!v.messages.length && (
-        <button disabled={disable} data-tip={t('压缩上下文')} onClick={() => void chat.compact().catch(chat.error)}>
+        <button className="ch-compact" disabled={disable} data-tip={t('压缩上下文')} onClick={() => void chat.compact().catch(chat.error)}>
           <Icon name="compress" size={11} />
           {t(v.compacting ? '压缩中' : '压缩')}
         </button>
       )}
-      {v.menu === 'permission' && (
-        <div className="ch-popup ch-permissions">
-          {permissions.map(([mode, title, description]) => (
-            <button key={mode} onClick={() => void choose(mode).catch(chat.error)}>
-              <span>{v.approval === mode ? '✓' : ''}</span>
-              <div className={mode === 'full' ? 'ch-warning' : ''}>
-                {t(title)}
-                <small>{t(description)}</small>
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
-      {reasoning && expanded && <EffortMenu key={v.model} chat={chat} model={name} levels={activeModel?.levels} />}
-      {v.menu === 'model' && <Models chat={chat} />}
     </>
   )
 }

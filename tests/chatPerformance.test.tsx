@@ -86,6 +86,21 @@ test.each(['MacIntel', 'Win32'])('%s fresh tasks share full access across warm-u
   expect(new ChatRuntime({ ...p, welcome: undefined }).view.approval).toBe('ask')
 })
 
+test('effort, model and access menus all follow the model button, independently of draft height', async () => {
+  const { container } = render(<Chat {...props()} />)
+  const button = container.querySelector<HTMLButtonElement>('.ch-model')!
+  const anchor = button.closest('.ch-model-anchor')!
+  await act(async () => { button.click(); await vi.advanceTimersByTimeAsync(1) })
+  expect(anchor.querySelector('.ch-level')).toBeTruthy()
+  act(() => anchor.querySelector<HTMLButtonElement>('.ch-level-model')!.click())
+  expect(anchor.querySelector('.ch-models')).toBeTruthy()
+  act(() => anchor.querySelector<HTMLButtonElement>('.ch-models footer button')!.click())
+  expect(anchor.querySelector('.ch-permissions')).toBeTruthy()
+  expect(anchor.querySelector('.ch-level')).toBeNull()
+  act(() => button.click())
+  expect(anchor.querySelector('.ch-popup')).toBeNull()
+})
+
 test('batched deltas render only the live answer, not the composer or transcript; inactive tools stay quiet', async () => {
   const p = props()
   const chat = new ChatRuntime(p)
