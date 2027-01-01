@@ -60,12 +60,14 @@ jobs:
           workspaces: client
           key: ${{ env.MAC_TARGET }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: npm ci --prefer-offline --no-audit --no-fund
-      - name: 并行准备前端与内置运行时
+      - name: 并行安装依赖并准备前端与内置运行时
         shell: bash
         run: |
+          set -euo pipefail
+          # The runtime only needs built-in Node modules and its own lockfile.
           npm run resources &
           runtime_pid=$!
+          npm ci --prefer-offline --no-audit --no-fund
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             ./node_modules/.bin/vite build
           else
@@ -89,7 +91,8 @@ jobs:
           mkdir dmg stage
           mv macos/PiLite.app stage/
           ln -s /Applications stage/Applications
-          hdiutil create -volname PiLite -fs HFS+ -format UDZO -srcfolder stage "dmg/PiLite_${version}_${ARCH}-unsigned.dmg"
+          # LZFSE is supported from macOS 10.11 onward, below our minimum OS.
+          hdiutil create -volname PiLite -fs HFS+ -format ULFO -srcfolder stage "dmg/PiLite_${version}_${ARCH}-unsigned.dmg"
       - name: 核对 Windows 安装、架构和启动
         if: github.event_name == 'push' && github.ref_type == 'tag' && runner.os == 'Windows'
         run: node tests/installed/installed-check.mjs --install-only
@@ -167,9 +170,9 @@ jobs:
           version=$(node -p 'require("./package.json").version')
           mkdir packages
           if [[ "$RUNNER_OS" == Windows ]]; then
-            cp "$BUNDLE_DIR/nsis/PiLite_${version}_"*-setup.exe "packages/PiLite-win-$ARCH-setup.exe"
+            mv "$BUNDLE_DIR/nsis/PiLite_${version}_"*-setup.exe "packages/PiLite-win-$ARCH-setup.exe"
           else
-            cp "$BUNDLE_DIR/dmg/PiLite_${version}_${ARCH}-unsigned.dmg" "packages/PiLite-macos-$ARCH-unsigned.dmg"
+            mv "$BUNDLE_DIR/dmg/PiLite_${version}_${ARCH}-unsigned.dmg" "packages/PiLite-macos-$ARCH-unsigned.dmg"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -197,6 +200,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+          # Keep tag/commit history for notes without checking out old binary assets.
+          sparse-checkout: client
       - name: 汇总本次已验收的安装包并生成校验清单
         env:
           GH_TOKEN: ${{ github.token }}
@@ -216,7 +221,7 @@ jobs:
               if [[ "$GITHUB_EVENT_NAME" == push ]]; then test -n "$path"; fi
               if [[ -n "$path" ]]; then
                 test -s "$path"
-                cp "$path" release/
+                mv "$path" release/
               fi
             done
           done

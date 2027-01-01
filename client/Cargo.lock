@@ -2626,6 +2626,7 @@ dependencies = [
  "chrono",
  "dunce",
  "keyring",
+ "nix",
  "portable-pty",
  "serde",
  "serde_json",

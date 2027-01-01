@@ -4,7 +4,7 @@
   "identifier": "com.songccrock.pilite.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run build && npm run resources",
+    "beforeBuildCommand": "npm run build -- --runtime",
     "frontendDist": "../dist/web",
     "devUrl": "http://127.0.0.1:1420"
   },

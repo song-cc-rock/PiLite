@@ -521,6 +521,12 @@ struct Git<'a> {
 }
 impl<'a> Git<'a> {
     fn new(root: &'a Path) -> Option<Self> {
+        // Don't start Git for ordinary folders, even for a patch preview. On
+        // macOS the git shim can prompt to install developer tools. A worktree
+        // marker can be a file, and subfolders inherit their parent's repo.
+        if !root.ancestors().any(|dir| dir.join(".git").exists()) {
+            return None;
+        }
         let mut git = Self {
             root,
             overrides: vec![],
@@ -631,7 +637,10 @@ impl<'a> Git<'a> {
                 Ok(Some(status)) if status.success() => return reader.join().ok()?,
                 Ok(Some(_)) => return None,
                 Ok(None) if start.elapsed() < Duration::from_secs(10) => {
-                    std::thread::sleep(Duration::from_millis(15))
+                    // Most queries finish in a few ms. Back off for large repos
+                    // without paying a fixed 15 ms per command on small ones.
+                    let delay = (start.elapsed().as_millis() as u64 + 1).min(15);
+                    std::thread::sleep(Duration::from_millis(delay))
                 }
                 _ => {
                     let _ = child.kill();
@@ -959,21 +968,32 @@ fn index(root: &Path) -> Value {
         };
         changes.insert(path, mark);
     }
-    let (branch, current) = git.current();
+    // Get the checked-out branch in the same query as the tracking data.
     let refs = git
         .call(&[
             "for-each-ref",
             "--sort=refname",
-            "--format=%(refname:strip=2)%09%(upstream:track,nobracket)",
+            "--format=%(refname:strip=2)%09%(HEAD)%09%(upstream:track,nobracket)",
             "refs/heads/",
         ])
         .unwrap_or_default();
     let mut branches = BTreeMap::new();
+    let mut head = None;
     for line in refs.lines() {
-        if let Some((name, track)) = line.split_once('\t') {
+        let mut fields = line.splitn(3, '\t');
+        if let (Some(name), Some(marker), Some(track)) =
+            (fields.next(), fields.next(), fields.next())
+        {
+            if marker == "*" {
+                head = Some(name.to_owned());
+            }
             branches.insert(name, track.replace("ahead ", "↗ ").replace("behind ", "↙ "));
         }
     }
+    // Unborn branches and detached HEAD don't have a matching local ref.
+    let (branch, current) = head
+        .map(|name| (None, name))
+        .unwrap_or_else(|| git.current());
     if let Some(ref name) = branch {
         branches.entry(name).or_default();
     }
@@ -982,25 +1002,30 @@ fn index(root: &Path) -> Value {
         .unwrap_or_default()
         .iter()
         .map(|tree| {
-            json!({"path":tree.path,"name":tree.name,"branch":tree.branch,
-               "current":Path::new(&tree.path).canonicalize().ok().as_deref() == Some(root)})
+            // Don't access unrelated worktrees or removable volumes to render the menu.
+            let current = dunce::simplified(Path::new(&tree.path)) == dunce::simplified(root);
+            json!({"path":tree.path,"name":tree.name,"branch":tree.branch,"current":current})
         })
         .collect();
     let (mut added, mut deleted) = (0usize, 0usize);
     if !changes.is_empty() {
-        let diff = git.call(&[
-            "diff",
-            "--numstat",
-            "-z",
-            "--relative",
-            "--find-renames",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--ignore-submodules=all",
-            "HEAD",
-            "--",
-            ".",
-        ]);
+        let diff = if changes.values().all(|&mark| mark == "?") {
+            None // Untracked files never appear in git diff.
+        } else {
+            git.call(&[
+                "diff",
+                "--numstat",
+                "-z",
+                "--relative",
+                "--find-renames",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--ignore-submodules=all",
+                "HEAD",
+                "--",
+                ".",
+            ])
+        };
         let mut rows = diff.as_deref().unwrap_or_default().split('\0');
         while let Some(row) = rows.next() {
             let mut fields = row.splitn(3, '\t');
@@ -1314,6 +1339,19 @@ mod git_tests {
             .unwrap()["text"],
             "中文"
         );
+    }
+
+    #[test]
+    fn plain_folders_skip_git_and_untracked_files_still_count() {
+        let repo = Repo::new();
+        let plain = repo.0.parent().unwrap();
+        assert!(Git::new(plain).is_none());
+        let root = &repo.0;
+        fs::write(root.join("file"), "one\ntwo").unwrap();
+        let state = index(root);
+        assert_eq!(state["current"], "main");
+        assert_eq!(state["added"], 2);
+        assert_eq!(state["deleted"], 0);
     }
 
     #[test]

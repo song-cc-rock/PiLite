@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod agent;
 mod cache;
+mod chat_events;
 mod history;
 mod secrets;
 mod storage;

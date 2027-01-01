@@ -469,8 +469,17 @@ async fn session(
 
 async fn terminate(child: &mut Child) {
     if let Some(pid) = child.id() {
+        #[cfg(unix)]
+        {
+            use nix::{sys::signal, unistd::Pid};
+            // node() creates a private process group. Signal it directly rather
+            // than spawning /bin/kill on every chat switch. Never signal group 0.
+            if let Ok(group @ 1..) = i32::try_from(pid) {
+                let _ = signal::killpg(Pid::from_raw(group), signal::SIGKILL);
+            }
+        }
         #[cfg(windows)]
-        let mut kill = {
+        {
             let mut cmd = Command::new(
                 PathBuf::from(env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()))
                     .join("System32/taskkill.exe"),
@@ -478,22 +487,15 @@ async fn terminate(child: &mut Child) {
             cmd.creation_flags(0x08000000)
                 .args(["/T", "/F", "/PID"])
                 .arg(pid.to_string());
-            cmd
-        };
-        #[cfg(unix)]
-        let mut kill = {
-            let mut cmd = Command::new("/bin/kill");
-            cmd.args(["-KILL", "--"]).arg(format!("-{pid}"));
-            cmd
-        };
-        let _ = timeout(
-            Duration::from_secs(2),
-            kill.kill_on_drop(true)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status(),
-        )
-        .await;
+            let _ = timeout(
+                Duration::from_secs(2),
+                cmd.kill_on_drop(true)
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status(),
+            )
+            .await;
+        }
     }
     let _ = child.kill().await;
 }
@@ -535,6 +537,10 @@ async fn start(app: AppHandle, id: &str, root: &str, settings: &Value) -> Result
                     continue;
                 }
                 let packet: Value = serde_json::from_str(&line).map_err(err)?;
+                drop(line);
+                let Some(packet) = crate::chat_events::for_webview(packet) else {
+                    continue;
+                };
                 app.emit(&event, &packet).map_err(err)?;
                 if packet["type"] == "extension_ui_request"
                     && packet["method"] == "setStatus"

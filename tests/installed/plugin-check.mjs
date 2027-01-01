@@ -84,6 +84,15 @@ try {
     npm_config_fetch_retries: '0',
     npm_config_update_notifier: 'false',
   }
+  // Both public entry points must still start without the redundant bundled CLI.
+  const pi = join(runtime, 'node_modules/@earendil-works/pi-coding-agent')
+  const pkg = JSON.parse(readFileSync(join(pi, 'package.json'), 'utf8'))
+  for (const file of [pkg.bin.pi, pkg.exports['./rpc-entry'].import]) {
+    const { stdout } = await promisify(execFile)(process.execPath, [join(pi, file), '--version'], {
+      cwd: dir, env, timeout: 15000,
+    })
+    assert.equal(stdout.trim(), pkg.version, file)
+  }
   const install = async (source) =>
     JSON.parse(
       (
