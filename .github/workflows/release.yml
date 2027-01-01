@@ -123,6 +123,8 @@ jobs:
           trap - EXIT
           codesign --verify --deep --strict --verbose=2 "$install"
           app="$install/Contents"
+          icon=$(plutil -extract CFBundleIconFile raw -o - "$app/Info.plist")
+          cmp assets/icon.icns "$app/Resources/${icon%.icns}.icns"
           test "$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")" = 'com.songccrock.pilite.desktop'
           test "$(plutil -extract CFBundleShortVersionString raw -o - "$app/Info.plist")" = "$(node -p 'require("./package.json").version')"
           echo 'macOS 测试版已通过 ad hoc 签名完整性校验，未使用 Developer ID 证书，未经 Apple 公证。' >> "$GITHUB_STEP_SUMMARY"

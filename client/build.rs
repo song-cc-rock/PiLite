@@ -1,6 +1,10 @@
 use std::{env, fs, path::Path};
 
 fn main() {
+    // Keep cached builds in sync with the bundle and the embedded window/tray icons.
+    for icon in ["icon.ico", "icon.icns", "icon.png", "tray-macos.png"] {
+        println!("cargo:rerun-if-changed=../assets/{icon}");
+    }
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rerun-if-changed=src/dock.m");
         println!("cargo:rerun-if-changed=src/platform.m");

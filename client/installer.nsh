@@ -26,6 +26,15 @@ Var PiLitePassive
 !macro NSIS_HOOK_POSTINSTALL
   ; 静默安装也要登记界面语言，否则卸载时会先弹出语言选择框。
   WriteRegStr HKCU "${MANUPRODUCTKEY}" "Installer Language" "$LANGUAGE"
+  ; 原地升级会保留快捷方式，通知 Explorer 重新读取 EXE 中的图标。
+  ; SHCNE_UPDATEITEM | SHCNF_PATHW，仅刷新本应用，不重建用户移除的快捷方式。
+  System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x0005, w "$INSTDIR\${MAINBINARYNAME}.exe", p 0)'
+  ${If} ${FileExists} "$DESKTOP\${PRODUCTNAME}.lnk"
+    System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x0005, w "$DESKTOP\${PRODUCTNAME}.lnk", p 0)'
+  ${EndIf}
+  ${If} ${FileExists} "$SMPROGRAMS\${PRODUCTNAME}.lnk"
+    System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x0005, w "$SMPROGRAMS\${PRODUCTNAME}.lnk", p 0)'
+  ${EndIf}
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL

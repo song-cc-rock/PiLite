@@ -31,6 +31,16 @@ console.timeEnd('安装耗时')
 for (const path of [exe, join(dir, 'client', 'runtime', 'node.exe')]) {
   const pe = readFileSync(path)
   assert.equal(pe.readUInt16LE(pe.readUInt32LE(0x3c) + 4), process.arch === 'arm64' ? 0xaa64 : 0x8664, path)
+  if (path === exe) {
+    // Desktop shortcuts and the taskbar both use icon resources from the installed executable.
+    const ico = readFileSync('assets/icon.ico')
+    for (let i = 0; i < ico.readUInt16LE(4); i++) {
+      const entry = 6 + i * 16
+      const offset = ico.readUInt32LE(entry + 12)
+      const frame = ico.subarray(offset, offset + ico.readUInt32LE(entry + 8))
+      assert(pe.includes(frame), `Installed PiLite is missing its ${ico[entry] || 256}px icon`)
+    }
+  }
 }
 if (process.argv.includes('--install-only')) {
   const runtime = join(dir, 'client', 'runtime')
