@@ -5,6 +5,7 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 import Markdown from 'react-markdown'
 import gfm from 'remark-gfm'
 import { Icon } from './Icon'
+import { Blocks, Bot, Brain, Cable, CodeXml, GitBranch, Globe, Moon, Palette, ScrollText, Search, Terminal, Wrench, Zap } from 'lucide-react'
 import { runtimeTask } from './rpc'
 import { t } from './i18n'
 import { Toggle, type Editor } from './settingsGeneral'
@@ -29,6 +30,27 @@ type Plugin = {
 type Item = Pick<Plugin, 'Name' | 'Version' | 'Description' | 'Author'> & {
   date?: string
   downloads?: number
+}
+// Registry results do not include artwork. Keep badges local and stable across views.
+const packageBadges = [
+  [/mcp|adapter|bridge/, Cable, '#0d9488'],
+  [/sleep|dream/, Moon, '#8064ce'],
+  [/context|memory|compact|brain/, Brain, '#a855b5'],
+  [/web|browser|fetch|http/, Globe, '#3280d8'],
+  [/search|grep|find/, Search, '#0988ad'],
+  [/git|commit|branch/, GitBranch, '#dc6942'],
+  [/agent|team|swarm|delegate/, Bot, '#4f73d9'],
+  [/theme|color|style/, Palette, '#ce568b'],
+  [/prompt|review|plan|doc/, ScrollText, '#bf8328'],
+  [/terminal|shell|bash|cli\b/, Terminal, '#528774'],
+  [/code|lsp|editor/, CodeXml, '#6970cb'],
+  [/tool|utils|debug/, Wrench, '#65809b'],
+  [/fast|speed|cache/, Zap, '#d68831'],
+] as const
+function PackageBadge({ name }: { name: string }) {
+  const [, Glyph, color] = packageBadges.find(([pattern]) => pattern.test(name.split('/').pop()!.toLowerCase()))
+    ?? [null, Blocks, 'var(--accent)'] as const
+  return <span aria-hidden="true" className="st-plugin-badge" style={{ color }}><Glyph size={21} strokeWidth={1.8} /></span>
 }
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 async function discover(root: string, plugins: Plugin[], added: string[]): Promise<Skill[]> {
@@ -386,8 +408,11 @@ export function PluginsPage({ s, root, patch, notify }: Props) {
       <div className="st-plugin" key={item.Name + index}>
         <div className="st-row">
           <button disabled={busy} className="st-fill" data-tip={item.Name} onClick={() => setDetail(item)}>
-            <b>{item.Name}</b>
-            <small>{upgrade ? `${p.Version} → ${latest[p.Name]}` : item.Version}</small>
+            <PackageBadge name={item.Name} />
+            <span className="st-plugin-title">
+              <b>{item.Name}</b>
+              <small>{upgrade ? `${p.Version} → ${latest[p.Name]}` : item.Version}</small>
+            </span>
           </button>
           {!p ? (
             <button

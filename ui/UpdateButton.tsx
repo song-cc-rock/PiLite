@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import { Check } from 'lucide-react'
+import { Check, Info } from 'lucide-react'
 import logo from '../assets/Pi.svg'
 import { version } from '../package.json'
 import { t } from './i18n'
@@ -96,22 +96,21 @@ function Ready({ directory, quit, latest, close }: Props & { latest: string; clo
     }}>
     <header>
       <span className="update-logo" aria-hidden="true">
-        <img src={logo} width={44} height={44} alt="" />
+        <img src={logo} width={46} height={46} alt="" />
         <Check size={21} strokeWidth={3} />
       </span>
-      <div>
-        <h2 id="update-heading">{t('更新已就绪')}</h2>
-        <div className="update-version">PiLite v{version} <Icon name="arrowRight" /> v{latest}</div>
-      </div>
-      <button aria-label={t('关闭')} onClick={close}><Icon name="close" size={16} /></button>
+      <h2 id="update-heading">{t('更新已就绪')}</h2>
+      <div className="update-version">PiLite v{version} <Icon name="arrowRight" size={14} /> <strong>v{latest}</strong></div>
     </header>
-    {directory && <div className="update-folder">
-      <Icon name="folder" />{t('对话工作目录')}
-      <code data-tip={directory}>{directory}</code>
-    </div>}
-    <p id="update-warning">{t('更新会停止正在运行的任务并关闭终端，请先保存工作区。')}</p>
+    <div className="update-details">
+      <p id="update-warning"><Info size={16} aria-hidden="true" />{t('更新会停止正在运行的任务并关闭终端，请先保存工作区。')}</p>
+      {directory && <div className="update-folder">
+        <Icon name="folder" size={16} />{t('对话工作目录')}
+        <span className="update-path"><code dir="ltr" data-tip={directory} title={directory}>{directory}</code></span>
+      </div>}
+    </div>
     <div className="update-actions">
-      <button data-tip={t('下次退出 PiLite 时将自动安装，不会重启。')} onClick={close}>{t('稍后更新')}</button>
+      <button aria-describedby="update-later" onClick={close}>{t('稍后更新')}</button>
       <div className="update-split">
         <button onClick={() => { close(); quit(restart) }}>{action(restart)}</button>
         <button aria-label={t('更新方式')} aria-expanded={menu} onClick={e => { e.stopPropagation(); toggle(!menu) }}>
@@ -126,5 +125,6 @@ function Ready({ directory, quit, latest, close }: Props & { latest: string; clo
         </div>}
       </div>
     </div>
+    <p id="update-later">{t('选择稍后更新，PiLite 将在下次退出时自动安装，不会重启。')}</p>
   </dialog>
 }

@@ -52,6 +52,7 @@ export function accentColors([surface, ink, , , base, paper]: string[], override
   }
   const accent = override ? shade(ink === '#FFFFFF' || ink === '#000000' ? 7 : 5.5) : fill
   const edge = shade(3)
+  const control = shade(1.4)
   const darkText = contrast(light, 0) > contrast(light, 1)
   const foreground = darkText ? '#000000' : '#FFFFFF'
   const tinted = mix(rgb(foreground), color, darkText ? 0.2 : 0.05)
@@ -62,7 +63,8 @@ export function accentColors([surface, ink, , , base, paper]: string[], override
     'accent-fill': fill,
     'on-accent': contrast(light, luminance(tinted)) >= 4.5 ? hex(tinted) : foreground,
     'accent-selected': ratio(light) < 3 && ratio(luminance(selected)) >= 5.5 ? hex(selected) : accent,
-    'accent-control': shade(1.4),
+    'accent-control': control,
+    'on-accent-icon': contrast(luminance(rgb(control)), 1) >= 3 ? '#FFFFFF' : hex(mix([0, 0, 0], rgb(control), 0.26)),
     'accent-edge': edge === fill ? 'transparent' : edge,
   }
 }

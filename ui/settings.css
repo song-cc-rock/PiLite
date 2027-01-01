@@ -1151,10 +1151,26 @@
   display: flex;
   flex-direction: column;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 13px 15px;
+  border-radius: 14px;
+  padding: 15px 16px;
   user-select: text;
+  transition: border-color .15s, box-shadow .15s;
 }
+.st-plugin-grid .st-plugin:hover {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+  box-shadow: 0 3px 12px #00000009;
+}
+.st-plugin-badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in srgb, currentColor 13%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 9%, transparent);
+}
+.st-plugin .st-plugin-badge svg { width: 21px; height: 21px; }
 .st-plugin-grid .st-plugin-summary {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1163,7 +1179,7 @@
   overflow: hidden;
 }
 .st-plugin-grid .st-plugin > small { margin: auto 0 0; padding-top: 10px; }
-.st-plugin-grid .st-row .st-fill { flex-direction: column; align-items: flex-start; gap: 2px; }
+.st-plugin .st-row .st-plugin-title { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
 .st-plugin .st-row .st-fill small { margin: 0; }
 .st-plugin-grid .st-row b {
   overflow: hidden;
@@ -1171,9 +1187,10 @@
   text-overflow: ellipsis;
   max-width: 100%;
 }
-.st-plugin-grid .st-row .st-quiet { min-height: 26px; padding: 3px 10px; color: var(--accent); }
+.st-plugin-grid .st-row .st-quiet { min-height: 27px; padding: 3px 13px; color: var(--accent); background: var(--st-tint); border: none; border-radius: 14px; font-weight: 600; }
 .st-plugin .st-row > button:not(.st-fill) { flex: none; }
 .st-plugin .st-row button.st-fill {
+  gap: 10px;
   justify-content: flex-start;
   padding: 0;
   white-space: normal;

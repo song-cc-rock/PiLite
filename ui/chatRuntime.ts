@@ -20,6 +20,18 @@ export interface Model {
   id: string
   name: string
   input?: string[]
+  reasoning?: boolean
+  thinkingLevelMap?: Record<string, unknown>
+  levels?: string[]
+}
+export const effortLevels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+export function supportedLevels(m: Model) {
+  if (m.reasoning === false) return ['off']
+  if (m.reasoning === undefined && !m.thinkingLevelMap) return effortLevels
+  return effortLevels.filter(level => {
+    const mapped = m.thinkingLevelMap?.[level]
+    return mapped !== null && (mapped !== undefined || (level !== 'xhigh' && level !== 'max'))
+  })
 }
 export const modelId = (m?: Model) => (m ? m.provider + '/' + m.id : '')
 export interface RequestUI {
@@ -301,7 +313,7 @@ export class ChatRuntime {
           s.providers.some((p: { id: string }) => p.id === m.provider),
       )
       .filter((m) => !['openai', 'openai-codex'].includes(m.provider) || !m.id.endsWith('-healthcare'))
-      .map(({ provider, id, name, input }) => ({ provider, id, name, input }))
+      .map(m => ({ provider: m.provider, id: m.id, name: m.name, input: m.input, levels: supportedLevels(m) }))
     const available = models.filter((m) => !(s.disabled || []).includes(modelId(m)))
     this.currentModel = modelId(state.model)
     this.currentEffort = state.thinkingLevel || ''
@@ -315,11 +327,9 @@ export class ChatRuntime {
           available.find((m) => modelId(m) === this.currentModel) ||
           available[0],
       )
-    this.update({
-      models,
-      model,
-      effort: this.view.effort || (this.currentModel === model ? this.currentEffort : ''),
-    })
+    const levels = models.find(m => modelId(m) === model)?.levels
+    const effort = this.view.effort || (this.currentModel === model ? this.currentEffort : '')
+    this.update({ models, model, effort: levels?.includes(effort) ? effort : '' })
     this.auto = state.autoCompactionEnabled
     if (typeof s.autoCompaction === 'boolean' && s.autoCompaction !== this.auto) {
       await this.request('set_auto_compaction', { enabled: s.autoCompaction })
@@ -386,6 +396,12 @@ export class ChatRuntime {
     localStorage.setItem(this.key + 'model', model)
     this.update({ model, menu: '', status: '', activity: undefined, error: false })
   }
+  resetEffort = () => {
+    const levels = this.view.models.find(m => modelId(m) === this.view.model)?.levels || effortLevels
+    const initial = localStorage.getItem(this.key + 'initial-effort:' + this.view.model)
+    const fallback = this.view.model === this.currentModel ? this.currentEffort : ''
+    this.effort(initial && levels.includes(initial) ? initial : fallback)
+  }
   effort = (level: string) => {
     localStorage.setItem(this.key + 'effort', level)
     this.update({ effort: level, menu: '' })
@@ -404,6 +420,12 @@ export class ChatRuntime {
       this.currentEffort = ''
     }
     if (this.view.effort && this.view.effort !== this.currentEffort) {
+      const baseline = this.key + 'initial-effort:' + this.view.model
+      if (!localStorage.getItem(baseline)) {
+        const initial = this.currentEffort || (await this.request('get_state')).thinkingLevel
+        if (version !== this.stopVersion) throw Error(t('已停止。'))
+        if (initial) localStorage.setItem(baseline, initial)
+      }
       await this.request('set_thinking_level', { level: this.view.effort })
       if (version !== this.stopVersion) throw Error(t('已停止。'))
       this.currentEffort = this.view.effort

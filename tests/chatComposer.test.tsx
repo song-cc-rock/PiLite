@@ -3,6 +3,8 @@ import type { ComponentProps } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import Chat from '../ui/Chat'
+import { EffortMenu } from '../ui/chatEffort'
+import { supportedLevels, type ChatRuntime } from '../ui/chatRuntime'
 import { Composer, draftFor, DraftSlot, prepare } from '../ui/chatComposer'
 import { fileSuggestions } from '../ui/chatInput'
 import { parseMessage, userMessage } from '../ui/chatMessages'
@@ -21,6 +23,24 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   vi.resetAllMocks()
+})
+
+test('effort slider skips unsupported levels and previews before committing', () => {
+  const model = { provider: 'mock', id: 'test', name: 'Test' }
+  expect(supportedLevels({ ...model, reasoning: false })).toEqual(['off'])
+  const levels = supportedLevels({ ...model, reasoning: true, thinkingLevelMap: { high: null, xhigh: 'high' } })
+  expect(levels).toEqual(['off', 'minimal', 'low', 'medium', 'xhigh'])
+  const effort = vi.fn(), resetEffort = vi.fn()
+  const chat = { view: { effort: 'medium' }, effort, resetEffort } as unknown as ChatRuntime
+  render(<EffortMenu chat={chat} levels={levels} />)
+  const slider = screen.getByRole('slider')
+  fireEvent.keyDown(slider, { key: 'ArrowRight' })
+  expect(screen.getByText('超深')).toBeTruthy()
+  expect(effort).not.toHaveBeenCalled()
+  fireEvent.keyDown(slider, { key: 'Enter' })
+  expect(effort).toHaveBeenCalledWith('xhigh')
+  fireEvent.click(screen.getByText('恢复默认'))
+  expect(resetEffort).toHaveBeenCalledOnce()
 })
 
 type Props = ComponentProps<typeof Composer>

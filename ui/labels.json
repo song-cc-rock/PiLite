@@ -1647,9 +1647,9 @@
     "更新會停止正在執行的工作並關閉終端機，請先儲存工作區。",
     "Save your workspace first. Updating stops running tasks and closes all terminals."
   ],
-  "下次退出 PiLite 时将自动安装，不会重启。": [
-    "下次結束 PiLite 時將自動安裝，不會重新啟動。",
-    "PiLite will install the update when you quit and stay closed."
+  "选择稍后更新，PiLite 将在下次退出时自动安装，不会重启。": [
+    "選擇稍後更新，PiLite 將在下次結束時自動安裝，不會重新啟動。",
+    "If you update later, PiLite will install on quit without restarting."
   ],
   "更新并重启": [
     "更新並重新啟動",
@@ -2370,6 +2370,28 @@
     "恢復全域設定",
     "Use global settings"
   ],
+  "收藏": ["收藏", "Favorites"],
+  "默认模型": ["預設模型", "Default model"],
+  "收藏模型": ["收藏模型", "Add to favorites"],
+  "取消收藏": ["取消收藏", "Remove from favorites"],
+  "点击模型旁的星标即可收藏。": ["點擊模型旁的星號即可收藏。", "Select the star beside a model to add it here."],
+  "关闭思考": ["關閉思考", "Off"],
+  "极简": ["極簡", "Minimal"],
+  "轻度": ["輕度", "Low"],
+  "均衡": ["均衡", "Balanced"],
+  "深度": ["深度", "High"],
+  "超深": ["超深", "Extra high"],
+  "极致": ["極致", "Max"],
+  "更快响应": ["更快回應", "Faster"],
+  "更深推理": ["更深推理", "Deeper reasoning"],
+  "直接回答，不启用额外推理。": ["直接回答，不啟用額外推理。", "Answer directly without extra reasoning."],
+  "适合简单问答和格式调整。": ["適合簡單問答和格式調整。", "For simple questions and formatting changes."],
+  "适合日常任务和小范围修改。": ["適合日常任務和小範圍修改。", "For everyday tasks and small edits."],
+  "兼顾响应速度与推理深度。": ["兼顧回應速度與推理深度。", "Balance speed and reasoning depth."],
+  "适合复杂编程和多步骤调试。": ["適合複雜程式設計和多步驟除錯。", "For complex coding and multi-step debugging."],
+  "适合架构设计和深入分析。": ["適合架構設計和深入分析。", "For architecture and in-depth analysis."],
+  "优先推理深度，可能需要更长时间。": ["優先推理深度，可能需要更長時間。", "Prioritize deeper reasoning. May take longer."],
+  "使用模型的默认思考强度。": ["使用模型的預設思考強度。", "Use the model’s default reasoning effort."],
   "思考强度": [
     "思考強度",
     "Reasoning effort"

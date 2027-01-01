@@ -57,7 +57,7 @@ test('macOS 原生窗口按钮保留标题栏拖拽区，Windows 仍显示自绘
     decorations: true,
     titleBarStyle: 'Overlay',
     hiddenTitle: true,
-    trafficLightPosition: { x: 14, y: 20 },
+    trafficLightPosition: { x: 14, y: 19 },
   })
 
   const { container, rerender } = render(<App initial={defaultSettings} systemControls={mac.decorations} />)
