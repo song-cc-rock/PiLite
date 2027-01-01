@@ -97,6 +97,18 @@ test('busy composer keeps a single stop button and preserves the follow-up draft
   expect(action()[0].querySelector('svg')).not.toBeNull()
 })
 
+test('macOS Command+Return sends only when modified Enter is selected', async () => {
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+  const { props, submit, type, key, update, el } = setup()
+  type('hello')
+  key('Enter', { metaKey: true })
+  expect(submit).not.toHaveBeenCalled()
+  update({ settings: { ...props.settings, ctrlEnter: true } })
+  key('Enter', { metaKey: true })
+  expect(submit).toHaveBeenCalledOnce()
+  await waitFor(() => expect(el.value).toBe(''))
+})
+
 test('C01 whitespace, IME (including WebKit 229), enter preference, resize, send lock and retry', async () => {
   const { props, slot, submit, el, type, key, update } = setup()
   type('  \n ')

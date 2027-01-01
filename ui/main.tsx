@@ -7,7 +7,7 @@ import { ask } from '@tauri-apps/plugin-dialog'
 import { Minus, Square, Copy, X } from 'lucide-react'
 import './shell.css'
 import { apply } from './theme'
-import { t } from './i18n'
+import { shortcutLabel, t } from './i18n'
 import { Icon } from './Icon'
 import type { Session, Settings } from './types'
 import { MacToolbar } from './MacToolbar'
@@ -721,7 +721,7 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
           </div>
           <footer>
             <button
-              data-tip={t('设置 (Ctrl+,)').replace('Ctrl+', systemControls ? 'Cmd+' : 'Ctrl+')}
+              data-tip={shortcutLabel('设置 (Ctrl+,)', systemControls)}
               onClick={() => settings('general')}
             >
               <Icon name="settings" size={16} />

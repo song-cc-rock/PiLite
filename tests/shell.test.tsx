@@ -65,11 +65,12 @@ test('macOS 原生窗口按钮保留标题栏拖拽区，Windows 仍显示自绘
   expect(container.querySelector('.titlebar, .side-head, .crumbs')).toBeNull()
   const leading = toolbar.querySelector<HTMLElement>('.mac-leading[data-tauri-drag-region]')!
   expect(within(leading).getAllByRole('button').slice(0, 3).map((b) => b.getAttribute('aria-label'))).toEqual([
-    '显示或隐藏侧栏 (Cmd+B)', '搜索会话 (Cmd+K)', '新建任务 (Cmd+N)',
+    '显示或隐藏侧栏 (⌘B)', '搜索会话 (⌘K)', '新建任务 (⌘N)',
   ])
-  fireEvent.click(within(toolbar).getByLabelText('显示或隐藏侧栏 (Cmd+B)'))
+  expect(document.querySelector('[data-tip="设置 (⌘,)"]')).toBeTruthy()
+  fireEvent.click(within(toolbar).getByLabelText('显示或隐藏侧栏 (⌘B)'))
   expect(container.querySelector('aside')!.hidden).toBe(true)
-  fireEvent.click(within(toolbar).getByLabelText('搜索会话 (Cmd+K)'))
+  fireEvent.click(within(toolbar).getByLabelText('搜索会话 (⌘K)'))
   expect(container.querySelector('aside')!.hidden).toBe(false)
   expect(screen.getByPlaceholderText('搜索会话')).toBe(document.activeElement)
   fireEvent.keyDown(window, { key: 'Escape' })
@@ -106,7 +107,7 @@ test('macOS 会话后退和前进按访问顺序切换，新建任务清除前�
   fireEvent.click(next)
   expect(toolbar.getByText('会话乙')).toBeTruthy()
   fireEvent.click(back)
-  fireEvent.click(toolbar.getByLabelText('新建任务 (Cmd+N)'))
+  fireEvent.click(toolbar.getByLabelText('新建任务 (⌘N)'))
   expect(next.disabled).toBe(true)
   fireEvent.click(back)
   expect(toolbar.getByText('会话甲')).toBeTruthy()

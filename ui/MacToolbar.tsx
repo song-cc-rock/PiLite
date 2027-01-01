@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, SquarePen } from 'lucide-react'
 import { Icon } from './Icon'
-import { t } from './i18n'
+import { shortcutLabel, t } from './i18n'
 import type { Session } from './types'
 
 type Props = {
@@ -53,7 +53,7 @@ export function MacToolbar(p: Props) {
     <header className="mac-toolbar" data-tauri-drag-region>
       <div className="mac-leading" data-tauri-drag-region data-sidebar={sidebar} data-fullscreen={p.fullscreen} style={{ width: p.sideWidth }}>
         <button
-          aria-label={t('显示或隐藏侧栏 (Ctrl+B)').replace('Ctrl+', 'Cmd+')}
+          aria-label={shortcutLabel('显示或隐藏侧栏 (Ctrl+B)', true)}
           aria-expanded={sidebar}
           onClick={p.toggleSidebar}
         >
@@ -62,12 +62,12 @@ export function MacToolbar(p: Props) {
         <button
           data-session-search
           aria-expanded={p.searching}
-          aria-label={t('搜索会话 (Ctrl+K)').replace('Ctrl+', 'Cmd+')}
+          aria-label={shortcutLabel('搜索会话 (Ctrl+K)', true)}
           onClick={p.toggleSearch}
         >
           <Icon name="search" />
         </button>
-        <button aria-label={t('新建任务 (Ctrl+N)').replace('Ctrl+', 'Cmd+')} onClick={p.newTask}>
+        <button aria-label={shortcutLabel('新建任务 (Ctrl+N)', true)} onClick={p.newTask}>
           <SquarePen />
         </button>
         <Navigation sessions={p.sessions} current={p.current} select={p.select} />

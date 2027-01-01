@@ -1,7 +1,7 @@
 import { useEffect, useRef, type MouseEvent } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { Icon } from './Icon'
-import { t } from './i18n'
+import { shortcutLabel } from './i18n'
 
 export const request = <T,>(root: string, request: { op: string; [key: string]: unknown }) =>
   invoke<T>('workspace', { root, request })
@@ -97,7 +97,7 @@ export function Tool({
   return (
     <button
       type="button"
-      aria-label={t(label)}
+      aria-label={shortcutLabel(label)}
       disabled={disabled}
       aria-pressed={active}
       className="ws-tool"

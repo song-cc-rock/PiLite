@@ -11,7 +11,7 @@ import {
 import { atHistoryEdge, fileSuggestions } from './chatInput'
 import { open } from '@tauri-apps/plugin-dialog'
 import { ArrowUp } from 'lucide-react'
-import { t } from './i18n'
+import { isMac, t } from './i18n'
 import { Icon } from './Icon'
 import type { Session, Settings } from './types'
 import { compactQuotes, fmt, PictureView, type Message, type Picture } from './chatMessages'
@@ -526,7 +526,7 @@ export function Composer(p: Props) {
       e.nativeEvent.keyCode === 229 ||
       e.altKey ||
       e.shiftKey ||
-      e.metaKey
+      (e.metaKey && (!isMac() || e.key !== 'Enter' || e.ctrlKey))
     )
       return
     const k = e.key,
@@ -535,7 +535,8 @@ export function Composer(p: Props) {
       enter = k === 'Enter',
       up = k === 'ArrowUp',
       down = k === 'ArrowDown'
-    if (!e.ctrlKey) {
+    const modified = e.ctrlKey || e.metaKey
+    if (!modified) {
       if (k === 'Escape' && (slash || match)) {
         setCaret(-1)
         e.preventDefault()
@@ -583,7 +584,7 @@ export function Composer(p: Props) {
         }
       }
     }
-    if (enter && e.ctrlKey === !!p.settings.ctrlEnter) {
+    if (enter && modified === !!p.settings.ctrlEnter) {
       e.preventDefault()
       void send()
     }

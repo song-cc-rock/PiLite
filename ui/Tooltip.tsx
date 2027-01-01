@@ -108,7 +108,7 @@ function Bubble({ anchor, text }: Tip) {
     el.style.left = clamp(r.left + (r.width - width) / 2, innerWidth - width) + 'px'
     el.style.top = clamp(above ? r.top - height - 8 : r.bottom + 8, innerHeight - height) + 'px'
   }, [anchor, text])
-  const shortcut = /^(.*) \(((?:Ctrl|Cmd|Shift|Alt)\+[^()]+)\)$/.exec(text)
+  const shortcut = /^(.*) \(((?:(?:Ctrl|Cmd|Shift|Alt)\+|[⌘⌥⇧⌃])[^()]+)\)$/.exec(text)
   return (
     <div className="ui-tooltip" role="tooltip" id={id} ref={ref}>
       <span dir="auto">{shortcut ? shortcut[1] : text}</span>
