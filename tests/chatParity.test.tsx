@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Answer, Metrics, parseMessage, selectedChatText, Transcript, UsagePanel, type Stats } from '../ui/chatMessages'
 import { ChatRuntime } from '../ui/chatRuntime'
 import { rpc, subscribe } from '../ui/rpc'
@@ -97,6 +97,7 @@ test('E02: growing Markdown keeps completed scroll containers; settled code and 
     '| A | B |\n|---|---|\n| one | two |', '```js\n' + code + '\n```', '```unknown\n<open>',
   ].join('\n\n')
   const { container, rerender } = render(<Answer streaming text={text.slice(0, -2)} />)
+  await screen.findByRole('heading', { name: 'title' })
   const pre = container.querySelector('pre')!
   const table = container.querySelector('.ch-table')!
   pre.scrollLeft = 85
@@ -111,7 +112,7 @@ test('E02: growing Markdown keeps completed scroll containers; settled code and 
     expect(container.querySelector(selector), selector).not.toBeNull()
   expect(container.querySelector('time')?.dateTime).toBe(new Date(timestamp).toISOString())
   expect(container.querySelector('time')?.textContent).toContain('04:05')
-  expect(container.querySelector('pre .hljs-keyword')?.textContent).toBe('const')
+  await waitFor(() => expect(container.querySelector('pre .hljs-keyword')?.textContent).toBe('const'))
   expect(container.querySelector('pre b')).toBeNull()
   expect([...container.querySelectorAll('pre')].map((p) => p.textContent)).toEqual([code, '<open>'])
   for (const btn of container.querySelectorAll('.ch-copy')) fireEvent.click(btn)
@@ -119,9 +120,27 @@ test('E02: growing Markdown keeps completed scroll containers; settled code and 
   expect(copy.mock.calls).toEqual([[code], ['<open>'], [text]])
 })
 
-test('E02: oversized known fence stays literal even when settled', () => {
+test('long streaming answers preserve nested fences, paragraphs, list numbering and cross-block references', async () => {
+  const code = 'first\n\n' + 'x'.repeat(2200) + '\n```\n\nsecond'
+  const start = '前言'.repeat(1100) + '\n\n## Example\n\n'
+  const text = start + '````js\n' + code + '\n````\n\n1. first\n\n2. second\n\nResult'
+  const { container, rerender } = render(<Answer streaming text={text} />)
+  await screen.findByRole('heading', { name: 'Example' })
+  const pre = container.querySelector('pre')!
+  expect(pre.textContent).toBe(code)
+  expect(container.querySelectorAll('ol')).toHaveLength(1)
+  rerender(<Answer streaming text={text + ' grows'} />)
+  expect(container.querySelector('pre')).toBe(pre)
+  expect(screen.getByText('Result grows')).toBeTruthy()
+  const reference = '[see][target]\n\n' + start + '[target]: https://example.org'
+  rerender(<Answer streaming text={reference} />)
+  expect(screen.getByRole('link', { name: 'see' })).toBeTruthy()
+})
+
+test('E02: oversized known fence stays literal even when settled', async () => {
   const source = 'const x = ' + 'a'.repeat(32768)
   const { container } = render(<Answer text={'```js\n' + source} />)
+  await waitFor(() => expect(container.querySelector('pre')).not.toBeNull())
   expect(container.querySelector('pre')?.textContent).toBe(source)
   expect(container.querySelector('pre span')).toBeNull()
 })
@@ -129,7 +148,7 @@ test('E02: oversized known fence stays literal even when settled', () => {
 const call = (id: string, name: string, args: object) => ({ type: 'toolCall', id, name, arguments: args })
 const textPart = (text: string) => ({ type: 'text', text })
 const usage = (total: number) => ({ ...tokens, cost: { total } })
-test('E03: delayed parallel results attach to their own model request, with separate step and answer costs', () => {
+test('E03: delayed parallel results attach to their own model request, with separate step and answer costs', async () => {
   const messages = [
     { role: 'user', content: 'ask', timestamp: 0 },
     { role: 'assistant', content: [textPart('first'), call('a', 'bash', { command: 'cmd' }),
@@ -147,7 +166,7 @@ test('E03: delayed parallel results attach to their own model request, with sepa
   fireEvent.click(header)
   expect(container.querySelector('.ch-detail pre')).toBeNull()
   for (const button of container.querySelectorAll('.ch-detail button')) fireEvent.click(button)
-  const first = screen.getByText('first').closest('.ch-md')!.parentElement!
+  const first = (await screen.findByText('first')).closest('.ch-md')!.parentElement!
   expect(first.querySelector('.failed')?.textContent).toContain('read（未完成）file45ms')
   expect(first.querySelector('.failed pre:last-child')?.textContent).toBe('bad')
   expect(first.querySelector('.ok')?.textContent).toContain('cmd无输出')
@@ -214,7 +233,7 @@ test('E06: per-setting header/footers, full stats independent of visibility, con
   expect(panel.textContent).toContain('估算费用$0.00')
 })
 
-test('only fresh chats default to full access; existing sessions retain approval settings', () => {
+test('non-Mac fresh chats keep their full-access default; existing sessions retain approval settings', () => {
   const props = {
     active: true, settings,
     session: { id: crypto.randomUUID(), root: 'project', title: '', created: 1, updated: 1 },

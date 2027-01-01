@@ -3,73 +3,23 @@ import type { Settings } from './types'
 import { Icon } from './Icon'
 import { t } from './i18n'
 import { General } from './settingsGeneral'
-import { AgentsPage, defaultAgents, validateAgents } from './settingsAgents'
+import { AgentsPage, validateAgents } from './settingsAgents'
+import { defaultSettings } from './defaultSettings'
 import { AboutPage, McpPage, UsagePage } from './settingsPages'
 import { ModelsPage, type ModelEditor } from './settingsModels'
 import { PluginsPage, SkillsPage } from './settingsPackages'
 import './settings.css'
 
-export const defaultSettings: Settings = {
-  theme: '跟随系统',
-  accent: 'default',
-  customAccent: '#245BCE',
-  language: 'zh-CN',
-  face: '',
-  faceWeight: 400,
-  mono: '',
-  monoWeight: 400,
-  size: 14,
-  width: 820,
-  chatDirectory: '',
-  sessionDirectory: null,
-  retentionDays: 0,
-  defaultProvider: '',
-  defaultModel: null,
-  importPi: false,
-  providers: [],
-  disabled: [],
-  windows: {},
-  systemProxy: true,
-  proxyUrl: '',
-  ctrlEnter: false,
-  queueWhileBusy: false,
-  autoCompaction: null,
-  manualCompaction: false,
-  expandSteps: false,
-  expandThinking: false,
-  selectionMenu: false,
-  showInput: false,
-  showOutput: false,
-  showCache: false,
-  showCost: false,
-  showContext: false,
-  steerAll: false,
-  followAll: false,
-  cacheMiss: false,
-  cacheWarm: false,
-  compactionCost: false,
-  droppedReasoning: false,
-  filesTab: false,
-  filesHeight: null,
-  tools: ['read', 'edit', 'write', 'bash'],
-  webTools: ['web_search', 'web_fetch'],
-  subagents: defaultAgents,
-  usePowerShell: false,
-  notifications: false,
-  notifyComplete: true,
-  notifyInput: true,
-  skills: { added: [], disabled: [] },
-  plugins: [],
-}
+export { defaultSettings }
 const tabs = [
-  ['general', 'settings', '常规', ''],
-  ['models', 'chip', '模型', ''],
-  ['usage', 'activity', '用量', '按本地日期汇总 PiLite 各项目的用量，包含缓存读取和写入。'],
-  ['skills', 'layers', '技能', '技能开关自动保存，重新打开 Pi 会话后生效。'],
-  ['agents', 'bot', '子代理', '下次请求生效。子代理继承主会话的工具限制和审批规则，独立消耗 Token。'],
+  ['general', 'settings', '常规'],
+  ['models', 'chip', '模型'],
+  ['usage', 'activity', '用量'],
+  ['skills', 'layers', '技能'],
+  ['agents', 'bot', '子代理'],
   ['plugins', 'plug', '插件', '插件更改自动保存，下次连接生效。第三方扩展可执行本地代码，请仅安装可信来源。'],
   ['mcp', 'server', 'MCP', '界面预览 · 此版本不会执行操作或更改配置。'],
-  ['about', 'info', '关于', ''],
+  ['about', 'info', '关于'],
 ]
 type Props = {
   settings: Settings
@@ -95,7 +45,6 @@ export default function SettingsPanel({ settings, initialTab, onSave, onClose, r
   const [visited, setVisited] = useState([tab])
   const models = useRef<ModelEditor>(null)
   const accepted = useRef(s)
-  const hint = tabs.find((x) => x[0] === tab)![3]
   function changeTab(next: string) {
     setTab(next)
     notify('')
@@ -174,9 +123,10 @@ export default function SettingsPanel({ settings, initialTab, onSave, onClose, r
         <div className="st-header">
           <strong>{t('设置')}</strong>
           <div className="st-tabs" role="tablist">
-            {tabs.map(([id, icon, label]) => (
+            {tabs.map(([id, icon, label, tip]) => (
               <button
                 role="tab"
+                data-tip={tip && t(tip)}
                 autoFocus={initialTab === id}
                 key={id}
                 aria-selected={tab === id}
@@ -191,7 +141,7 @@ export default function SettingsPanel({ settings, initialTab, onSave, onClose, r
             <Icon name="close" size={14} />
           </button>
         </div>
-        {(message || hint) && <div className="st-status" role="status">{message || t(hint)}</div>}
+        {message && <div className="st-status" role="status">{message}</div>}
         {visited.map((id) => (
           <div className="st-page" key={id} hidden={id !== tab} role="tabpanel">
             {pages[id]}

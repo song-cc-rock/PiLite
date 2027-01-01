@@ -77,6 +77,20 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
+test('设置标签切换不再为说明文字插入状态栏，加载失败仍提示错误', async () => {
+  invoke.mockImplementation(async (cmd) => cmd === 'activity' ? { daily: {} } : '[]')
+  panel(defaultSettings, 'about')
+  for (const name of ['用量', '技能', '子代理', '插件', 'MCP']) {
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name })) })
+    expect(screen.queryByRole('status')).toBeNull()
+  }
+  cleanup()
+  invoke.mockRejectedValueOnce(Error('技能读取失败'))
+  panel(defaultSettings, 'skills')
+  await load()
+  expect(screen.getByRole('status').textContent).toContain('技能读取失败')
+})
+
 test('G09: category search filters exact package tags, deduplicates pages and exposes market updates', async () => {
   panel({ ...defaultSettings, plugins: [plugin] })
   invoke.mockResolvedValueOnce(

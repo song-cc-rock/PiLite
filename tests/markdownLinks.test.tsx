@@ -102,7 +102,7 @@ test('main window grants the native open_url command only for web links', () => 
 
 test('HTTP(S) uses the opener, no image requests or nested links, unsafe targets inert', async () => {
   render(<Answer text={'[**safe**](https://example.com/a#L12) [bad](javascript:alert(1)) [no](https://a@b.com) ![image](https://example.com/x) [ `x.md` ](a.md) `System.String`'} />)
-  expect(screen.getAllByRole('link')).toHaveLength(2)
+  expect(await screen.findAllByRole('link')).toHaveLength(2)
   expect(screen.queryByRole('img')).toBeNull()
   expect(invoke).not.toHaveBeenCalled()
   fireEvent.click(screen.getByText('safe'))
@@ -179,11 +179,11 @@ test('image previews never fetch remote or out-of-project paths and fall back to
 })
 
 test('deliberate hover shows a navigable card, not a title tooltip; moving to Open keeps it alive', async () => {
-  vi.useFakeTimers()
   const url = 'https://github.com/demo/test/blob/main/docs.md#L2'
   vi.mocked(invoke).mockResolvedValue({ title: 'Preview title', description: 'Preview text', image: 'data:image/png;base64,AAAA' })
   render(<Answer text={`[docs](${url})`} />)
-  const link = screen.getByRole('link')
+  const link = await screen.findByRole('link')
+  vi.useFakeTimers()
   expect(link.hasAttribute('title')).toBe(false)
   fireEvent.mouseEnter(link)
   await act(() => vi.advanceTimersByTimeAsync(150))
@@ -213,10 +213,11 @@ test('deliberate hover shows a navigable card, not a title tooltip; moving to Op
 })
 
 test('queries do not leave the app on hover, and an offline preview still has a working opener', async () => {
-  vi.useFakeTimers()
   vi.mocked(invoke).mockRejectedValue(Error('offline'))
   render(<Answer text={'[token](https://example.org/download?key=sample) [site](https://example.org/offline)'} />)
-  fireEvent.mouseEnter(screen.getByText('token'))
+  const token = await screen.findByText('token')
+  vi.useFakeTimers()
+  fireEvent.mouseEnter(token)
   await act(() => vi.advanceTimersByTimeAsync(400))
   expect(screen.getByRole('dialog').textContent).toContain('example.org')
   expect(invoke).not.toHaveBeenCalled()
@@ -231,7 +232,7 @@ test('queries do not leave the app on hover, and an offline preview still has a 
 
 test('directory opens in tree; chat and document links reuse source and move the actual read-only editor', async () => {
   render(<Host initial={root + '\\docs\\index.md'} message={'[dir](src/) `src/a%20b.md:3:2` [space](<src/a b.md#L1>)'} />)
-  fireEvent.click(screen.getByText('dir'))
+  fireEvent.click(await screen.findByText('dir'))
   await screen.findByText('a b.md', {}, { timeout: 5000 })
   expect(open).not.toHaveBeenCalled()
   fireEvent.click(await screen.findByRole('link', { name: 'next' }))
@@ -251,7 +252,7 @@ test('right-click copies clean paths, reveal first checks existence; cancellatio
   render(<LinkBase.Provider value={{ root, document: '' }}>
     <Answer text={'[ok](src/a%20b.md#L3) [missing](src/not.md) [out](%2E%2E/secret.txt)'} />
   </LinkBase.Provider>)
-  fireEvent.click(screen.getByText('out'))
+  fireEvent.click(await screen.findByText('out'))
   await screen.findByRole('dialog')
   fireEvent.click(screen.getByText('取消'))
   expect(screen.queryByRole('dialog')).toBeNull()
@@ -273,7 +274,7 @@ test('outside preview reads only an explicitly selected matching file and cannot
   render(<LinkBase.Provider value={{ root, document: '' }}>
     <Answer text={'[out](../secret.txt:3:2)'} />
   </LinkBase.Provider>)
-  fireEvent.click(screen.getByText('out'))
+  fireEvent.click(await screen.findByText('out'))
   const dialog = await screen.findByRole('dialog')
   const input = dialog.querySelector('input')!
   const arrayBuffer = vi.fn(async () => new TextEncoder().encode(text).buffer)

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Check } from 'lucide-react'
 import { openPath, openUrl } from '@tauri-apps/plugin-opener'
 import { t } from './i18n'
 import { Icon } from './Icon'
@@ -17,12 +18,18 @@ const runtime = 'Tauri 2 · ' + (navigator.userAgent.match(/(?:Edg|Chrome)\/[^ ]
 export const versionInfo = `PiLite ${version} (${buildInfo})\n${platform}\n${runtime}`
 export function AboutPage({ notify, s }: Editor) {
   const path = s.configDirectory || ''
+  const [copyResult, setCopyResult] = useState<{ ok: boolean }>()
+  useEffect(() => {
+    if (!copyResult) return
+    const timer = window.setTimeout(() => setCopyResult(undefined), copyResult.ok ? 1500 : 3000)
+    return () => clearTimeout(timer)
+  }, [copyResult])
   async function copy() {
     try {
       await navigator.clipboard.writeText(versionInfo)
-      notify(t('已复制'))
+      setCopyResult({ ok: true })
     } catch {
-      notify(t('剪贴板正忙，请重试。'))
+      setCopyResult({ ok: false })
     }
   }
   const link = (label: string, suffix: string, title?: string) => (
@@ -33,7 +40,7 @@ export function AboutPage({ notify, s }: Editor) {
   return (
     <div className="st-scroll st-center">
       <div className="st-about">
-        <div className="st-row">
+        <div className="st-row st-about-heading">
           <img width="54" height="54" src={new URL('../assets/Pi.svg', import.meta.url).href} alt="" />
           <div>
             <div className="st-row">
@@ -42,9 +49,17 @@ export function AboutPage({ notify, s }: Editor) {
             </div>
             {t('基于 Pi 的极简 AI 编程客户端')}
           </div>
-          <button className="st-about-copy" aria-label={t('复制版本信息')} onClick={copy}>
-            <Icon name="copy" size={15} />
+          <button
+            className="st-about-copy"
+            aria-label={copyResult?.ok ? t('已复制') : t('复制版本信息')}
+            aria-live="polite"
+            onClick={copy}
+          >
+            {copyResult?.ok ? <Check size={15} color="var(--accent)" /> : <Icon name="copy" size={15} />}
           </button>
+          {copyResult?.ok === false && (
+            <span className="st-copy-error st-error" role="alert">{t('剪贴板正忙，请重试。')}</span>
+          )}
         </div>
         <div className="st-about-info">
           <span>{t('构建')}</span>

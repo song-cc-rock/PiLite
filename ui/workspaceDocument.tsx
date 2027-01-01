@@ -1,9 +1,9 @@
 import { CodeEditor } from './linkPreview'
 import { LinkBase, linkComponents, linkTransform } from './markdownLinks'
 import { parseLink, resolveLink, type Position } from './linkTarget'
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import Markdown, { type Components } from 'react-markdown'
-import gfm from 'remark-gfm'
+import { memo, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import type { Components } from 'react-markdown'
+import { Markdown } from './Markdown'
 import { t } from './i18n'
 import { base, notify, relative, request, Tool, useNotices } from './workspaceShared'
 
@@ -104,16 +104,16 @@ function articleLinks(root: string, document: string) {
   }
   return { urlTransform, components }
 }
-function Article({ root, path, text }: { root: string; path: string; text: string }) {
+const Article = memo(function Article({ root, path, text }: { root: string; path: string; text: string }) {
   const links = useMemo(() => articleLinks(root, path), [root, path])
   return (
     <article className="ws-article">
       <LinkBase.Provider value={{ root, document: path }}>
-        <Markdown remarkPlugins={[gfm]} {...links}>{text}</Markdown>
+        <Markdown {...links}>{text}</Markdown>
       </LinkBase.Provider>
     </article>
   )
-}
+})
 function fileType(path: string) {
   const ext = base(path).split('.').pop()!.toLowerCase()
   const aliases: Record<string, string> = {
@@ -159,7 +159,11 @@ function Document({ root, path, onClose, renderTabs, confirmOnOpen }: Props) {
   const dirty = value !== source
   const isText = doc?.text !== undefined
   const preview = doc?.text !== undefined && markdownPreview(path, doc.size)
-  const lines = useMemo(() => value.split('\n').length, [value])
+  const lines = useMemo(() => {
+    let count = 1
+    for (let i = value.indexOf('\n'); i !== -1; i = value.indexOf('\n', i + 1)) count++
+    return count
+  }, [value])
   useNotices(root, (n) => {
     if (n.action === 'removed' && n.path && (n.path === path || path.startsWith(n.path + '/'))) onClose()
     if (n.action === 'open' && n.path === path) {

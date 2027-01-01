@@ -5,14 +5,13 @@ import { Icon } from './Icon'
 import { shortcutLabel, t } from './i18n'
 import { AccentPicker, ThemeCards } from './settingsThemes'
 import type { Settings } from './types'
+import { tools, web } from './defaultSettings'
 
 export type Editor = {
   s: Settings
   patch: (changes: Partial<Settings>) => void
   notify: (message: string) => void
 }
-export const tools = ['read', 'grep', 'find', 'ls', 'edit', 'write', 'bash']
-export const web = ['web_search', 'web_fetch']
 const categories = [
   ['monitor', '外观与语言'],
   ['chat', '对话'],

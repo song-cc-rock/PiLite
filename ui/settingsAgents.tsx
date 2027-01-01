@@ -1,52 +1,9 @@
 import { useEffect, useState } from 'react'
 import { t } from './i18n'
 import { providerModels, readCatalog } from './settingsModels'
-import { Toggle, tools, web, type Editor } from './settingsGeneral'
+import { Toggle, type Editor } from './settingsGeneral'
+import { roleDefaults, tools, web, type Agents, type Config, type Role } from './defaultSettings'
 
-type Role = {
-  id: string
-  name: string
-  description: string
-  prompt: string
-  model: string
-  effort: string
-  enabled: boolean
-  tools: string[]
-}
-type Config = { enabled: boolean; limit: number; roles: Role[] }
-type Agents = { global: Config; projects: Record<string, Config> }
-const roleDefaults = { model: '', effort: '', enabled: true, tools: tools.slice(0, 4) }
-export const defaultAgents: Agents = {
-  projects: {},
-  global: {
-    enabled: false,
-    limit: 3,
-    roles: [
-      {
-        ...roleDefaults,
-        id: 'explore',
-        name: 'Explore',
-        description: '只读检查代码库。',
-        prompt: '查找与问题有关的代码，列出文件路径、关键符号和具体发现。不要修改文件。',
-      },
-      {
-        ...roleDefaults,
-        id: 'general-purpose',
-        name: 'General Purpose',
-        description: '执行独立的开发任务。',
-        prompt: '按任务范围完成修改并运行必要检查，汇报结果与尚未验证的部分。',
-        tools,
-      },
-      {
-        ...roleDefaults,
-        id: 'plan',
-        name: 'Plan',
-        description: '分析需求，制定实施计划。',
-        prompt: '检查现有实现，梳理依赖、变更步骤和验收条件。不要修改文件。',
-      },
-    ],
-  },
-}
 export function validateAgents(draft: Agents, root: string) {
   for (const config of [draft.global, draft.projects[root.toUpperCase()]]) {
     if (!config) continue

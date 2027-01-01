@@ -241,6 +241,17 @@ interface Suggestion {
   group: string
   description?: string
 }
+function resizeInput(el: HTMLTextAreaElement) {
+  const entry = el.parentElement!
+  entry.classList.remove('ch-wrap')
+  el.style.height = 'auto'
+  let height = el.scrollHeight
+  if (el.value && entry.classList.contains('ch-single') && height > el.clientHeight + 1) {
+    entry.classList.add('ch-wrap')
+    height = el.scrollHeight
+  }
+  el.style.height = Math.min(130, Math.max(30, height)) + 'px'
+}
 export function Composer(p: Props) {
   const { slot } = p
   const { text, files: attachments, sending, reading } = useSyncExternalStore(slot.listen, slot.snapshot)
@@ -352,23 +363,30 @@ export function Composer(p: Props) {
     input.current?.focus()
     input.current?.setSelectionRange(position, position)
   })
+  const single = !p.messages.length && !attachments.length && !p.busy
+  useLayoutEffect(() => {
+    if (p.active && input.current) resizeInput(input.current)
+  }, [text, p.active, p.settings.size, p.settings.width, single])
   useLayoutEffect(() => {
     const el = input.current
-    if (!el || !p.active) return
+    if (!el || !p.active || typeof ResizeObserver === 'undefined') return
+    // Keep one observer across keystrokes. Our own height changes don't affect
+    // wrapping; window and model-label width changes do.
     const entry = el.parentElement!
-    function resize() {
-      if (!el) return
-      entry.classList.remove('ch-wrap')
-      el.style.height = 'auto'
-      if (text && el.scrollHeight > el.clientHeight + 1) entry.classList.add('ch-wrap')
-      el.style.height = Math.min(130, Math.max(30, el.scrollHeight)) + 'px'
-    }
-    resize()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(resize)
+    const widths = new Map<Element, number>()
+    const observer = new ResizeObserver(entries => {
+      let changed = false
+      for (const { target, contentRect } of entries) {
+        if (widths.get(target) !== contentRect.width) changed = true
+        widths.set(target, contentRect.width)
+      }
+      if (changed) resizeInput(el)
+    })
     observer.observe(entry)
+    const model = single && entry.querySelector('.ch-model')
+    if (model) observer.observe(model)
     return () => observer.disconnect()
-  }, [text, p.active, p.settings.size, p.settings.width, attachments.length, p.messages.length])
+  }, [p.active, single])
   useLayoutEffect(() => {
     active.current = p.active
     if (p.active) input.current?.focus()
@@ -687,7 +705,7 @@ export function Composer(p: Props) {
             ))}
           </div>
         )}
-        <div className={'ch-entry' + (!p.messages.length && !attachments.length && !p.busy ? ' ch-single' : '')}>
+        <div className={'ch-entry' + (single ? ' ch-single' : '')}>
           <input hidden ref={picker} type="file" multiple onChange={e => {
             void add([...(e.target.files || [])])
             e.target.value = ''

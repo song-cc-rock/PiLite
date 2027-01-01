@@ -15,7 +15,7 @@ import { ProjectPicker, type ProjectPickerProps } from './ProjectPicker'
 import Sidebar, { type Project, insert, projectName } from './Sidebar'
 import Workspace, { WorkspaceActions, FilePane } from './Workspace'
 import Chat from './Chat'
-import SettingsPanel, { defaultSettings } from './Settings'
+import { defaultSettings } from './defaultSettings'
 import { kind, notify } from './workspaceShared'
 import { hasFileDraft, hasPendingFiles } from './workspaceDocument'
 import { exitGuard } from './exitGuard'
@@ -27,6 +27,7 @@ import { TooltipLayer } from './Tooltip'
 import { dependencies as runtimeDependencies } from '../agent/package.json'
 
 const Terminal = lazy(() => import('./Terminal'))
+const SettingsPanel = lazy(() => import('./Settings'))
 // NUL cannot occur in a real file path.
 const terminalPrefix = '\0terminal:'
 const isTerminal = (file: string) => file.startsWith(terminalPrefix)
@@ -90,27 +91,40 @@ function stored<T>(key: string, initial: T) {
   return [value, set] as const
 }
 function Divider({
-  row = false,
+  variable,
   value,
   reset,
-  reverse = false,
+  clamp,
   onChange,
 }: {
-  row?: boolean
+  variable: '--files-height' | '--side-width' | '--file-width'
   value: number
   reset: number
-  reverse?: boolean
+  clamp: (n: number) => number
   onChange: (n: number) => void
 }) {
-  const sign = reverse ? -1 : 1
+  const row = variable === '--files-height'
+  const sign = variable === '--side-width' ? 1 : -1
   function start(e: PointerEvent<HTMLDivElement>) {
-    if (e.button !== 0) return
-    const target = e.currentTarget,
-      at = row ? e.clientY : e.clientX
+    if (e.button !== 0 || !e.isPrimary) return
+    const target = e.currentTarget, shell = target.closest<HTMLElement>('.shell')!
+    const at = row ? e.clientY : e.clientX
+    let next = value, frame = 0
     target.setPointerCapture(e.pointerId)
-    target.onpointermove = (m) => onChange(value + sign * ((row ? m.clientY : m.clientX) - at))
+    // Preview in CSS at most once per frame. Only persist/reconcile the full
+    // session list, workspace and editor when the drag actually finishes.
+    target.onpointermove = (m) => {
+      next = clamp(value + sign * ((row ? m.clientY : m.clientX) - at))
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0
+        shell.style.setProperty(variable, `${next}px`)
+      })
+    }
     target.onlostpointercapture = () => {
-      target.onpointermove = null
+      target.onpointermove = target.onlostpointercapture = null
+      cancelAnimationFrame(frame)
+      shell.style.setProperty(variable, `${next}px`)
+      onChange(next)
     }
   }
   return (
@@ -120,18 +134,18 @@ function Divider({
       aria-orientation={row ? 'horizontal' : 'vertical'}
       aria-valuenow={value}
       className={`divider ${row ? 'horizontal' : 'vertical'}`}
-      onDoubleClick={() => onChange(reset)}
+      onDoubleClick={() => onChange(clamp(reset))}
       onPointerDown={start}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === 'Home' || e.key === 'End') {
           e.preventDefault()
-          onChange(e.key === 'Enter' ? reset : e.key === 'Home' ? 0 : Number.MAX_SAFE_INTEGER)
+          onChange(clamp(e.key === 'Enter' ? reset : e.key === 'Home' ? 0 : Number.MAX_SAFE_INTEGER))
           return
         }
         const direction = (row ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight']).indexOf(e.key)
         if (direction !== -1) {
           e.preventDefault()
-          onChange(value + (direction ? 1 : -1) * sign * (e.shiftKey ? 32 : 12))
+          onChange(clamp(value + (direction ? 1 : -1) * sign * (e.shiftKey ? 32 : 12)))
         }
       }}
     />
@@ -580,7 +594,11 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
   return (
     <div
       className={systemControls ? 'shell mac-shell' : 'shell'}
-      style={systemControls ? { '--side-width': `${visible ? sideWidth : 0}px` } as CSSProperties : undefined}
+      style={{
+        '--side-width': `${visible ? sideWidth : 0}px`,
+        '--file-width': `${fileWidth}px`,
+        '--files-height': `${filesHeight}px`,
+      } as CSSProperties}
       onClickCapture={(e) => {
         // Blur or pointerdown would move filtered rows before the result click lands.
         if (filter !== undefined && !(e.target as Element).closest('[data-session-search]')) search(undefined)
@@ -628,7 +646,7 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
         </div>
       )}
       <div className="columns">
-        <aside className="side" hidden={!visible || expanded} style={{ width: sideWidth }}>
+        <aside className="side" hidden={!visible || expanded} style={{ width: 'var(--side-width)' }}>
           {systemControls ? (
             searchInput && <div className="mac-search">{searchInput}</div>
           ) : (
@@ -691,15 +709,15 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
               <div
                 hidden={!showTree}
                 className="file-tree"
-                style={{ height: s.filesTab ? '100%' : tree ? filesHeight : 'auto' }}
+                style={{ height: s.filesTab ? '100%' : tree ? 'var(--files-height)' : 'auto' }}
               >
                 {!s.filesTab && tree && (
                   <Divider
-                    row
-                    reverse
+                    variable="--files-height"
                     value={filesHeight}
                     reset={defaultFilesHeight}
-                    onChange={(n) => height(Math.max(116, Math.min(innerHeight - 218, n)))}
+                    clamp={n => Math.max(116, Math.min(innerHeight - 218, n))}
+                    onChange={height}
                   />
                 )}
                 <header>
@@ -733,9 +751,11 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
             )}
           </footer>
           <Divider
+            variable="--side-width"
             value={sideWidth}
             reset={286}
-            onChange={(n) => width(Math.max(220, Math.min(n, innerWidth - 400)))}
+            clamp={n => Math.max(220, Math.min(n, innerWidth - 400))}
+            onChange={width}
           />
         </aside>
         <main className="center" hidden={expanded}>
@@ -796,14 +816,15 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
           className="document-host"
           hidden={!root || !path || collapsed}
           data-expanded={expanded}
-          style={{ width: expanded ? undefined : fileWidth }}
+          style={{ width: expanded ? undefined : 'var(--file-width)' }}
         >
           {!expanded && (
             <Divider
-              reverse
+              variable="--file-width"
               value={fileWidth}
               reset={480}
-              onChange={(n) => resize(Math.max(260, Math.min(innerWidth - (visible ? sideWidth : 0) - 320, n)))}
+              clamp={n => Math.max(260, Math.min(innerWidth - (visible ? sideWidth : 0) - 320, n))}
+              onChange={resize}
             />
           )}
           {terminal ? renderTabs(() => closeFile(path)) : path && (
@@ -831,13 +852,15 @@ export function App({ initial, systemControls = false }: { initial: Settings; sy
         </div>
       </div>
       {tab && (
-        <SettingsPanel
-          root={root}
-          settings={s}
-          initialTab={tab}
-          onSave={save}
-          onClose={() => settings(undefined)}
-        />
+        <Suspense fallback={null}>
+          <SettingsPanel
+            root={root}
+            settings={s}
+            initialTab={tab}
+            onSave={save}
+            onClose={() => settings(undefined)}
+          />
+        </Suspense>
       )}
       {message && (
         <button className="shell-notice" onClick={() => notice('')}>

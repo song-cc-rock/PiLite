@@ -86,6 +86,36 @@ function setup(overrides: Partial<Props> = {}) {
   }
 }
 
+test('typing reuses the composer observer; resize uses live text and ignores height-only feedback', () => {
+  const disconnect = vi.fn()
+  let observed = 0, resize!: (entries: object[]) => void
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback: typeof resize) { resize = callback; observed++ }
+    observe() {}
+    disconnect = disconnect
+  })
+  const { el, type, update } = setup()
+  const entry = el.parentElement!
+  const measure = vi.fn(() => entry.classList.contains('ch-wrap') ? 60 : 90)
+  Object.defineProperty(el, 'scrollHeight', { get: measure })
+  Object.defineProperty(el, 'clientHeight', { value: 30 })
+  type('long')
+  type('long draft')
+  expect(observed).toBe(1)
+  expect(el.style.height).toBe('60px')
+  const notify = (width: number) => resize([{ target: entry, contentRect: { width } }])
+  notify(400)
+  measure.mockClear()
+  notify(400)
+  expect(measure).not.toHaveBeenCalled()
+  measure.mockReturnValue(30)
+  notify(800)
+  expect(entry.classList.contains('ch-wrap')).toBe(false)
+  expect(el.style.height).toBe('30px')
+  update({ active: false })
+  expect(disconnect).toHaveBeenCalledOnce()
+})
+
 test('busy composer keeps a single stop button and preserves the follow-up draft', () => {
   const { props, type, update, el } = setup({ busy: true })
   type('继续')

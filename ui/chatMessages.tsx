@@ -1,10 +1,8 @@
 import { linkComponents, linkTransform } from './markdownLinks'
-import { memo, useState, type ReactNode } from 'react'
-import Markdown, { type Components } from 'react-markdown'
-import gfm from 'remark-gfm'
+import { lazy, memo, Suspense, useState, type ReactNode } from 'react'
+import type { Components } from 'react-markdown'
+import { Markdown } from './Markdown'
 import type { Root, Element } from 'hast'
-import hljs from 'highlight.js/lib/common'
-import powershell from 'highlight.js/lib/languages/powershell'
 import { Icon } from './Icon'
 import { t } from './i18n'
 import type { Settings } from './types'
@@ -196,20 +194,14 @@ export function Copy({ text, plain = false }: { text: string; plain?: boolean })
     </button>
   )
 }
-hljs.registerLanguage('powershell', powershell)
-// Only explicit, known grammars on bounded, settled blocks. Never inject raw markdown.
+const HighlightedCode = lazy(() => import('./HighlightedCode'))
 const CodeBlock = memo(function CodeBlock({ source, language }: { source: string; language: string }) {
-  let html: string | undefined
-  if (language && source.length <= 32768 && hljs.getLanguage(language)) {
-    try {
-      html = hljs.highlight(source, { language, ignoreIllegals: true }).value
-    } catch {
-      /* plain text fallback */
-    }
-  }
+  const plain = <code>{source}</code>
   return (
     <div className="ch-code">
-      <pre>{html === undefined ? <code>{source}</code> : <code dangerouslySetInnerHTML={{ __html: html }} />}</pre>
+      <pre>{language && source.length <= 32768 ? (
+        <Suspense fallback={plain}><HighlightedCode source={source} language={language} /></Suspense>
+      ) : plain}</pre>
       <Copy plain text={source} />
     </div>
   )
@@ -241,7 +233,6 @@ export function selectedChatText(container: HTMLElement | null) {
   return text
 }
 
-const plugins = [gfm]
 // Only inline text runs participate in selection, never the full-width Markdown blocks.
 // Leave code nodes intact for syntax highlighting and inline file links.
 function textRuns(node: Root | Element) {
@@ -279,6 +270,30 @@ function markdownComponents(streaming: boolean): Components {
 }
 const liveComponents = markdownComponents(true)
 const finalComponents = markdownComponents(false)
+
+// Reparse only the growing tail of long prose. Cut before an unindented
+// paragraph/heading, not inside code, a table, or between list items. References
+// and raw HTML can affect distant blocks, so keep those documents together.
+// The final answer always gets a single, authoritative GFM parse.
+function liveBlocks(text: string) {
+  if (text.length < 2048 || text.includes(']:') || /^ {0,3}</m.test(text)) return [text]
+  const blocks: string[] = []
+  let start = 0, fence = ''
+  for (const match of text.matchAll(/^ {0,3}(`{3,}|~{3,})([^\r\n]*)|(?:\r?\n){2}(?=[\p{L}#])/gmu)) {
+    const [, marker, info] = match
+    if (marker) {
+      if (fence) {
+        if (marker.startsWith(fence) && !info.trim()) fence = ''
+      } else if (marker[0] !== '`' || !info.includes('`')) fence = marker
+    } else if (!fence && match.index - start >= 2048) {
+      const end = match.index + match[0].length
+      blocks.push(text.slice(start, end))
+      start = end
+    }
+  }
+  blocks.push(text.slice(start))
+  return blocks
+}
 export const Answer = memo(function Answer({
   text,
   streaming = false,
@@ -288,14 +303,12 @@ export const Answer = memo(function Answer({
 }) {
   return (
     <div className="ch-md">
-      <Markdown
-        remarkPlugins={plugins}
-        rehypePlugins={rehypePlugins}
-        urlTransform={linkTransform}
-        components={streaming ? liveComponents : finalComponents}
-      >
-        {text}
-      </Markdown>
+      {(streaming ? liveBlocks(text) : [text]).map((block, index) => (
+        <Markdown key={index} rehypePlugins={rehypePlugins} urlTransform={linkTransform}
+          components={streaming ? liveComponents : finalComponents}>
+          {block}
+        </Markdown>
+      ))}
     </div>
   )
 })
@@ -331,13 +344,13 @@ const UserText = memo(function UserText({ text }: { text: string }) {
   append(start, lines.length)
   return <div className="ch-user-text">{blocks}</div>
 })
-export function PictureView({ picture }: { picture: Picture }) {
+export const PictureView = memo(function PictureView({ picture }: { picture: Picture }) {
   const [zoom, set] = useState(false)
   const src = `data:${picture.mimeType};base64,${picture.data}`
   return (
     <>
       <button onClick={() => set(true)} data-tip={t('预览')}>
-        <img alt={t('图片')} src={src} />
+        <img alt={t('图片')} src={src} loading="lazy" decoding="async" />
       </button>
       {zoom && (
         <dialog
@@ -353,7 +366,7 @@ export function PictureView({ picture }: { picture: Picture }) {
       )}
     </>
   )
-}
+})
 function Time({ ms }: { ms?: number }) {
   if (ms == null || !Number.isFinite(ms)) return null
   const d = new Date(ms),

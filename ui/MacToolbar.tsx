@@ -51,7 +51,7 @@ export function MacToolbar(p: Props) {
   const title = p.current.title || t('新任务')
   return (
     <header className="mac-toolbar" data-tauri-drag-region>
-      <div className="mac-leading" data-tauri-drag-region data-sidebar={sidebar} data-fullscreen={p.fullscreen} style={{ width: p.sideWidth }}>
+      <div className="mac-leading" data-tauri-drag-region data-sidebar={sidebar} data-fullscreen={p.fullscreen} style={{ width: sidebar ? 'var(--side-width)' : undefined }}>
         <button
           aria-label={shortcutLabel('显示或隐藏侧栏 (Ctrl+B)', true)}
           aria-expanded={sidebar}

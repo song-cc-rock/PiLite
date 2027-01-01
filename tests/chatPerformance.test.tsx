@@ -1,0 +1,117 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { act, cleanup, render, renderHook } from '@testing-library/react'
+import { useSyncExternalStore } from 'react'
+import Chat from '../ui/Chat'
+import { ChatRuntime, type Props } from '../ui/chatRuntime'
+import { rpc, stop, subscribe } from '../ui/rpc'
+
+vi.mock('../ui/rpc', () => ({ rpc: vi.fn(), subscribe: vi.fn(), stop: vi.fn(async () => {}) }))
+const model = { provider: 'qa', id: 'mock', name: 'Mock', reasoning: true }
+let emit: (event: object) => void
+function props(): Props {
+  return {
+    session: { id: crypto.randomUUID(), root: '', title: '', created: 1, updated: 1 },
+    settings: {
+      language: 'zh-CN', theme: '', face: '', mono: '', size: 14, width: 600, tools: [], webTools: [],
+      providers: [{ id: 'qa' }], defaultModel: 'qa/mock',
+    },
+    welcome: <div>Welcome</div>, active: true,
+    onTitle: vi.fn(), onBusy: vi.fn(), onSettings: vi.fn(), onOpenFile: vi.fn(),
+  }
+}
+const types = () => vi.mocked(rpc).mock.calls.map(([, packet]) => packet.type)
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  vi.mocked(subscribe).mockImplementation((_, listener) => { emit = listener; return vi.fn() })
+  vi.mocked(rpc).mockImplementation(async (_, { id, type }) => {
+    if (type === 'get_state') emit({
+      type: 'extension_ui_request', method: 'setStatus', statusKey: 'pilite-approval', statusText: 'ready',
+    })
+    const data: Record<string, object> = {
+      get_state: { model, messageCount: 0, steeringMode: 'one-at-a-time', followUpMode: 'one-at-a-time' },
+      get_available_models: { models: [model] },
+      get_entries: { entries: [], leafId: null },
+    }
+    emit({ type: 'response', id, success: true, data: data[String(type)] })
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+  vi.clearAllMocks()
+  localStorage.clear()
+})
+
+test('blank welcome previews preferences without starting or stopping a child; opening the menu validates them', async () => {
+  localStorage.setItem('pilite.chat.defaultEffort:qa/mock', 'high')
+  const idle = render(<Chat {...props()} />)
+  await act(() => vi.advanceTimersByTimeAsync(5000))
+  expect(idle.container.querySelector('.ch-model')?.textContent).toContain('mock')
+  idle.unmount()
+  expect(rpc).not.toHaveBeenCalled()
+  expect(stop).not.toHaveBeenCalled()
+
+  const chat = new ChatRuntime(props())
+  const close = chat.mount()
+  await chat.openSelector()
+  expect(types()).toEqual(['get_state', 'get_available_models'])
+  expect(chat.view).toMatchObject({ menu: 'level', model: 'qa/mock', effort: 'high' })
+  close()
+  expect(stop).toHaveBeenCalledOnce()
+})
+
+test('macOS asks before arbitrary commands by default, preserves saved choices, and shares the input warm-up with send', async () => {
+  vi.stubGlobal('navigator', { platform: 'MacIntel' })
+  const p = props()
+  const chat = new ChatRuntime(p)
+  expect(chat.view.approval).toBe('auto')
+  expect(new ChatRuntime({ ...p, settings: { ...p.settings, approval: 'ask' } }).view.approval).toBe('ask')
+  const close = chat.mount()
+  chat.slot.update({ text: '   ' })
+  await vi.advanceTimersByTimeAsync(1)
+  expect(rpc).not.toHaveBeenCalled()
+  chat.slot.update({ text: 'h' })
+  chat.slot.update({ text: 'hi' })
+  await chat.submit({ text: 'hi', files: [] })
+  chat.slot.update({ text: '' })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(types()).toEqual(['get_state', 'get_available_models', 'prompt'])
+  expect(vi.mocked(rpc).mock.calls.every(([, , options]) => options.approval === 'auto')).toBe(true)
+  close()
+  localStorage.setItem(`pilite.chat.${p.session.id}.approval`, 'full')
+  expect(new ChatRuntime({ ...p, welcome: undefined }).view.approval).toBe('full')
+})
+
+test('batched deltas render only the live answer, not the composer or transcript; inactive tools stay quiet', async () => {
+  const p = props()
+  const chat = new ChatRuntime(p)
+  const close = chat.mount()
+  await chat.submit({ text: 'hi', files: [] })
+  const delta = (delta: string) => emit({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta } })
+  delta('a')
+  let renders = 0
+  const panel = renderHook(() => { renders++; return useSyncExternalStore(chat.listen, chat.panelSnapshot) })
+  const stream = renderHook(() => useSyncExternalStore(chat.listen, chat.streamSnapshot))
+  const before = renders
+  await act(async () => {
+    for (let i = 0; i < 100; i++) {
+      delta('x')
+      await vi.advanceTimersByTimeAsync(6)
+    }
+  })
+  expect(stream.result.current).toBe('a' + 'x'.repeat(100))
+  expect(renders).toBe(before)
+  p.active = false
+  act(() => emit({ type: 'tool_execution_start', toolName: 'bash', toolCallId: '1', args: {} }))
+  expect(renders).toBe(before)
+  act(() => emit({ type: 'extension_ui_request', method: 'confirm', id: 'q' }))
+  expect(panel.result.current.requests[0]?.id).toBe('q')
+  p.active = true
+  act(() => emit({ type: 'message_end', message: { role: 'assistant', content: 'final' } }))
+  expect(panel.result.current.messages.at(-1)?.text).toBe('final')
+  expect(stream.result.current).toBe('')
+  close()
+})

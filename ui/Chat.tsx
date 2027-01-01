@@ -1,5 +1,5 @@
 import { LinkBase } from './markdownLinks'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Check, Search, Settings2, ShieldAlert } from 'lucide-react'
 import { EffortMenu, effortName } from './chatEffort'
 import { ask } from '@tauri-apps/plugin-dialog'
@@ -20,23 +20,28 @@ const permissions = [
 function Models({ chat }: { chat: ChatRuntime }) {
   const { models, model } = chat.view,
     s = chat.props.settings
-  const disabled: string[] = s.disabled || []
   const [all, setAll] = useState(false)
   const [query, setQuery] = useState(''),
     [selected, setSelected] = useState(model)
   const rows = useRef<HTMLDivElement>(null)
-  const vendor = (id: string) => s.providers?.find((p: { id: string }) => p.id === id)?.name || id
-  const matches = models.filter(
-    (m) =>
-      (all || !disabled.includes(modelId(m))) &&
-      `${m.name} ${modelId(m)} ${vendor(m.provider)}`.toLowerCase().includes(query.trim().toLowerCase()),
-  )
-  matches.sort((a, b) =>
-    compareNames(vendor(a.provider), vendor(b.provider)) || compareNames(a.provider, b.provider) ||
-    compareModelNames(a.name || a.id, b.name || b.id) || compareNames(modelId(a), modelId(b)),
-  )
-  const counts = new Map<string, number>()
-  for (const m of matches) counts.set(m.provider, (counts.get(m.provider) || 0) + 1)
+  const catalog = useMemo(() => {
+    const names = new Map<string, string>(s.providers?.map((p: { id: string; name: string }) => [p.id, p.name]))
+    const vendor = (id: string) => names.get(id) || id
+    const sorted = [...models].sort((a, b) =>
+      compareNames(vendor(a.provider), vendor(b.provider)) || compareNames(a.provider, b.provider) ||
+      compareModelNames(a.name || a.id, b.name || b.id) || compareNames(modelId(a), modelId(b)),
+    )
+    return { vendor, sorted }
+  }, [models, s.providers])
+  const { matches, counts } = useMemo(() => {
+    const disabled = new Set<string>(s.disabled)
+    const term = query.trim().toLowerCase()
+    const matches = catalog.sorted.filter(m => (all || !disabled.has(modelId(m))) &&
+      (!term || `${m.name} ${modelId(m)} ${catalog.vendor(m.provider)}`.toLowerCase().includes(term)))
+    const counts = new Map<string, number>()
+    for (const m of matches) counts.set(m.provider, (counts.get(m.provider) || 0) + 1)
+    return { matches, counts }
+  }, [catalog, s.disabled, all, query])
   const index = Math.max(
     0,
     matches.findIndex((m) => modelId(m) === selected),
@@ -79,7 +84,7 @@ function Models({ chat }: { chat: ChatRuntime }) {
           return (
             <div key={id}>
               {m.provider !== matches[i - 1]?.provider && <div className="ch-model-group">
-                <ProviderIcon id={m.provider} size={14} />{vendor(m.provider)}<span>{counts.get(m.provider)}</span>
+                <ProviderIcon id={m.provider} size={14} />{catalog.vendor(m.provider)}<span>{counts.get(m.provider)}</span>
               </div>}
               <div className="ch-model-row" data-current={model === id} data-highlight={i === index} onMouseMove={() => setSelected(id)}>
                 <button data-tip={id} aria-current={model === id} onClick={() => chat.choose(m)}>
@@ -103,9 +108,10 @@ function Tools({ chat }: { chat: ChatRuntime }) {
   const v = chat.view,
     disable = v.busy || v.connecting,
     full = v.approval === 'full'
-  const activeModel = v.models.find(m => modelId(m) === v.model)
-  const reasoning = !!v.model && !v.model.startsWith('pilite') && (activeModel?.levels?.length ?? 2) > 1
-  const name = activeModel?.name || v.model.slice(v.model.indexOf('/') + 1) || t('选择模型')
+  const { model, effort } = chat.previewSelection()
+  const activeModel = v.models.find(m => modelId(m) === model)
+  const reasoning = !!model && !model.startsWith('pilite') && (activeModel?.levels?.length ?? 2) > 1
+  const name = activeModel?.name || model.slice(model.indexOf('/') + 1) || t('选择模型')
   const expanded = v.menu === 'model' || v.menu === 'level'
   const choose = async (mode: string) => {
     if (
@@ -124,9 +130,9 @@ function Tools({ chat }: { chat: ChatRuntime }) {
   return (
     <>
       <button data-ch-menu disabled={disable} className="ch-model" aria-expanded={expanded}
-        onClick={() => chat.menu(expanded ? '' : reasoning ? 'level' : 'model')}>
+        onClick={() => expanded ? chat.menu() : void chat.openSelector().catch(chat.error)}>
         <span className="ch-truncate">{name}</span>
-        {reasoning && <strong>{effortName(v.effort)}</strong>}
+        {reasoning && <strong>{effortName(effort)}</strong>}
         <Icon name="chevDown" size={11} />
       </button>
       {chat.props.settings.manualCompaction && !!v.messages.length && (
@@ -327,6 +333,12 @@ function Queue({ chat }: { chat: ChatRuntime }) {
     </div>
   ) : null
 }
+function LiveAnswer({ chat }: { chat: ChatRuntime }) {
+  const stream = useSyncExternalStore(chat.listen, chat.streamSnapshot)
+  const text = useDeferredValue(stream)
+  // Never leave a stale preview next to the authoritative final message.
+  return stream && text ? <Answer streaming text={text} /> : null
+}
 export default function Chat(props: Props) {
   // Never reuse RPC state across IDs, even in an unkeyed parent. Promotion from
   // welcome to a saved session keeps the same controller during the first send.
@@ -339,7 +351,7 @@ function SessionChat(props: Props) {
   )
   const [chat] = useState(() => new ChatRuntime(props))
   chat.props = props
-  const v = useSyncExternalStore(chat.listen, chat.snapshot),
+  const v = useSyncExternalStore(chat.listen, chat.panelSnapshot),
     s = props.settings
   const scroll = useRef<HTMLDivElement>(null),
     lastTop = useRef(0),
@@ -487,7 +499,7 @@ function SessionChat(props: Props) {
           >
             <LinkBase.Provider value={linkBase}>
               <Transcript messages={v.messages} start={start} settings={s} />
-              {v.stream && <Answer streaming text={v.stream} />}
+              <LiveAnswer chat={chat} />
             </LinkBase.Provider>
           </div>
         </div>

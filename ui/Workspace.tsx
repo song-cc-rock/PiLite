@@ -250,9 +250,19 @@ function Browser({ root, onOpen, onMention, busy, onWorktree, onBranch, onIndexE
     notify(root, { action: 'state', changes, search, count: paths.length })
   }, [root, changes, search, paths.length])
   useEffect(() => {
-    window.addEventListener('focus', reload)
-    return () => window.removeEventListener('focus', reload)
-  }, [])
+    // A file dialog or an app switch can produce several focus events in quick
+    // succession. Only run the Git scan once the window settles.
+    let timer: number | undefined
+    const focus = () => {
+      clearTimeout(timer)
+      timer = window.setTimeout(reload, 200)
+    }
+    window.addEventListener('focus', focus)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('focus', focus)
+    }
+  }, [revision])
   useEffect(() => {
     let alive = true
     request<Index | null>(root, { op: 'index' }).then(

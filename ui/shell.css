@@ -399,6 +399,8 @@ svg {
 }
 .side-row.session {
   padding-left: 20px;
+  content-visibility: auto;
+  contain-intrinsic-height: 28px;
 }
 .side-row.project > button:first-child {
   width: 20px;

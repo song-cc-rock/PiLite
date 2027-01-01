@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { cleanup, render, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { invoke } from '@tauri-apps/api/core'
-import { defaultSettings } from '../ui/Settings'
+import { defaultSettings } from '../ui/defaultSettings'
 import type { Session } from '../ui/types'
 import Sidebar from '../ui/Sidebar'
 import baseConfig from '../client/tauri.conf.json'
@@ -112,6 +112,30 @@ test('macOS 会话后退和前进按访问顺序切换，新建任务清除前�
   fireEvent.click(back)
   expect(toolbar.getByText('会话甲')).toBeTruthy()
 })
+test('divider drags preview the latest width once per frame and persist only on release', async () => {
+  const { App } = await import('../ui/main')
+  const { container } = render(<App initial={defaultSettings} systemControls />)
+  const shell = container.querySelector<HTMLElement>('.shell')!
+  const handle = container.querySelector<HTMLElement>('.side > .divider')!
+  handle.setPointerCapture = vi.fn()
+  const frame = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
+  try {
+    fireEvent.pointerDown(handle, { button: 0, isPrimary: true, pointerId: 1, clientX: 286 })
+    for (const clientX of [290, 306, 320]) fireEvent.pointerMove(handle, { pointerId: 1, clientX })
+    expect(frame).toHaveBeenCalledOnce()
+    frame.mock.calls[0][0](0)
+    expect(shell.style.getPropertyValue('--side-width')).toBe('320px')
+    expect(localStorage.getItem('sideWidth')).toBe('286')
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 340 })
+    fireEvent.lostPointerCapture(handle, { pointerId: 1 })
+    expect(localStorage.getItem('sideWidth')).toBe('340')
+    fireEvent.keyDown(handle, { key: 'Home' })
+    expect(localStorage.getItem('sideWidth')).toBe('220')
+  } finally {
+    frame.mockRestore()
+  }
+})
+
 test('欢迎页复用工作区索引，更新当前分支，切换到非 Git 项目时清空分支', async () => {
   const { App } = await import('../ui/main')
   localStorage.setItem('projects', JSON.stringify([{ root: 'A' }, { root: 'B' }]))
@@ -134,6 +158,8 @@ test('欢迎页复用工作区索引，更新当前分支，切换到非 Git 项
   await welcome().findByText('main')
   expect(scans).toEqual(['A'])
   branch = 'next'
+  fireEvent.focus(window)
+  fireEvent.focus(window)
   fireEvent.focus(window)
   await welcome().findByText('next')
   expect(scans).toEqual(['A', 'A'])
@@ -229,7 +255,7 @@ test('welcome, settings theme persists on close, navigation and search', async (
   render(<App initial={defaultSettings} />)
   expect(screen.getByText('选择项目')).toBeTruthy()
   fireEvent.click(screen.getByText('设置'))
-  expect(screen.getAllByRole('tab')).toHaveLength(8)
+  expect(await screen.findAllByRole('tab')).toHaveLength(8)
   fireEvent.click(screen.getByRole('button', { name: 'PiLite Dark' }))
   expect(document.documentElement.style.getPropertyValue('--surface')).toBe('#1A1A1A')
   for (const label of ['对话', '存储与清理', '通知与提示', '工具与网络'])
@@ -247,7 +273,7 @@ test('theme cards retain all palettes and expose the current extra theme when co
   const { App } = await import('../ui/main')
   render(<App initial={{ ...defaultSettings, theme: '暮紫' }} />)
   fireEvent.click(screen.getByText('设置'))
-  const themes = within(screen.getByRole('group', { name: '主题' }))
+  const themes = within(await screen.findByRole('group', { name: '主题' }))
   const extra = themes.getByRole('button', { name: '暮紫', current: true })
   expect(themes.getAllByRole('button')).toHaveLength(4)
   fireEvent.click(extra)
@@ -272,7 +298,7 @@ test('accent and theme persist on Escape and save valid custom colors only', asy
     fireEvent.click(screen.getByRole('option', { name }))
   }
   fireEvent.click(screen.getByText('设置'))
-  fireEvent.click(screen.getByLabelText('强调色'))
+  fireEvent.click(await screen.findByLabelText('强调色'))
   const menu = screen.getByRole('listbox')
   expect(menu.querySelectorAll('.st-swatch')).toHaveLength(9)
   expect(within(menu).getByRole('option', { name: '默认', selected: true })).toBe(document.activeElement)
@@ -339,32 +365,32 @@ test('session search closes on outside clicks without swallowing the clicked act
   fireEvent.click(toggle)
   fireEvent.click(screen.getByText('设置'))
   expect(screen.queryByPlaceholderText('搜索会话')).toBeNull()
-  expect(screen.getByRole('dialog')).toBeTruthy()
+  expect(await screen.findByRole('dialog')).toBeTruthy()
 })
 
 test('manual compaction is opt-in and saved independently of automatic compaction', async () => {
   const { App } = await import('../ui/main')
   render(<App initial={{ ...defaultSettings, autoCompaction: true }} />)
-  function openChatSettings() {
+  async function openChatSettings() {
     fireEvent.click(screen.getByText('设置'))
-    fireEvent.click(screen.getByRole('button', { name: '对话' }))
+    fireEvent.click(await screen.findByRole('button', { name: '对话' }))
     return screen.getByRole('switch', { name: '手动压缩上下文' })
   }
-  const toggle = openChatSettings()
+  const toggle = await openChatSettings()
   expect(toggle.getAttribute('aria-checked')).toBe('false')
   fireEvent.click(toggle)
   expect(invoke).toHaveBeenCalledWith('save_settings', {
     settings: expect.objectContaining({ manualCompaction: true, autoCompaction: true }),
   })
   fireEvent.click(screen.getByLabelText('关闭设置'))
-  expect(openChatSettings().getAttribute('aria-checked')).toBe('true')
+  expect((await openChatSettings()).getAttribute('aria-checked')).toBe('true')
 })
 
 test('Escape in a dropdown dismisses the options without closing settings', async () => {
   const { App } = await import('../ui/main')
   render(<App initial={defaultSettings} />)
   fireEvent.click(screen.getByText('设置'))
-  fireEvent.click(screen.getByRole('tab', { name: '子代理' }))
+  fireEvent.click(await screen.findByRole('tab', { name: '子代理' }))
   const limit = screen.getByRole('combobox', { name: '并发子代理数' })
   fireEvent.keyDown(limit.querySelector('option')!, { key: 'Escape' })
   expect(screen.getByRole('dialog')).toBeTruthy()

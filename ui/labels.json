@@ -249,10 +249,6 @@
     "已開啟的對話需重新選取模型才會套用變更。",
     "For open chats, reselect the model to apply changes."
   ],
-  "技能开关自动保存，重新打开 Pi 会话后生效。": [
-    "技能開關會自動儲存，重新開啟 Pi 對話後生效。",
-    "Skill changes are saved automatically. Reopen your Pi chat to apply them."
-  ],
   "后退": [
     "返回",
     "Back"
@@ -972,10 +968,6 @@
   "上下文占用": [
     "上下文佔用",
     "Context usage"
-  ],
-  "按本地日期汇总 PiLite 各项目的用量，包含缓存读取和写入。": [
-    "按本機日期彙總 PiLite 各專案的用量，包含快取讀取與寫入。",
-    "All local PiLite projects by local date, including cache reads and writes."
   ],
   "用户消息": [
     "使用者訊息",
@@ -2403,10 +2395,6 @@
   "思考强度": [
     "思考強度",
     "Reasoning effort"
-  ],
-  "下次请求生效。子代理继承主会话的工具限制和审批规则，独立消耗 Token。": [
-    "下次請求生效。子代理繼承主對話的工具限制和審批規則，獨立消耗 Token。",
-    "Applies to the next request. Subagents inherit tool restrictions and approvals and consume additional tokens."
   ],
   "请填写名称、描述和系统指令，ID 须为唯一的小写英文、数字或连字符，以字母开头。": [
     "請填寫名稱、描述和系統指令，ID 須為唯一的小寫英文、數字或連字號，以字母開頭。",

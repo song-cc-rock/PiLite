@@ -1,5 +1,5 @@
 import { rpc, subscribe, stop } from './rpc'
-import { t } from './i18n'
+import { isMac, t } from './i18n'
 import type { Session, Settings } from './types'
 import { builtins, draftFor, prepare, type DraftSlot, type Command, type Draft } from './chatComposer'
 import { branch, fmt, parseMessage, toolInput, userMessage, type Message, type Stats } from './chatMessages'
@@ -34,6 +34,8 @@ export function supportedLevels(m: Model) {
   })
 }
 export const modelId = (m?: Model) => (m ? m.provider + '/' + m.id : '')
+const defaultModelKey = 'pilite.chat.defaultModel'
+const defaultEffortKey = (model: string) => 'pilite.chat.defaultEffort:' + model
 export interface RequestUI {
   id: string
   method: string
@@ -111,7 +113,8 @@ export class ChatRuntime {
   view: View
   follow = true
   sendRevision = 0
-  private listener?: () => void
+  private listeners = new Set<() => void>()
+  private panel: Omit<View, 'stream'>
   private pending = new Map<string, ResponseHandler>()
   private expirations = new Map<string, number>()
   private approved = false
@@ -139,7 +142,9 @@ export class ChatRuntime {
     this.slot = draftFor(props.session, !!props.welcome, props.active)
     const approval =
       this.slot.approval || localStorage.getItem(this.key + 'approval') ||
-      (props.welcome ? 'full' : props.settings.approval || 'auto')
+      // macOS attributes a child shell's privacy requests to PiLite. Ask before
+      // arbitrary commands on new tasks, without changing saved permissions.
+      (props.welcome && !isMac() ? 'full' : props.settings.approval || 'auto')
     this.view = {
       messages: [],
       stream: '',
@@ -159,6 +164,17 @@ export class ChatRuntime {
       commands: [],
       tools: [],
     }
+    this.panel = this.view
+  }
+  // Preview a saved preference without treating it as a validated session choice.
+  // initialize() still resolves the actual model and supported effort before use.
+  previewSelection() {
+    if (this.view.model || !this.props.welcome || this.online) return this.view
+    const s = this.props.settings
+    const model = [localStorage.getItem(defaultModelKey), s.defaultModel].find(id =>
+      id && !s.disabled?.includes(id) && (s.importPi || s.providers?.some((p: { id: string }) => id.startsWith(p.id + '/'))),
+    ) || ''
+    return { model, effort: model && localStorage.getItem(defaultEffortKey(model)) || '' }
   }
   bindDraft = () => {
     this.slot.bind(this.props.session, !!this.props.welcome, this.props.active)
@@ -173,19 +189,25 @@ export class ChatRuntime {
     )
   }
   snapshot = () => this.view
+  panelSnapshot = () => this.panel
+  streamSnapshot = () => this.view.stream
   listen = (fn: () => void) => {
-    this.listener = fn
-    return () => {
-      this.listener = undefined
-    }
+    this.listeners.add(fn)
+    return () => { this.listeners.delete(fn) }
   }
-  update = (patch: Partial<View>, render = true) => {
-    const { busy, requests } = this.view
-    this.view = { ...this.view, ...patch }
+  private publish() {
+    for (const listener of this.listeners) listener()
+  }
+  update = (patch: Partial<View>) => {
+    const { busy, requests, connecting } = this.view
+    this.panel = this.view = { ...this.view, ...patch }
     if (patch.queue) this.slot.update({}, patch.queue)
     if (this.mounted && requests.length !== this.view.requests.length)
       this.reportPending(this.view.requests.length)
-    if (render) this.listener?.()
+    // Hidden sessions still drive approvals, notifications and the queue. Don't
+    // reconcile their transcript and tools for every intermediate result.
+    if (this.props.active || patch.requests || busy !== this.view.busy || connecting !== this.view.connecting)
+      this.publish()
     if (this.mounted && busy !== this.view.busy) this.props.onBusy(this.view.busy)
   }
   notify = (status: string, error = false) => this.update({ status, error, activity: undefined })
@@ -196,6 +218,13 @@ export class ChatRuntime {
   }
   error = (e: unknown) => this.notify(reason(e), true)
   menu = (menu = '') => this.update({ menu })
+  openSelector = async () => {
+    if (!this.online) await this.ensure()
+    if (!this.mounted || !this.props.active || this.view.busy) return
+    const { model, models } = this.view
+    const levels = models.find(m => modelId(m) === model)?.levels
+    this.menu(model && !model.startsWith('pilite') && (levels?.length ?? 2) > 1 ? 'level' : 'model')
+  }
   private options() {
     return { ...this.props.settings, approval: this.view.approval }
   }
@@ -221,15 +250,26 @@ export class ChatRuntime {
   mount = () => {
     this.mounted = true
     const unsubscribe = subscribe(this.props.session.id, this.receive)
-    const id = window.setTimeout(() => void this.ensure().catch(this.error), 0)
+    // Don't create a Node process or workspace just to show an empty welcome
+    // screen. Warm up once on real input; a simultaneous send shares ensure().
+    let unwatch: (() => void) | undefined
+    const warm = () => {
+      const { text, files } = this.slot.value
+      if (this.props.welcome && !text.trim() && !files.length && !this.slot.queue.length) return
+      unwatch?.()
+      if (!this.online && !this.connecting) void this.ensure().catch(this.error)
+    }
+    if (this.props.welcome) unwatch = this.slot.listen(warm)
+    const id = window.setTimeout(warm, 0)
     return () => {
       if (this.view.requests.length) this.reportPending(0)
       this.mounted = false
       this.clearExpirations()
+      unwatch?.()
       unsubscribe()
       clearTimeout(id)
       clearTimeout(this.timer)
-      void stop(this.props.session.id).catch(console.error)
+      if (!this.props.welcome || this.config) void stop(this.props.session.id).catch(console.error)
       this.offline(t('已停止。'))
     }
   }
@@ -299,9 +339,11 @@ export class ChatRuntime {
     }
     const s = this.props.settings
     if (!this.loaded) {
-      const messages = branch(await this.request('get_entries'))
+      if (!this.props.welcome || state.messageCount !== 0) {
+        const messages = branch(await this.request('get_entries'))
+        this.update({ messages })
+      }
       this.loaded = true
-      this.update({ messages })
     }
     const catalog: { models: Model[] } = await this.request('get_available_models')
     // RPC models can also include provider headers. Store only display fields.
@@ -317,19 +359,19 @@ export class ChatRuntime {
     const available = models.filter((m) => !(s.disabled || []).includes(modelId(m)))
     this.currentModel = modelId(state.model)
     this.currentEffort = state.thinkingLevel || ''
-    const saved = this.view.model || (this.view.messages.length ? this.currentModel : '')
-    const preferred = localStorage.getItem('pilite.chat.defaultModel') || s.defaultModel
+    const saved = this.view.model || (this.view.messages.length || state.isStreaming ? this.currentModel : '')
+    const preferred = localStorage.getItem(defaultModelKey)
     const model =
       saved ||
       modelId(
         available.find((m) => modelId(m) === preferred) ||
+          available.find((m) => modelId(m) === s.defaultModel) ||
           available.find((m) => m.provider === s.defaultProvider) ||
           available.find((m) => modelId(m) === this.currentModel) ||
           available[0],
       )
-    const levels = models.find(m => modelId(m) === model)?.levels
-    const effort = this.view.effort || (this.currentModel === model ? this.currentEffort : '')
-    this.update({ models, model, effort: levels?.includes(effort) ? effort : '' })
+    const effort = this.resolveEffort(models.find(m => modelId(m) === model), !saved && !this.view.effort)
+    this.update({ models, model, effort })
     this.auto = state.autoCompactionEnabled
     if (typeof s.autoCompaction === 'boolean' && s.autoCompaction !== this.auto) {
       await this.request('set_auto_compaction', { enabled: s.autoCompaction })
@@ -381,6 +423,14 @@ export class ChatRuntime {
     } catch (e) {
       this.error(e)
     }
+  }
+  private resolveEffort(m: Model | undefined, useDefault: boolean) {
+    if (!m) return ''
+    const model = modelId(m)
+    const levels = m.levels || supportedLevels(m)
+    const preferred = useDefault ? localStorage.getItem(defaultEffortKey(model)) : this.view.effort
+    if (preferred && levels.includes(preferred)) return preferred
+    return model === this.currentModel && levels.includes(this.currentEffort) ? this.currentEffort : ''
   }
   choose = (m: Model, pin = false) => {
     const model = modelId(m)
@@ -538,11 +588,14 @@ export class ChatRuntime {
         this.buffer += event.delta
         // 后台只更新快照，切换回前台时 React 会重新读取完整文本。
         if (!this.view.stopping && (!this.view.stream || this.view.activity)) {
-          this.update({ stream: this.buffer, status: '', activity: undefined, error: false }, this.props.active)
+          this.update({ stream: this.buffer, status: '', activity: undefined, error: false })
         } else
           this.timer ??= window.setTimeout(() => {
             this.timer = undefined
-            this.update({ stream: this.buffer }, this.props.active)
+            if (this.view.stream === this.buffer) return
+            // Keep panelSnapshot stable: only the live answer subscribes to text.
+            this.view = { ...this.view, stream: this.buffer }
+            if (this.props.active) this.publish()
           }, 60)
         break
       }

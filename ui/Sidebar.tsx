@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type KeyboardEvent as ReactKeyEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type KeyboardEvent as ReactKeyEvent } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { ask } from '@tauri-apps/plugin-dialog'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
@@ -15,15 +15,12 @@ export function insert(text: string) {
   window.dispatchEvent(new CustomEvent('pilite:insert', { detail: text }))
 }
 export const byPin = (a: Project, b: Project) => Number(!!b.pinned) - Number(!!a.pinned)
-function age(date: number) {
+function age(date: number, formatter: Intl.RelativeTimeFormat) {
   const min = Math.floor((Date.now() - date) / 60000)
   if (min < 1) return t('刚刚')
   const [unit, n] =
     min < 60 ? ['minute', min] : min < 1440 ? ['hour', Math.floor(min / 60)] : ['day', Math.floor(min / 1440)]
-  return new Intl.RelativeTimeFormat(document.documentElement.lang || undefined, { style: 'narrow' }).format(
-    -Number(n),
-    unit as Intl.RelativeTimeFormatUnit,
-  )
+  return formatter.format(-Number(n), unit as Intl.RelativeTimeFormatUnit)
 }
 type Props = {
   projects: Project[]
@@ -76,8 +73,24 @@ export default function Sidebar(p: Props) {
     const id = setInterval(() => tick(Date.now()), 60000)
     return () => clearInterval(id)
   }, [])
-  const groups = [...p.projects].sort(byPin)
-  if (p.sessions.some((s) => !s.root)) groups.push({ root: '' })
+  const language = document.documentElement.lang
+  const formatter = useMemo(() => new Intl.RelativeTimeFormat(language || undefined, { style: 'narrow' }), [language])
+  const groups = useMemo(() => {
+    const projects = [...p.projects].sort(byPin)
+    if (p.sessions.some(s => !s.root)) projects.push({ root: '' })
+    return projects
+  }, [p.projects, p.sessions])
+  const byRoot = useMemo(() => {
+    const index = new Map<string, Session[]>()
+    for (const s of p.sessions) {
+      if (!!s.archived !== (archive !== undefined)) continue
+      const rows = index.get(s.root)
+      if (rows) rows.push(s)
+      else index.set(s.root, [s])
+    }
+    for (const rows of index.values()) rows.sort((a, b) => byPin(a, b) || b.updated - a.updated)
+    return index
+  }, [p.sessions, archive])
   const latest = useRef(p)
   latest.current = p
   async function reference(s: Session) {
@@ -90,7 +103,7 @@ export default function Sidebar(p: Props) {
   }
   const selected = p.sessions.find((x) => x.id === p.active)
   useEffect(() => {
-    if (selected) setFold((old) => old.filter((k) => k !== selected.root))
+    if (selected) setFold(old => old.includes(selected.root) ? old.filter(k => k !== selected.root) : old)
     view(selected?.archived ? selected.root : undefined)
     setPopup(undefined)
   }, [p.active])
@@ -434,7 +447,7 @@ export default function Sidebar(p: Props) {
         ) : unread ? (
           <i className="unread-dot" role="img" aria-label={signal} />
         ) : s && (
-          <small>{p.drafts.has(s.id) ? t('草稿') : age(s.updated)}</small>
+          <small>{p.drafts.has(s.id) ? t('草稿') : age(s.updated, formatter)}</small>
         )}
         <div className="side-actions" hidden={busy || !!s?.unread}>
           {s ? (
@@ -475,14 +488,8 @@ export default function Sidebar(p: Props) {
       {groups.map((group) => {
         if (archive !== undefined && group.root !== archive) return null
         const match = (group.root + ' ' + projectName(group)).toLowerCase().includes(query)
-        const rows = p.sessions
-          .filter(
-            (s) =>
-              s.root === group.root &&
-              !!s.archived === (archive !== undefined) &&
-              (match || s.title.toLowerCase().includes(query)),
-          )
-          .sort((a, b) => byPin(a, b) || b.updated - a.updated)
+        const groupRows = byRoot.get(group.root) ?? []
+        const rows = match ? groupRows : groupRows.filter(s => s.title.toLowerCase().includes(query))
         if (!match && !rows.length) return null
         return (
           <div key={group.root} className="side-group">

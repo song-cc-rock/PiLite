@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { ask, open } from '@tauri-apps/plugin-dialog'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import Markdown from 'react-markdown'
-import gfm from 'remark-gfm'
+import { Markdown } from './Markdown'
 import { Icon } from './Icon'
 import { Blocks, Bot, Brain, Cable, CodeXml, GitBranch, Globe, Moon, Palette, ScrollText, Search, Terminal, Wrench, Zap } from 'lucide-react'
 import { runtimeTask } from './rpc'
@@ -172,7 +171,6 @@ export function SkillsPage({ s, patch, notify, root }: Props) {
             <p className="st-description">{current.description}</p>
             <article className="st-guide">
               <Markdown
-                remarkPlugins={[gfm]}
                 skipHtml
                 components={{
                   img: ({ alt }) => <span>{alt}</span>,

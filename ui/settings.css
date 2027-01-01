@@ -1017,6 +1017,14 @@
 .st-about-info span {
   color: var(--muted);
 }
+.st-about-heading {
+  position: relative;
+}
+.st-copy-error {
+  position: absolute;
+  top: 100%;
+  right: 0;
+}
 .st-about button.st-about-copy {
   margin-left: auto;
   flex: 0 0 30px;
