@@ -676,7 +676,6 @@
 .ch-energy[data-drag='false'] :is(.ch-fill,b) { transition: left .16s ease-out,width .16s ease-out; }
 .pilite-chat .ch-energy input { position: absolute; z-index: 3; inset: -6px -12px; width: calc(100% + 24px); height: 32px; margin: 0; padding: 0; border: none; opacity: 0; appearance: none; touch-action: none; cursor: pointer; }
 .ch-energy input::-webkit-slider-thumb { appearance: none; width: 24px; height: 24px; }
-.ch-energy:has(:focus-visible)::before { outline: 2px solid var(--accent-control); outline-offset: 4px; }
 .ch-energy[data-max='true'] .ch-fill {
   width: calc(100% + 20px) !important;
   background: radial-gradient(circle at 8px 6px,white 1px,transparent 1.5px) 0 0/49px 20px,
